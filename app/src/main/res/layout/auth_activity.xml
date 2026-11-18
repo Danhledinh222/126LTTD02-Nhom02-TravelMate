@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/auth_scroll" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/auth_white" android:fillViewport="true" android:clipToPadding="true"
+    android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <FrameLayout android:id="@+id/auth_header" android:layout_width="match_parent" android:layout_height="260dp">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/img_auth_cover" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+            <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/auth_header_gradient" />
+            <LinearLayout android:id="@+id/auth_brand_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingTop="18dp">
+                <ImageButton android:id="@+id/auth_back" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="-12dp" android:layout_marginEnd="8dp" android:src="@drawable/auth_ic_back" android:padding="12dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Quay lại" android:visibility="gone" />
+                <ImageView android:id="@+id/auth_logo" android:layout_width="44dp" android:layout_height="44dp" android:padding="9dp" android:background="@drawable/auth_bg_logo_badge" android:src="@drawable/auth_ic_compass" android:importantForAccessibility="no" />
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:orientation="vertical">
+                    <TextView android:id="@+id/auth_wordmark" style="@style/auth_Text" android:layout_width="wrap_content" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" android:textSize="24sp" android:textColor="@color/auth_white" android:text="@string/auth_brand_travel" />
+                    <TextView style="@style/auth_Text" android:layout_width="wrap_content" android:layout_marginTop="3dp" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" android:textSize="9sp" android:textColor="@color/auth_white" android:letterSpacing="0.12" android:text="@string/auth_tagline" />
+                </LinearLayout>
+            </LinearLayout>
+            <TextView android:id="@+id/auth_headline" style="@style/auth_Text" android:layout_gravity="bottom" android:layout_marginStart="24dp" android:layout_marginEnd="24dp" android:layout_marginBottom="48dp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" android:textSize="28sp" android:textColor="@color/auth_white" android:lineSpacingExtra="3dp" android:text="@string/auth_header_login" />
+        </FrameLayout>
+        <LinearLayout android:id="@+id/auth_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="-24dp" android:orientation="vertical" android:background="@drawable/auth_body_background" android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingTop="28dp" android:paddingBottom="44dp">
+            <FrameLayout android:id="@+id/auth_login_container" android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <FrameLayout android:id="@+id/auth_register_container" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
+            <FrameLayout android:id="@+id/auth_forgot_container" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
+            <FrameLayout android:id="@+id/auth_check_container" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
