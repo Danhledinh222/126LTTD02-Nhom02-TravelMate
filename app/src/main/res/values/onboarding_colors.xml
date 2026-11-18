@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="onboarding_explore_background">#F6FCF9</color>
+    <color name="onboarding_plan_background">#F2FBF8</color>
+    <color name="onboarding_memories_background">#F8FBF4</color>
+    <color name="onboarding_brand_dark">#12383E</color>
+    <color name="onboarding_brand_coral">#F47B68</color>
+    <color name="onboarding_white">#FFFFFF</color>
+    <color name="onboarding_explore_title">#12383E</color>
+    <color name="onboarding_explore_body">#526C72</color>
+    <color name="onboarding_explore_topic">#078777</color>
+    <color name="onboarding_explore_action">#0C9C88</color>
+    <color name="onboarding_plan_title">#143D39</color>
+    <color name="onboarding_plan_body">#55736D</color>
+    <color name="onboarding_plan_topic">#138D7A</color>
+    <color name="onboarding_memories_title">#123E3B</color>
+    <color name="onboarding_memories_body">#597971</color>
+    <color name="onboarding_memories_topic">#16816E</color>
+    <color name="onboarding_action">#127E70</color>
+    <color name="onboarding_dot_inactive">#C9DED6</color>
+    <color name="onboarding_mint">#D4F5E9</color>
+    <color name="onboarding_explore_sun">#F5C764</color>
+    <color name="onboarding_explore_arrow">#047C71</color>
+    <color name="onboarding_plan_mint">#D6F3E9</color>
+    <color name="onboarding_plan_lime">#DFF7B9</color>
+    <color name="onboarding_plan_badge">#168B78</color>
+    <color name="onboarding_plan_card">#18564D</color>
+    <color name="onboarding_plan_pill">#168C77</color>
+    <color name="onboarding_memories_mint">#DDF5E8</color>
+    <color name="onboarding_memories_yellow">#FFE7B2</color>
+    <color name="onboarding_memories_tape">#A8E6D2</color>
+    <color name="onboarding_memories_lower_tape">#FFE3A1</color>
+    <color name="onboarding_memories_sun">#E6AC42</color>
+    <color name="onboarding_memories_label">#137D69</color>
+    <color name="onboarding_memories_pill">#167D68</color>
+</resources>
