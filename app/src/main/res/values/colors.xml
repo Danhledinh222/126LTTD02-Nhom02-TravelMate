@@ -1,5 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="white">#FFFFFF</color>
+    <color name="background">#F2F8F7</color>
+    <color name="primary">#0A5C6B</color>
+    <color name="primary_dark">#0B4D5C</color>
+    <color name="text_primary">#0D2F35</color>
+    <color name="text_secondary">#547777</color>
+    <color name="coral">#F05A4A</color>
+    <color name="coral_text">#A9362E</color>
+    <color name="text_on_teal_secondary">#DDF2F0</color>
+    <color name="border">#E0ECEB</color>
+    <color name="pale_teal">#D5F0EC</color>
+    <color name="orange">#F4A340</color>
+
+    <!-- Category fills -->
+    <color name="category_beach">#D5F0EC</color>
+    <color name="category_nature">#E1F1D7</color>
+    <color name="category_food">#FFF0DF</color>
+    <color name="category_culture">#ECE8FA</color>
+
+    <!-- Additional background shades -->
+    <color name="step_bg">#F5FAF9</color>
+    <color name="trip_card_bg">#0B4D5C</color>
+    <color name="date_pill_bg">#1A6C7C</color>
+    <color name="date_pill_light">#E4F4F2</color>
+    <color name="ripple_light">#1F0A5C6B</color>
+    <color name="ripple_dark">#33FFFFFF</color>
+    <color name="nav_gradient_start">#E8F5F3</color>
+    <color name="nav_gradient_center">#C8E9E5</color>
+    <color name="nav_gradient_end">#A8D8D3</color>
+    <color name="nav_border">#B2D8D3</color>
+    <color name="nav_inactive">#3D7A7A</color>
+    <color name="nav_active_end">#0F9090</color>
+    <color name="star_amber">#D09B3F</color>
+    <color name="green_wallet">#4F8C50</color>
 </resources>
