@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="auth_primary">#0A5C6B</color>
+    <color name="auth_ink">#0D2F35</color>
+    <color name="auth_secondary">#547777</color>
+    <color name="auth_coral">#FF6B5B</color>
+    <color name="auth_white">#FFFFFF</color>
+    <color name="auth_pale">#F2F8F7</color>
+    <color name="auth_border">#E0EEEC</color>
+    <color name="auth_error">#B3261E</color>
+</resources>
