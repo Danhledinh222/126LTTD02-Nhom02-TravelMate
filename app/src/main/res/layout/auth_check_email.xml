@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/auth_check_panel" style="@style/auth_Body">
+    <FrameLayout android:layout_width="104dp" android:layout_height="104dp" android:layout_gravity="center_horizontal" android:layout_marginBottom="24dp" android:background="@drawable/auth_illustration_background">
+        <ImageView android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:src="@drawable/auth_ic_mail_large" android:importantForAccessibility="no" />
+        <ImageView android:layout_width="32dp" android:layout_height="32dp" android:layout_gravity="bottom|end" android:layout_margin="12dp" android:padding="7dp" android:background="@drawable/auth_badge_coral" android:src="@drawable/auth_ic_tick" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <TextView style="@style/auth_Title" android:text="@string/auth_check_title" />
+    <TextView android:id="@+id/auth_check_message_text" style="@style/auth_Subtitle" />
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/auth_check_back_to_login" style="@style/auth_PrimaryButton" android:text="@string/auth_back_to_login" />
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/auth_check_try_other" style="@style/auth_OutlineButton" android:text="@string/auth_button_try_other_email" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp" android:layout_marginTop="24dp" android:background="@drawable/auth_card_background">
+        <TextView style="@style/auth_Text" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" android:text="@string/auth_check_not_received_title" />
+        <TextView style="@style/auth_Subtitle" android:layout_marginTop="6dp" android:textSize="12sp" android:text="@string/auth_check_not_received_desc" />
+        <TextView android:id="@+id/auth_check_open_demo" style="@style/auth_Link" android:gravity="start|center_vertical" android:textSize="13sp" android:text="@string/auth_action_open_demo_link" />
+    </LinearLayout>
+</LinearLayout>

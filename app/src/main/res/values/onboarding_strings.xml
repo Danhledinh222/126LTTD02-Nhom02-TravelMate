@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_brand">TravelMate</string>
+    <string name="onboarding_skip">Bỏ qua</string>
+    <string name="onboarding_skip_accessibility">Bỏ qua giới thiệu, chuyển đến đăng nhập</string>
+    <string name="onboarding_next">Tiếp tục  →</string>
+    <string name="onboarding_start">Bắt đầu ngay  →</string>
+    <string name="onboarding_next_accessibility">Tiếp tục đến trang %1$d trên 3</string>
+    <string name="onboarding_start_accessibility">Bắt đầu ngay, chuyển đến đăng nhập</string>
+    <string name="onboarding_dot_accessibility">Trang %1$d trên 3: %2$s</string>
+    <string name="onboarding_explore_topic">01  /  03     KHÁM PHÁ</string>
+    <string name="onboarding_explore_title">Mỗi hành trình,\nmột câu chuyện.</string>
+    <string name="onboarding_explore_description">Khám phá những vùng đất mới, tìm cảm hứng và lưu lại nơi bạn muốn đến.</string>
+    <string name="onboarding_plan_topic">LÊN ĐƯỜNG THẬT DỄ DÀNG</string>
+    <string name="onboarding_plan_title">Lên kế hoạch.\nCứ thế mà đi.</string>
+    <string name="onboarding_plan_description">Tạo lịch trình thông minh, sắp xếp điểm đến và tận hưởng từng khoảnh khắc.</string>
+    <string name="onboarding_memories_topic">MANG CẢ THẾ GIỚI THEO BẠN</string>
+    <string name="onboarding_memories_title">Đi thật xa.\nNhớ thật lâu.</string>
+    <string name="onboarding_memories_description">Theo dõi chuyến đi trên bản đồ, lưu kỷ niệm và chia sẻ cùng bạn bè.</string>
+    <string name="onboarding_explore_badge">✦  ĐÀ NẴNG · VIỆT NAM</string>
+    <string name="onboarding_explore_card_title">Muôn nơi đang chờ bạn</string>
+    <string name="onboarding_explore_card_subtitle">Thiên nhiên  ·  Văn hóa  ·  Trải nghiệm</string>
+    <string name="onboarding_plan_badge">03 NGÀY  ·  08 ĐIỂM</string>
+    <string name="onboarding_plan_card">✓  Lịch trình gọn\n     và dễ theo dõi</string>
+    <string name="onboarding_plan_pill">MỌI THỨ TRONG MỘT CHẠM</string>
+    <string name="onboarding_memories_label">TRAVEL MEMORIES</string>
+    <string name="onboarding_memories_card_title">✦  03 ĐIỂM ĐẾN</string>
+    <string name="onboarding_memories_card_subtitle">Đã khám phá</string>
+    <string name="onboarding_memories_pill">SẴN SÀNG CHO CHUYẾN ĐI?</string>
+    <string name="onboarding_memories_yellow_pill">✦  GIỮ TRỌN KHOẢNH KHẮC</string>
+</resources>
