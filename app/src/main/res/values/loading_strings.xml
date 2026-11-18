@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loading_login_title">Hành trình sắp bắt đầu</string>
+    <string name="loading_login_body">Đang đăng nhập vào TravelMate…</string>
+    <string name="loading_home_title">Sẵn sàng khám phá?</string>
+    <string name="loading_home_body">Đang chuẩn bị hành trình của bạn…</string>
+    <style name="Theme.TravelMate.HomeTransition" parent="Theme.TravelMate">
+        <item name="android:windowBackground">@drawable/bg_home_loading_window</item>
+    </style>
+</resources>
