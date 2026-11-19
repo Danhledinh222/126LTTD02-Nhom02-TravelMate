@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_favorite_destination">Lưu %1$s vào yêu thích</string>
+    <string name="detail_unfavorite_destination">Bỏ %1$s khỏi yêu thích</string>
+    <string name="detail_map_destination">Mở bản đồ %1$s</string>
+    <string name="detail_suggestions_total">%1$d gợi ý</string>
+    <string name="detail_reviews_total">%1$s đánh giá</string>
+    <string name="detail_saved_destination">Đã lưu %1$s vào danh sách yêu thích</string>
+    <string name="detail_removed_destination">Đã bỏ lưu %1$s</string>
+    <string name="detail_trip_destination_confirm">Đã thêm %1$s vào “%2$s” (lưu cục bộ)</string>
+</resources>

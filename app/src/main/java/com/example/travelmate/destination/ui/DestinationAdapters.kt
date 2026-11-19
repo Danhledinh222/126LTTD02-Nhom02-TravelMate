@@ -1,11 +1,57 @@
 package com.example.travelmate.destination.ui
-
 import com.example.travelmate.destination.model.DestinationSpec
+
+import com.example.travelmate.R
 import com.example.travelmate.destination.data.DestinationCatalog
+import com.example.travelmate.explore.data.DiscoveryCatalog
 import com.example.travelmate.explore.model.DiscoveryPlace
 import com.example.travelmate.map.data.CoordinateData
+import com.example.travelmate.trip.data.local.TripCatalog
+import com.example.travelmate.trip.util.TripDates
+import com.example.travelmate.trip.model.TripDestination
+import com.example.travelmate.trip.data.local.TripSamples
+import com.example.travelmate.trip.model.TripStop
+import java.util.Locale
 
-/** Bộ chuyển đổi dữ liệu giữa Explore và Destination. */
+/** Chuyển điểm đến hoặc hoạt động trong danh mục thành một điểm dừng cụ thể của lịch trình. */
+fun DestinationSpec.toTripStop(): TripStop {
+    val parsedCost = parseBudget(budget)
+    val cat = category.ifBlank {
+        highlights.split("·").firstOrNull()?.trim().orEmpty().ifBlank { "Khám phá" }
+    }
+    return TripStop(
+        title = name,
+        category = cat,
+        image = image,
+        cost = parsedCost,
+        day = 0,
+        time = if (TripDates.validTime(time)) time else "09:00",
+        description = description,
+        placeId = id
+    )
+}
+
+/** Đọc số tiền VND từ chuỗi ngân sách trong danh mục, không tự tạo ra số tiền. */
+fun parseBudget(budget: String): Long {
+    if (budget.isBlank() ||
+        budget.contains("Chưa cập nhật", ignoreCase = true) ||
+        budget.contains("Theo lịch trình", ignoreCase = true) ||
+        budget.contains("Tùy trải nghiệm", ignoreCase = true)
+    ) return 0L
+    if (budget.contains("Miễn phí", ignoreCase = true)) return 0L
+
+    val kMatch = Regex("(\\d+)\\s*k", RegexOption.IGNORE_CASE).find(budget)
+    if (kMatch != null) {
+        return (kMatch.groupValues[1].toLongOrNull() ?: 0L) * 1_000L
+    }
+    val dotMatch = Regex("(\\d[\\d.]*\\d|\\d+)\\s*(?:đ|VND|đồng)?", RegexOption.IGNORE_CASE).find(budget)
+    if (dotMatch != null) {
+        val digitsOnly = dotMatch.groupValues[1].replace(".", "")
+        return digitsOnly.toLongOrNull() ?: 0L
+    }
+    return 0L
+}
+
 object DestinationAdapters {
 
     fun fromDiscovery(place: DiscoveryPlace, categoryTitle: String): DestinationSpec {
@@ -15,6 +61,7 @@ object DestinationAdapters {
             else -> "Chưa cập nhật"
         }
         val time = when {
+            // Thời gian tham khảo gắn với hoạt động, không phải nhãn địa điểm.
             place.id == DestinationCatalog.ID_SUP -> "17:00"
             place.location.contains("17:00") -> "17:00"
             place.location.contains("19:30") -> "19:30"
@@ -70,5 +117,210 @@ object DestinationAdapters {
             category = categoryTitle,
             areaId = areaId
         )
+    }
+
+    fun fromTripStop(stop: TripStop, destinationName: String, destinationId: String): DestinationSpec {
+        val canonicalId = stop.placeId ?: TripCatalog.placeId(stop.title)
+        val pid = canonicalId ?: "trip_${destinationId}_${stop.id}"
+        val costStr = if (stop.cost > 0) {
+            "Từ ${String.format(Locale.US, "%,d", stop.cost).replace(',', '.')}đ"
+        } else {
+            "Miễn phí"
+        }
+        val safeTime = if (stop.time.isNotBlank()) stop.time else "Chưa cập nhật"
+        val safeArea = destinationName.ifBlank { "Chưa cập nhật" }
+        // Tra cứu theo định danh địa điểm, không dựa vào thành phố, một phần tiêu đề hay vị trí trong lịch trình.
+        // Trải nghiệm kết hợp dùng mốc địa danh có tài liệu dẫn chứng, không dùng trung điểm tuyến đường.
+        val knownCoordinate = canonicalId?.let(CoordinateData::lookup)
+        return DestinationSpec(
+            id = pid,
+            name = stop.title,
+            regionBadge = "$safeArea · VIỆT NAM".uppercase(Locale.ROOT),
+            image = stop.image,
+            highlights = stop.category.ifBlank { "Chưa cập nhật" },
+            rating = "Chưa cập nhật",
+            match = "Chưa cập nhật",
+            description = stop.description.ifBlank { "Chưa cập nhật" },
+            time = safeTime,
+            duration = "Chưa cập nhật",
+            budget = costStr,
+            locationArea = safeArea,
+            locationTitle = stop.title,
+            locationSubtitle = knownCoordinate?.note ?: safeArea,
+            mapArea = safeArea,
+            mapFeature = stop.category.uppercase(Locale.ROOT).ifBlank { "ĐIỂM ĐẾN" },
+            latitude = knownCoordinate?.latitude,
+            longitude = knownCoordinate?.longitude,
+            reviewCount = 0,
+            reviews = emptyList(),
+            suggestions = emptyList(),
+            category = stop.category,
+            areaId = destinationId
+        )
+    }
+
+    fun fromTripDestination(destination: TripDestination): DestinationSpec {
+        val desc = when (destination.id) {
+            "phu_quoc" -> "Đảo ngọc với những bãi cát trắng mịn, rừng nguyên sinh và hoàng hôn rực rỡ."
+            "sapa" -> "Thị xã trong sương với ruộng bậc thang kỳ vĩ, đỉnh Fansipan và nét văn hóa bản địa."
+            "hue_da_nang" -> "Hành trình kết nối di sản cố đô Huế và thành phố biển Đà Nẵng."
+            "quy_nhon" -> "Thành phố biển miền Trung với những eo gió lộng và bãi biển trong xanh."
+            else -> destination.name
+        }
+        val regionBadge = "${destination.name.uppercase(Locale.ROOT)} · VIỆT NAM"
+        val knownCoordinate = CoordinateData.lookup(destination.id)
+        return DestinationSpec(
+            id = destination.id,
+            name = destination.name,
+            regionBadge = regionBadge,
+            image = destination.image,
+            highlights = destination.tags.replace(",", " · "),
+            rating = "Chưa cập nhật",
+            match = "Chưa cập nhật",
+            description = desc,
+            time = "Chưa cập nhật",
+            duration = "Chưa cập nhật",
+            budget = "Chưa cập nhật",
+            locationArea = destination.name,
+            locationTitle = destination.name,
+            locationSubtitle = knownCoordinate?.note ?: destination.name,
+            mapArea = destination.name,
+            mapFeature = "ĐIỂM ĐẾN",
+            latitude = knownCoordinate?.latitude,
+            longitude = knownCoordinate?.longitude,
+            reviewCount = 0,
+            reviews = emptyList(),
+            suggestions = emptyList(),
+            category = destination.tags.split(",").firstOrNull()?.trim() ?: "Khám phá",
+            areaId = destination.id
+        )
+    }
+
+    val missingNamedSpecs: List<DestinationSpec> = listOf(
+        DestinationSpec(
+            id = "ngu_hanh_son",
+            name = "Ngũ Hành Sơn",
+            regionBadge = "ĐÀ NẴNG · VIỆT NAM",
+            image = R.drawable.detail_ngu_hanh_son,
+            highlights = "Thiên nhiên · Văn hóa",
+            rating = "Chưa cập nhật",
+            match = "Chưa cập nhật",
+            description = "Quần thể 5 ngọn núi đá vôi với chùa cổ và hang động kỳ vĩ.",
+            time = "Chưa cập nhật",
+            duration = "Chưa cập nhật",
+            budget = "Chưa cập nhật",
+            locationArea = "Ngũ Hành Sơn · Đà Nẵng",
+            locationTitle = "Danh thắng Ngũ Hành Sơn",
+            locationSubtitle = CoordinateData.require("ngu_hanh_son").note,
+            mapArea = "Ngũ Hành Sơn",
+            mapFeature = "NÚI",
+            latitude = CoordinateData.require("ngu_hanh_son").latitude,
+            longitude = CoordinateData.require("ngu_hanh_son").longitude,
+            reviewCount = 0,
+            reviews = emptyList(),
+            suggestions = emptyList(),
+            category = "Thiên nhiên",
+            areaId = "da_nang"
+        ),
+        DestinationSpec(
+            id = "cho_han",
+            name = "Chợ Hàn",
+            regionBadge = "ĐÀ NẴNG · VIỆT NAM",
+            image = R.drawable.detail_cho_han,
+            highlights = "Đặc sản · Mua sắm",
+            rating = "Chưa cập nhật",
+            match = "Chưa cập nhật",
+            description = "Khu chợ sầm uất với vô số đặc sản làm quà lưu niệm.",
+            time = "Chưa cập nhật",
+            duration = "Chưa cập nhật",
+            budget = "Chưa cập nhật",
+            locationArea = "Hải Châu · Đà Nẵng",
+            locationTitle = "Chợ Hàn Đà Nẵng",
+            locationSubtitle = CoordinateData.require("cho_han").note,
+            mapArea = "Hải Châu",
+            mapFeature = "CHỢ",
+            latitude = CoordinateData.require("cho_han").latitude,
+            longitude = CoordinateData.require("cho_han").longitude,
+            reviewCount = 0,
+            reviews = emptyList(),
+            suggestions = emptyList(),
+            category = "Mua sắm",
+            areaId = "da_nang"
+        ),
+        DestinationSpec(
+            id = "cau_rong",
+            name = "Cầu Rồng",
+            regionBadge = "ĐÀ NẴNG · VIỆT NAM",
+            image = R.drawable.detail_night_market_tour_card_2,
+            highlights = "Dạo phố buổi tối",
+            rating = "Chưa cập nhật",
+            match = "Chưa cập nhật",
+            description = "Dạo bên sông Hàn, ngắm Cầu Rồng lên đèn và tận hưởng không khí thành phố về đêm.",
+            time = "Chưa cập nhật",
+            duration = "Chưa cập nhật",
+            budget = "Miễn phí",
+            locationArea = "Hải Châu · Đà Nẵng",
+            locationTitle = "Cầu Rồng Đà Nẵng",
+            locationSubtitle = CoordinateData.require("cau_rong").note,
+            mapArea = "Hải Châu",
+            mapFeature = "SÔNG",
+            latitude = CoordinateData.require("cau_rong").latitude,
+            longitude = CoordinateData.require("cau_rong").longitude,
+            reviewCount = 0,
+            reviews = emptyList(),
+            suggestions = emptyList(),
+            category = "Giải trí",
+            areaId = "da_nang"
+        )
+    )
+
+    /** Tạo thông số cho các địa điểm Discovery, điểm đến của chuyến đi và điểm dừng trong danh mục/dữ liệu mẫu. */
+    fun buildGeneratedEntries(existingIds: Set<String>): List<DestinationSpec> {
+        val result = mutableListOf<DestinationSpec>()
+
+        // 1. Địa điểm Discovery chưa có trong existingIds
+        DiscoveryCatalog.categories.forEach { category ->
+            category.places.forEach { place ->
+                if (place.id !in existingIds && result.none { it.id == place.id }) {
+                    result.add(fromDiscovery(place, category.title))
+                }
+            }
+        }
+
+        // 2. Gợi ý có tên còn thiếu
+        missingNamedSpecs.forEach { spec ->
+            if (spec.id !in existingIds && result.none { it.id == spec.id }) {
+                result.add(spec)
+            }
+        }
+
+        // 3. Điểm đến của chuyến đi
+        (TripCatalog.destinations + TripCatalog.sampleDestinations).forEach { dest ->
+            if (dest.id !in existingIds && result.none { it.id == dest.id }) {
+                result.add(fromTripDestination(dest))
+            }
+        }
+
+        // 4. Điểm dừng TripCatalog
+        (TripCatalog.destinations + TripCatalog.sampleDestinations).forEach { dest ->
+            TripCatalog.stops(dest.id).forEach { stop ->
+                val pid = stop.placeId ?: TripCatalog.placeId(stop.title) ?: stop.id
+                if (pid !in existingIds && result.none { it.id == pid }) {
+                    result.add(fromTripStop(stop, dest.name, dest.id))
+                }
+            }
+        }
+
+        // 5. Điểm dừng TripSamples
+        TripSamples.pastSamples.forEach { trip ->
+            trip.stops.forEach { stop ->
+                val pid = stop.placeId ?: TripCatalog.placeId(stop.title) ?: stop.id
+                if (pid !in existingIds && result.none { it.id == pid }) {
+                    result.add(fromTripStop(stop, trip.destinationName, trip.destinationId))
+                }
+            }
+        }
+
+        return result
     }
 }

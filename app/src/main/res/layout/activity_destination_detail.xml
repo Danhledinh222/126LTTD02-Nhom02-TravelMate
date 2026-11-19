@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/detail_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background">
+
+    <!-- Vertical content: Scrollable area + Fixed bottom action bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Scrollable content -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/detail_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:clipToPadding="false"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Hero section 290dp -->
+                <FrameLayout
+                    android:id="@+id/detail_hero"
+                    android:layout_width="match_parent"
+                    android:layout_height="290dp">
+
+                    <!-- Hero image -->
+                    <ImageView
+                        android:id="@+id/detail_hero_image"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/img_detail_da_nang"
+                        android:contentDescription="@string/cd_destination" />
+
+                    <!-- Gradient overlay -->
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_hero_gradient" />
+
+                    <!-- Bottom info overlay -->
+                    <LinearLayout
+                        android:id="@+id/detail_hero_info"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="bottom"
+                        android:orientation="vertical"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="20dp"
+                        android:paddingBottom="18dp">
+
+                        <!-- Region badge -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_badge"
+                            android:paddingStart="10dp"
+                            android:paddingTop="5dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="5dp"
+                            android:id="@+id/detail_region"
+                            android:text="@string/detail_region"
+                            android:textColor="@color/primary"
+                            android:textSize="10sp"
+                            android:fontFamily="@font/inter_bold"
+                            app:fontFamily="@font/inter_bold"
+                            android:letterSpacing="0.04"
+                            android:includeFontPadding="false" />
+
+                        <!-- Title -->
+                        <TextView
+                            android:id="@+id/detail_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="7dp"
+                            android:text="@string/da_nang"
+                            android:textColor="@color/white"
+                            android:textSize="32sp"
+                            android:fontFamily="@font/inter_bold"
+                            app:fontFamily="@font/inter_bold"
+                            android:letterSpacing="-0.02"
+                            android:includeFontPadding="false" />
+
+                        <!-- Highlights -->
+                        <TextView
+                            android:id="@+id/detail_highlights"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="7dp"
+                            android:text="@string/da_nang_description"
+                            android:textColor="#E8F5F3"
+                            android:textSize="13sp"
+                            android:fontFamily="@font/inter_medium"
+                            app:fontFamily="@font/inter_medium"
+                            android:includeFontPadding="false" />
+
+                        <!-- Rating + Match -->
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="7dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <!-- Rating pill -->
+                            <TextView
+                                android:id="@+id/detail_hero_rating"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_rating_pill"
+                                android:paddingStart="10dp"
+                                android:paddingTop="5dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="5dp"
+                                android:text="@string/detail_rating"
+                                android:textColor="@color/white"
+                                android:textSize="12sp"
+                                android:fontFamily="@font/inter_bold"
+                                app:fontFamily="@font/inter_bold"
+                                android:includeFontPadding="false" />
+
+                            <!-- Match pill -->
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/bg_badge"
+                                android:paddingStart="10dp"
+                                android:paddingTop="5dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="5dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <View
+                                    android:layout_width="6dp"
+                                    android:layout_height="6dp"
+                                    android:background="@drawable/bg_number_teal" />
+
+                                <TextView
+                                    android:id="@+id/detail_hero_match"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="5dp"
+                                    android:text="@string/match_badge"
+                                    android:textColor="@color/primary"
+                                    android:textSize="11sp"
+                                    android:fontFamily="@font/inter_bold"
+                                    app:fontFamily="@font/inter_bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+                </FrameLayout>
+
+                <!-- Content sections (included) -->
+                <include android:id="@+id/detail_content" layout="@layout/detail_content" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+        <!-- Bottom action bar: price + add button -->
+        <LinearLayout
+            android:id="@+id/detail_bottom_action_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_action_bar_detail"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="20dp">
+
+            <!-- Price info: a bounded column lets long budgets wrap. -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="80dp"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/detail_price_label"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:fontFamily="@font/inter_regular"
+                    app:fontFamily="@font/inter_regular"
+                    android:includeFontPadding="false" />
+                <TextView
+                    android:id="@+id/detail_budget"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="@string/da_nang_price"
+                    android:textColor="@color/primary"
+                    android:textSize="17sp"
+                    android:fontFamily="@font/inter_bold"
+                    app:fontFamily="@font/inter_bold"
+                    android:includeFontPadding="false" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="16dp"
+                android:layout_height="1dp" />
+
+            <!-- Add to trip button -->
+            <LinearLayout
+                android:id="@+id/detail_add"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:minHeight="52dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_add_trip_button"
+                android:foreground="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:src="@drawable/ic_plus"
+                    app:tint="@color/white"
+                    android:importantForAccessibility="no" />
+                <TextView
+                    android:id="@+id/detail_add_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/detail_add_trip"
+                    android:textColor="@color/white"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/inter_bold"
+                    app:fontFamily="@font/inter_bold"
+                    android:includeFontPadding="false" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Floating Top Toolbar with Back + Favorite buttons pinned at the top -->
+    <LinearLayout
+        android:id="@+id/detail_top_controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clickable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <!-- Back button -->
+        <FrameLayout
+            android:id="@+id/detail_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_circle_white"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/detail_back_cd">
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_arrow_back"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- Favorite button -->
+        <FrameLayout
+            android:id="@+id/detail_favorite"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_circle_white"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/cd_favorite">
+            <ImageView
+                android:id="@+id/detail_favorite_icon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_heart"
+                app:tint="@color/coral"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+    </LinearLayout>
+
+</FrameLayout>

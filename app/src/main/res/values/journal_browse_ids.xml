@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Journal collection / reader only. Editor IDs are intentionally separate. -->
+    <item name="journal_browse_collection_root" type="id" />
+    <item name="journal_browse_trip_root" type="id" />
+    <item name="journal_browse_top_bar" type="id" />
+    <item name="journal_browse_back" type="id" />
+    <item name="journal_browse_title" type="id" />
+    <item name="journal_browse_scroll" type="id" />
+    <item name="journal_browse_intro" type="id" />
+    <item name="journal_browse_stats" type="id" />
+    <item name="journal_browse_stat_trips" type="id" />
+    <item name="journal_browse_stat_posts" type="id" />
+    <item name="journal_browse_stat_drafts" type="id" />
+    <item name="journal_browse_filter_all" type="id" />
+    <item name="journal_browse_filter_written" type="id" />
+    <item name="journal_browse_filter_drafts" type="id" />
+    <item name="journal_browse_trip_list" type="id" />
+    <item name="journal_browse_trip_card" type="id" />
+    <item name="journal_browse_trip_card_action" type="id" />
+    <item name="journal_browse_empty" type="id" />
+    <item name="journal_browse_choose_trip" type="id" />
+    <item name="journal_browse_sheet" type="id" />
+    <item name="journal_browse_sheet_close" type="id" />
+    <item name="journal_browse_draft_choice" type="id" />
+    <item name="journal_browse_trip_choice" type="id" />
+    <item name="journal_browse_trip_cover" type="id" />
+    <item name="journal_browse_trip_status" type="id" />
+    <item name="journal_browse_trip_name" type="id" />
+    <item name="journal_browse_trip_dates" type="id" />
+    <item name="journal_browse_trip_intro" type="id" />
+    <item name="journal_browse_write" type="id" />
+    <item name="journal_browse_entry_count" type="id" />
+    <item name="journal_browse_entry_list" type="id" />
+    <item name="journal_browse_entry_card" type="id" />
+    <item name="journal_browse_entry_title" type="id" />
+    <item name="journal_browse_entry_date" type="id" />
+    <item name="journal_browse_entry_draft" type="id" />
+    <item name="journal_browse_entry_emotion" type="id" />
+    <item name="journal_browse_entry_body" type="id" />
+    <item name="journal_browse_entry_photos" type="id" />
+    <item name="journal_browse_photo" type="id" />
+    <item name="journal_browse_entry_toggle" type="id" />
+    <item name="journal_browse_entry_continue" type="id" />
+    <item name="journal_browse_entry_edit" type="id" />
+    <item name="journal_browse_entry_delete" type="id" />
+</resources>

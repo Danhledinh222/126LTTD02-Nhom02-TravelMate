@@ -1,0 +1,16 @@
+package com.example.travelmate.trip.validation
+import com.example.travelmate.trip.model.ManualTrip
+import com.example.travelmate.trip.util.TripDates
+/** Quy tắc chỉ dựa trên ngày; vẫn giữ lịch trình dự kiến khi kết thúc chuyến đi sớm. */
+object TripLifecycle {
+    fun completionError(trip: ManualTrip, today: String): String? = when {
+        TripDates.parse(today) == null || TripDates.parse(trip.startDate) == null ||
+            TripDates.parse(trip.endDate) == null -> "Ngày chuyến đi không hợp lệ."
+        trip.endedOn != null -> "Chuyến đi đã kết thúc."
+        today < trip.startDate -> "Chỉ có thể kết thúc chuyến đi từ ngày bắt đầu."
+        today > trip.endDate -> "Chuyến đi đã kết thúc theo lịch."
+        else -> null
+    }
+
+    fun isPast(trip: ManualTrip, today: String) = trip.endedOn != null || trip.endDate < today
+}
