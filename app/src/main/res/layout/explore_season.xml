@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView style="@style/ExploreHeading" android:layout_width="0dp" android:layout_weight="1" android:text="@string/explore_season_title" />
+        <TextView android:id="@+id/explore_collections" style="@style/ExploreLink" android:text="@string/see_all" />
+    </LinearLayout>
+    <FrameLayout android:id="@+id/explore_season" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="276dp" android:layout_marginTop="10dp"
+        android:background="@drawable/explore_round22" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:contentDescription="@string/explore_season_open">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/discovery_season_banner" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+        <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/explore_season_gradient" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="18dp" android:importantForAccessibility="noHideDescendants">
+            <TextView style="@style/ExploreText" android:layout_width="wrap_content" android:paddingHorizontal="12dp" android:paddingVertical="8dp" android:background="@drawable/explore_season_pill"
+                android:text="@string/explore_season_pill" android:textSize="11sp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" android:textColor="@color/white" />
+            <Space android:layout_width="1dp" android:layout_height="64dp" />
+            <TextView style="@style/ExploreText" android:text="@string/explore_season_name" android:textSize="24sp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" android:textColor="@color/white" />
+            <TextView style="@style/ExploreText" android:layout_marginTop="8dp" android:text="@string/explore_season_description" android:textSize="13sp" android:lineSpacingExtra="3dp" android:textColor="#F0F7F6" />
+            <TextView style="@style/ExploreText" android:layout_marginTop="12dp" android:text="@string/explore_season_meta" android:textSize="12sp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" android:textColor="@color/white" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>
