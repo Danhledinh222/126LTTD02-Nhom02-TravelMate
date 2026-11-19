@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dc_description">Thành phố biển trẻ trung, nơi bình minh trên Mỹ Khê gặp những cung đường xanh của bán đảo Sơn Trà.</string>
+    <string name="dc_best_time_label">Thời điểm gợi ý</string>
+    <string name="dc_best_time_value">Tháng 3–8</string>
+    <string name="dc_duration_label">Thời lượng gợi ý</string>
+    <string name="dc_duration_value">3 ngày 2 đêm</string>
+    <string name="dc_cost_label">Chi phí dự kiến</string>
+    <string name="dc_cost_value">Từ 250.000đ</string>
+    <string name="dc_experiences_title">Không nên bỏ lỡ</string>
+    <string name="dc_experiences_count">3 trải nghiệm</string>
+    <string name="dc_beach">Mỹ Khê</string>
+    <string name="dc_nature">Sơn Trà</string>
+    <string name="dc_food">Mì Quảng</string>
+    <string name="dc_explore_more">Khám phá thêm</string>
+    <string name="dc_location_title">Vị trí</string>
+    <string name="dc_location_area">Sơn Trà · Đà Nẵng</string>
+    <string name="dc_map_description">Mở bản đồ vị trí ven biển Đà Nẵng</string>
+    <string name="dc_location_label">VỊ TRÍ</string>
+    <string name="dc_location_name">Ven biển Đà Nẵng</string>
+    <string name="dc_location_distance">Mỹ Khê · cách trung tâm 3 km</string>
+    <string name="dc_reviews_title">Đánh giá từ du khách</string>
+    <string name="dc_all_reviews">Xem tất cả</string>
+    <string name="dc_rating">4.9</string>
+    <string name="dc_stars">★  ★  ★  ★  ★</string>
+    <string name="dc_review_count">84 đánh giá</string>
+    <string name="dc_review_date">Tháng 10, 2026</string>
+    <string name="dc_review_one_initials">HN</string>
+    <string name="dc_review_one_name">Lê Hoàng Nam</string>
+    <string name="dc_review_one_body">Biển và thành phố đều rất đẹp. Đi dạo buổi sáng và ngắm cầu lên đèn là hai trải nghiệm mình thích nhất.</string>
+    <string name="dc_review_two_initials">TH</string>
+    <string name="dc_review_two_name">Trần Thu Hà</string>
+    <string name="dc_review_two_body">Chuyến ghé Đà Nẵng khá trọn vẹn. Nên tìm hiểu giờ tham quan và dành thêm thời gian để trải nghiệm.</string>
+    <string name="dc_visited">○ Đã tham quan</string>
+    <string name="dc_write_review">Viết đánh giá</string>
+</resources>
