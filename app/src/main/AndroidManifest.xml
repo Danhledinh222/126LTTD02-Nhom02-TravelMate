@@ -52,6 +52,18 @@
         <activity android:name=".trip.ui.TripSummaryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".trip.ui.TripRouteMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".trip.ui.AiTripPlannerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".journal.ui.MyJournalsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".journal.ui.TripJournalActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".journal.ui.JournalEditActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
