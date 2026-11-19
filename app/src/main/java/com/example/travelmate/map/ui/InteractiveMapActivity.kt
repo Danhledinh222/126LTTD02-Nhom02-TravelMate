@@ -577,6 +577,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun launchExternal(uri: String) {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
+        catch (_: ActivityNotFoundException) { Toast.makeText(this, "Không tìm thấy ứng dụng để mở bản đồ.", Toast.LENGTH_SHORT).show() }
     }
 }
