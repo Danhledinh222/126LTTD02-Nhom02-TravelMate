@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+    <TextView style="@style/auth_Subtitle" android:layout_marginTop="0dp" android:text="@string/auth_reset_dialog_desc" />
+    <TextView style="@style/auth_Label" android:labelFor="@id/auth_reset_password" android:text="@string/auth_label_new_password" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="56dp">
+        <androidx.appcompat.widget.AppCompatEditText android:id="@+id/auth_reset_password" style="@style/auth_Input" android:hint="@string/auth_hint_password" android:inputType="textPassword" android:autofillHints="newPassword" android:paddingEnd="56dp" android:drawableStart="@drawable/auth_ic_lock" />
+        <ImageButton android:id="@+id/auth_reset_toggle" style="@style/auth_Toggle" />
+    </FrameLayout>
+    <TextView style="@style/auth_Subtitle" android:textSize="11sp" android:text="@string/auth_password_rules" />
+    <TextView style="@style/auth_Label" android:labelFor="@id/auth_reset_confirm" android:text="@string/auth_label_confirm_password" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="56dp">
+        <androidx.appcompat.widget.AppCompatEditText android:id="@+id/auth_reset_confirm" style="@style/auth_Input" android:hint="@string/auth_hint_confirm_password" android:inputType="textPassword" android:autofillHints="newPassword" android:imeOptions="actionDone" android:paddingEnd="56dp" android:drawableStart="@drawable/auth_ic_lock" />
+        <ImageButton android:id="@+id/auth_reset_confirm_toggle" style="@style/auth_Toggle" />
+    </FrameLayout>
+    <TextView android:id="@+id/auth_reset_error" style="@style/auth_Error" />
+</LinearLayout>

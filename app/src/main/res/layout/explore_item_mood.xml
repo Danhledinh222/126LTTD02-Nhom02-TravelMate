@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/explore_mood_card" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="96dp"
+    android:orientation="vertical" android:padding="12dp" android:background="@drawable/explore_mood_background"
+    android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground">
+    <FrameLayout android:id="@+id/explore_mood_icon_container" android:layout_width="32dp" android:layout_height="32dp" android:background="@drawable/discovery_experience_tile">
+        <ImageView android:id="@+id/explore_mood_icon" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <TextView android:id="@+id/explore_mood_title" style="@style/ExploreText" android:layout_marginTop="8dp" android:textSize="13sp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" android:lineSpacingExtra="1dp" />
+    <TextView android:id="@+id/explore_mood_meta" style="@style/ExploreDescription" android:layout_marginTop="2dp" android:textSize="11sp" />
+</LinearLayout>
