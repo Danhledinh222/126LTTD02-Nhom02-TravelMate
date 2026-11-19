@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="trip_rename_input" type="id" />
+    <item name="trip_budget_input" type="id" />
+    <item name="trip_expense_title_input" type="id" />
+    <item name="trip_expense_amount_input" type="id" />
+</resources>

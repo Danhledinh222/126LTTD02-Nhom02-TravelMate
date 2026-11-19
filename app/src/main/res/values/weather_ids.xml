@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="weather_view_binding" type="id" />
+    <item name="weather_day_card" type="id" />
+    <item name="weather_retry" type="id" />
+</resources>
