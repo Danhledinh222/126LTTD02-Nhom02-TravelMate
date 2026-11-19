@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView style="@style/ExploreHeading" android:layout_width="0dp" android:layout_weight="1" android:text="@string/explore_nearby_title" />
+        <TextView android:id="@+id/explore_open_map" style="@style/ExploreLink" android:text="@string/explore_open_map" />
+    </LinearLayout>
+    <TextView style="@style/ExploreDescription" android:text="@string/explore_nearby_description" />
+    <FrameLayout android:id="@+id/explore_map" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="238dp" android:layout_marginTop="16dp"
+        android:background="@drawable/explore_round20" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:contentDescription="@string/explore_map_description">
+        <com.example.travelmate.map.ui.InlineGoogleMapView android:layout_width="match_parent" android:layout_height="238dp" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp" android:importantForAccessibility="noHideDescendants">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="30dp">
+                <TextView style="@style/ExploreText" android:layout_width="0dp" android:layout_weight="1.1" android:textSize="11sp" android:text="@string/explore_map_hai_chau" android:gravity="center" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" />
+                <TextView style="@style/ExploreText" android:layout_width="0dp" android:layout_weight="1" android:textSize="11sp" android:text="@string/explore_map_son_tra" android:gravity="center" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" />
+                <TextView style="@style/ExploreText" android:layout_width="0dp" android:layout_weight="0.8" android:textSize="9sp" android:textColor="#559398" android:text="@string/explore_map_sea" android:gravity="center" android:letterSpacing="0.05" />
+            </LinearLayout>
+            <Space android:layout_width="1dp" android:layout_height="96dp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="66dp" android:orientation="horizontal" android:gravity="center_vertical" android:padding="12dp" android:background="@drawable/discovery_bg_round16">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/ExploreText" android:text="@string/explore_map_summary" android:textSize="13sp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" />
+                    <TextView style="@style/ExploreDescription" android:layout_marginTop="5dp" android:text="@string/explore_map_summary_meta" android:textSize="10sp" />
+                </LinearLayout>
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginStart="8dp" android:src="@drawable/ic_arrow_right" app:tint="@color/primary" android:importantForAccessibility="no" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+    <TextView style="@style/ExploreDescription" android:layout_marginTop="8dp" android:text="@string/explore_map_demo" android:textSize="10sp" />
+</LinearLayout>

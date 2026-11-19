@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/discovery_sheet_root" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/discovery_card_background">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="24dp">
+        <ImageView android:id="@+id/discovery_preview_image" android:layout_width="match_parent" android:layout_height="190dp" android:scaleType="centerCrop" android:importantForAccessibility="no"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+            <TextView android:id="@+id/discovery_preview_name" style="@style/discovery_bold" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="24sp" android:accessibilityHeading="true"/>
+            <TextView android:id="@+id/discovery_preview_location" style="@style/discovery_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:textColor="#547777"/>
+            <TextView android:id="@+id/discovery_preview_meta" style="@style/discovery_semibold" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:textColor="#0A5C6B"/>
+            <TextView android:id="@+id/discovery_preview_description" style="@style/discovery_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:lineSpacingExtra="4dp"/>
+            <TextView style="@style/discovery_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="@string/discovery_preview_notice" android:textColor="#547777" android:textSize="12sp"/>
+            <TextView android:id="@+id/discovery_preview_save" style="@style/discovery_link" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"/>
+            <TextView android:id="@+id/discovery_preview_map" style="@style/discovery_link" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/discovery_map"/>
+            <TextView android:id="@+id/discovery_preview_close" style="@style/discovery_link" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/discovery_close"/>
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

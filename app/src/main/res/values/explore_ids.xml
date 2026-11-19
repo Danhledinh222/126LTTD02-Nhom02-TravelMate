@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="explore_save_dalat" type="id" />
+    <item name="explore_save_anbang" type="id" />
+    <item name="explore_mood_relax" type="id" />
+    <item name="explore_mood_friends" type="id" />
+    <item name="explore_mood_escape" type="id" />
+    <item name="explore_mood_food" type="id" />
+</resources>

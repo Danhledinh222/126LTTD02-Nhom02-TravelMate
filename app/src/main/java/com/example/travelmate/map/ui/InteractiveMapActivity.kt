@@ -12,5 +12,10 @@ class InteractiveMapActivity : AppCompatActivity() {
                 putExtra("area_id", areaId)
             }
         }
+        fun placeIntent(context: Context, placeId: String): Intent {
+            return Intent(context, InteractiveMapActivity::class.java).apply {
+                putExtra("place_id", placeId)
+            }
+        }
     }
 }
