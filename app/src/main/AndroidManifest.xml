@@ -30,6 +30,18 @@
             android:name=".auth.ui.AuthActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+            <activity
+            android:name=".destination.ui.DestinationDetailActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".explore.ui.DiscoveryActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".map.ui.InteractiveMapActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
