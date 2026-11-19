@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="20dp"
+    android:orientation="vertical">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/map_title"
+            android:textAppearance="@style/TextAppearance.TravelMate.Title"
+            android:textSize="19sp" />
+        <TextView
+            android:id="@+id/expand_map"
+            style="@style/Widget.TravelMate.SectionAction"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:foreground="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/expand_map" />
+    </LinearLayout>
+    <FrameLayout
+        android:id="@+id/map_preview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="226dp"
+        android:background="@drawable/explore_round20"
+        android:clipToOutline="true"
+        android:foreground="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="@string/cd_map">
+        <com.example.travelmate.map.ui.InlineGoogleMapView
+            android:layout_width="match_parent"
+            android:layout_height="226dp"
+            android:importantForAccessibility="no" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_margin="14dp"
+            android:minHeight="64dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="12dp"
+            android:background="@drawable/discovery_bg_round16"
+            android:importantForAccessibility="noHideDescendants">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    style="@style/ExploreText"
+                    android:text="@string/explore_map_summary"
+                    android:textSize="13sp"
+                    android:fontFamily="@font/inter_bold"
+                    app:fontFamily="@font/inter_bold" />
+                <TextView
+                    style="@style/ExploreDescription"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/explore_map_summary_meta"
+                    android:textSize="10sp" />
+            </LinearLayout>
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_marginStart="8dp"
+                android:src="@drawable/ic_arrow_right"
+                app:tint="@color/primary"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>
