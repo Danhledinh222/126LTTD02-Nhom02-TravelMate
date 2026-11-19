@@ -11,16 +11,18 @@ class JournalEditActivity : AppCompatActivity() {
             context: Context,
             tripId: String,
             entryId: String? = null,
+            returnToTrip: Boolean = false,
             initialDate: String? = null,
             initialTitle: String? = null,
             stopId: String? = null
         ): Intent {
             return Intent(context, JournalEditActivity::class.java).apply {
                 putExtra("trip_id", tripId)
-                putExtra("entry_id", entryId)
-                putExtra("initial_date", initialDate)
-                putExtra("initial_title", initialTitle)
-                putExtra("stop_id", stopId)
+                if (entryId != null) putExtra("entry_id", entryId)
+                putExtra("return_to_trip", returnToTrip)
+                if (initialDate != null) putExtra("initial_date", initialDate)
+                if (initialTitle != null) putExtra("initial_title", initialTitle)
+                if (stopId != null) putExtra("stop_id", stopId)
             }
         }
     }

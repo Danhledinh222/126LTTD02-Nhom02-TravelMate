@@ -29,6 +29,33 @@ object WeatherLocations {
 
     fun area(areaId: String?): WeatherLocation? = areaId?.let { areas[it] }
 
+    /** day bắt đầu từ 0, tương ứng TripStop.day. */
+    fun forTripDay(context: Context, trip: ManualTrip, day: Int): WeatherLocation? =
+        resolveTripDay(trip, day) { stop ->
+            val id = stop.placeId ?: TripCatalog.placeId(stop.title) ?: stop.id
+            destinationSpec(context, id) ?: DestinationCatalog.resolveStop(trip, stop)
+        }
+
+    internal fun resolveTripDay(trip: ManualTrip, day: Int, resolve: (TripStop) -> DestinationSpec?): WeatherLocation? {
+        if (day < 0 || day >= TripDates.days(trip.startDate, trip.endDate)) return null
+        val specs = trip.stops.filter { it.day == day }.mapNotNull(resolve)
+        val coordinates = specs.mapNotNull(::exact)
+        val chosen = coordinates.firstOrNull()
+        if (chosen != null) {
+            val differentAreas = specs.mapNotNull { it.areaId }.distinct().size > 1
+            val spread = coordinates.any {
+                kotlin.math.abs(it.latitude - chosen.latitude) > .45 ||
+                    kotlin.math.abs(it.longitude - chosen.longitude) > .45
+            }
+            return chosen.copy(scopeNote = if (differentAreas || spread) {
+                "Ngày có nhiều khu vực; thời tiết chỉ tại điểm dừng có tọa độ đầu tiên: ${chosen.label}."
+            } else "Thời tiết tại điểm dừng có tọa độ đầu tiên trong ngày: ${chosen.label}.")
+        }
+        return area(trip.destinationId)?.copy(
+            scopeNote = "Chưa có tọa độ điểm dừng trong ngày; thời tiết đại diện khu vực ${areas[trip.destinationId]?.label}."
+        )
+    }
+
     private fun exact(spec: DestinationSpec): WeatherLocation? =
         if (validWeatherCoordinates(spec.latitude, spec.longitude)) {
             WeatherLocation(requireNotNull(spec.latitude), requireNotNull(spec.longitude), spec.name)
