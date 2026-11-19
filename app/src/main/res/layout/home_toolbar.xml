@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/home_toolbar"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@color/primary"
+    android:paddingStart="20dp"
+    android:paddingEnd="20dp">
+
+    <ImageView
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/bg_coral"
+        android:padding="10dp"
+        android:src="@drawable/ic_compass"
+        app:tint="@color/white"
+        android:importantForAccessibility="no" />
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="10dp"
+        android:orientation="vertical">
+        <TextView
+            android:id="@+id/brand_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/inter_bold"
+            app:fontFamily="@font/inter_bold"
+            android:text="@string/brand"
+            android:textColor="@color/white"
+            android:textSize="23sp"
+            android:includeFontPadding="false" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/brand_tagline"
+            android:textColor="@color/text_on_teal_secondary"
+            android:textSize="8sp"
+            android:fontFamily="@font/inter_regular"
+            app:fontFamily="@font/inter_regular"
+            android:includeFontPadding="false" />
+    </LinearLayout>
+    <FrameLayout
+        android:id="@+id/profile_button"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:foreground="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="@string/cd_profile">
+        <TextView
+            android:id="@+id/avatar_text"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_circle_white"
+            android:gravity="center"
+            android:text="@string/avatar_letter"
+            android:textColor="@color/primary"
+            android:textSize="17sp"
+            android:fontFamily="@font/inter_bold"
+            app:fontFamily="@font/inter_bold" />
+        <View
+            android:layout_width="9dp"
+            android:layout_height="9dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_number_coral" />
+    </FrameLayout>
+</LinearLayout>
