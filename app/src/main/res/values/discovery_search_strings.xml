@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discovery_all_title">Khám phá tất cả</string>
+    <string name="discovery_all_description">Tìm địa điểm, thành phố và trải nghiệm trong danh mục của TravelMate.</string>
+    <string name="discovery_all_search_hint">Tìm địa điểm, món ăn, trải nghiệm…</string>
+    <string name="discovery_all_tip">Danh sách gợi ý tuyển chọn, không phải kết quả theo vị trí hiện tại. Giá là mức tham khảo, không phải báo giá hay tổng chi phí chuyến đi.</string>
+    <string name="discovery_scope_all">Tất cả danh mục</string>
+    <string name="discovery_scope_value">Phạm vi: %1$s ▾</string>
+    <string name="discovery_result_count">%1$d kết quả</string>
+    <string name="discovery_clear_query">Xóa từ khóa tìm kiếm</string>
+    <string name="discovery_reset_filters">Xóa bộ lọc</string>
+    <string name="discovery_summary_default">Không giới hạn bộ lọc · Thứ tự gợi ý tuyển chọn</string>
+    <string name="discovery_sort_title">Sắp xếp</string>
+    <string name="discovery_sort_recommended">Gợi ý tuyển chọn</string>
+    <string name="discovery_sort_rating">Đánh giá cao nhất</string>
+    <string name="discovery_sort_cost">Giá thấp đến cao</string>
+    <string name="discovery_cost_title">Mức giá tham khảo</string>
+    <string name="discovery_filter_any_cost">Không giới hạn giá</string>
+    <string name="discovery_filter_free">Chỉ miễn phí</string>
+    <string name="discovery_filter_150k">Tối đa 150k</string>
+    <string name="discovery_filter_300k">Tối đa 300k</string>
+    <string name="discovery_filter_under_amount">Giá từ tối đa %1$dk</string>
+    <string name="discovery_rating_title">Đánh giá tối thiểu</string>
+    <string name="discovery_filter_any_rating">Không giới hạn đánh giá</string>
+    <string name="discovery_filter_rating_47">Từ 4,7 sao</string>
+    <string name="discovery_filter_rating_48">Từ 4,8 sao</string>
+    <string name="discovery_filter_min_rating_value">Từ %1$.1f sao</string>
+    <string name="discovery_tags_title">Đặc điểm · Phải khớp tất cả mục đã chọn</string>
+    <string name="discovery_filter_note">Giá “từ” là mức thấp nhất tham khảo. Khi giới hạn giá hoặc đánh giá, mục chưa có dữ liệu tương ứng sẽ bị loại. Không sử dụng khoảng cách hoặc vị trí hiện tại.</string>
+</resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discovery_toolbar_title">Khám phá %1$s</string>
+    <string name="discovery_headline">Đi theo điều bạn thích</string>
+    <string name="discovery_featured">Nổi bật cho bạn</string>
+    <string name="discovery_map">Xem trên bản đồ</string>
+    <string name="discovery_recommendations">Gợi ý nên thử</string>
+    <string name="discovery_all">Xem tất cả</string>
+    <string name="discovery_experiences">Trải nghiệm nên thử</string>
+    <string name="discovery_tip_label">MẸO TRAVELMATE</string>
+    <string name="discovery_back">Quay lại</string>
+    <string name="discovery_filters">Lọc khám phá</string>
+    <string name="discovery_all_filters">Tất cả</string>
+    <string name="discovery_apply">Áp dụng</string>
+    <string name="discovery_cancel">Hủy</string>
+    <string name="discovery_close">Đóng</string>
+    <string name="discovery_category_picker">Bạn muốn khám phá gì?</string>
+    <string name="discovery_empty_title">Chưa tìm thấy điểm đến phù hợp</string>
+    <string name="discovery_empty_body">Thử từ khóa khác hoặc bỏ bộ lọc để khám phá thêm nhé.</string>
+    <string name="discovery_reset">Xóa tìm kiếm và bộ lọc</string>
+    <string name="discovery_saved_category">Bỏ lưu danh mục %1$s</string>
+    <string name="discovery_save_category">Lưu danh mục %1$s</string>
+    <string name="discovery_saved_place">Bỏ lưu %1$s</string>
+    <string name="discovery_save_place">Lưu %1$s</string>
+    <string name="discovery_saved">Đã lưu để bạn khám phá sau</string>
+    <string name="discovery_unsaved">Đã bỏ lưu</string>
+    <string name="discovery_save">Lưu địa điểm</string>
+    <string name="discovery_unsave">Bỏ lưu địa điểm</string>
+    <string name="discovery_map_unavailable">Chưa có ứng dụng bản đồ trên thiết bị này.</string>
+    <string name="discovery_experience_demo">%1$s\n\nỨng dụng chưa hỗ trợ đặt dịch vụ trực tiếp.</string>
+    <string name="discovery_preview_notice">Thông tin tham khảo · Chưa hỗ trợ đặt dịch vụ trực tiếp.</string>
+    <string name="discovery_rating">★ %1$s</string>
+    <string name="discovery_selected_filter">%1$s, đã chọn. Nhấn để bỏ lọc.</string>
+    <string name="discovery_filter_label">Lọc theo %1$s</string>
+    <string name="discovery_try_filter">Xem gợi ý phù hợp</string>
+</resources>
