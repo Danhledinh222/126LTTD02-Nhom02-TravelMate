@@ -1,0 +1,14 @@
+<resources>
+    <item name="journal_edit_scroll" type="id" />
+    <item name="journal_date" type="id" />
+    <item name="journal_date_error" type="id" />
+    <item name="journal_title_input" type="id" />
+    <item name="journal_body_input" type="id" />
+    <item name="journal_emotions" type="id" />
+    <item name="journal_photos" type="id" />
+    <item name="journal_add_photo" type="id" />
+    <item name="journal_save_draft" type="id" />
+    <item name="journal_save_entry" type="id" />
+    <item name="journal_bottom_bar" type="id" />
+    <item name="journal_back" type="id" />
+</resources>
