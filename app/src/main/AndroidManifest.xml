@@ -46,6 +46,12 @@
             android:name=".map.ui.InteractiveMapActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".trip.ui.ManualTripActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".trip.ui.TripDetailActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".trip.ui.TripHistoryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".trip.ui.TripSummaryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".trip.ui.TripRouteMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".trip.ui.AiTripPlannerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
