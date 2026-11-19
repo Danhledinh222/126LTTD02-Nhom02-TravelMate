@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/review_sheet_scroll"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:fillViewport="true" android:scrollbars="none" android:background="@drawable/bg_sheet_rounded">
+    <LinearLayout android:id="@+id/review_sheet_content" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+        <View android:layout_width="40dp" android:layout_height="4dp" android:layout_gravity="center_horizontal" android:background="@drawable/bg_pill_gray" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/review_sheet_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/wr_title" android:textSize="18sp" android:textColor="@color/text_primary" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/btn_close_sheet" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center"
+                android:background="@drawable/bg_circle_outline" android:text="×" android:textSize="24sp" android:textColor="@color/text_primary"
+                android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" android:includeFontPadding="false"
+                android:clickable="true" android:focusable="true" android:contentDescription="@string/review_close" android:foreground="?attr/selectableItemBackground" />
+        </LinearLayout>
+        <TextView android:id="@+id/review_sheet_destination" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+            android:text="@string/da_nang" android:textSize="13sp" android:textColor="@color/primary" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" android:includeFontPadding="false" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:text="@string/review_sheet_intro" android:textSize="12sp" android:textColor="@color/text_secondary" android:fontFamily="@font/inter_regular" app:fontFamily="@font/inter_regular" android:includeFontPadding="false" />
+        <LinearLayout android:id="@+id/star_container" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:orientation="horizontal" android:baselineAligned="false">
+            <androidx.appcompat.widget.AppCompatImageView android:id="@+id/star_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginEnd="4dp" android:padding="12dp" android:background="@drawable/bg_outlined_button" android:src="@drawable/ic_star" app:tint="@color/star_amber" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:contentDescription="@string/wr_star_1_cd" />
+            <androidx.appcompat.widget.AppCompatImageView android:id="@+id/star_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:padding="12dp" android:background="@drawable/bg_outlined_button" android:src="@drawable/ic_star" app:tint="@color/star_amber" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:contentDescription="@string/wr_star_2_cd" />
+            <androidx.appcompat.widget.AppCompatImageView android:id="@+id/star_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:padding="12dp" android:background="@drawable/bg_outlined_button" android:src="@drawable/ic_star" app:tint="@color/star_amber" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:contentDescription="@string/wr_star_3_cd" />
+            <androidx.appcompat.widget.AppCompatImageView android:id="@+id/star_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:padding="12dp" android:background="@drawable/bg_outlined_button" android:src="@drawable/ic_star" app:tint="@color/star_amber" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:contentDescription="@string/wr_star_4_cd" />
+            <androidx.appcompat.widget.AppCompatImageView android:id="@+id/star_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="4dp" android:padding="12dp" android:background="@drawable/bg_outlined_button" android:src="@drawable/ic_star" app:tint="@color/star_amber" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:contentDescription="@string/wr_star_5_cd" />
+        </LinearLayout>
+        <TextView android:id="@+id/txt_star_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
+            android:text="@string/wr_star_caption" android:textSize="12sp" android:textColor="@color/text_secondary" android:fontFamily="@font/inter_regular" app:fontFamily="@font/inter_regular" android:includeFontPadding="false" android:accessibilityLiveRegion="polite" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+            android:text="@string/wr_comment_label" android:textSize="13sp" android:textColor="@color/text_primary" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" android:includeFontPadding="false" />
+        <androidx.appcompat.widget.AppCompatEditText android:id="@+id/input_review_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:minHeight="112dp" android:padding="16dp" android:background="@drawable/bg_input_box"
+            android:gravity="top|start" android:inputType="textCapSentences|textMultiLine" android:maxLength="2000" android:hint="@string/wr_comment_hint"
+            android:textSize="13sp" android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary" android:lineSpacingExtra="3dp"
+            android:fontFamily="@font/inter_regular" app:fontFamily="@font/inter_regular" android:includeFontPadding="false" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/wr_suggest_label"
+                android:textSize="12sp" android:textColor="@color/text_secondary" android:fontFamily="@font/inter_regular" app:fontFamily="@font/inter_regular" android:includeFontPadding="false" />
+            <TextView android:id="@+id/btn_clear_text" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:paddingHorizontal="8dp"
+                android:text="@string/wr_clear_text" android:textSize="12sp" android:textColor="@color/primary" android:fontFamily="@font/inter_medium" app:fontFamily="@font/inter_medium" android:includeFontPadding="false" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" />
+        </LinearLayout>
+        <TextView android:id="@+id/chip_suggest_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center" android:padding="10dp"
+            android:background="@drawable/bg_outlined_button" android:text="@string/wr_suggestion_1" android:textSize="12sp" android:textColor="@color/primary" android:fontFamily="@font/inter_medium" app:fontFamily="@font/inter_medium" android:includeFontPadding="false" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/chip_suggest_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:minHeight="48dp" android:gravity="center" android:padding="10dp"
+            android:background="@drawable/bg_outlined_button" android:text="@string/wr_suggestion_2" android:textSize="12sp" android:textColor="@color/primary" android:fontFamily="@font/inter_medium" app:fontFamily="@font/inter_medium" android:includeFontPadding="false" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/txt_review_error" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:visibility="gone"
+            android:textSize="12sp" android:textColor="@color/coral" android:fontFamily="@font/inter_medium" app:fontFamily="@font/inter_medium" android:includeFontPadding="false" android:accessibilityLiveRegion="polite" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
+            android:text="@string/review_local_note" android:textSize="11sp" android:textColor="@color/text_secondary" android:fontFamily="@font/inter_regular" app:fontFamily="@font/inter_regular" android:includeFontPadding="false" />
+        <TextView android:id="@+id/btn_submit_review" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:layout_marginTop="12dp" android:padding="12dp" android:gravity="center"
+            android:background="@drawable/bg_primary" android:text="@string/wr_submit" android:textSize="16sp" android:textColor="@color/white" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" android:includeFontPadding="false" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
