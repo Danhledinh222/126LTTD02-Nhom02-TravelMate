@@ -44,7 +44,7 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".map.ui.InteractiveMapActivity"
-            android:exported="false"
+            android:exported="true"
             android:windowSoftInputMode="adjustResize" />
     </application>
 
