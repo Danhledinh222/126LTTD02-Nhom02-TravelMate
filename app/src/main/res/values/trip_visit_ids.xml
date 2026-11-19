@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="trip_visit_sheet" type="id" />
+    <item name="trip_visit_close" type="id" />
+    <item name="trip_visit_amount" type="id" />
+    <item name="trip_visit_note" type="id" />
+    <item name="trip_visit_date" type="id" />
+    <item name="trip_visit_date_value" type="id" />
+    <item name="trip_visit_comparison" type="id" />
+    <item name="trip_visit_save" type="id" />
+    <item name="trip_visit_free" type="id" />
+    <item name="trip_visit_later" type="id" />
+    <item name="trip_visit_unmark" type="id" />
+    <item name="trip_visit_error" type="id" />
+    <item name="trip_actual_total" type="id" />
+    <item name="trip_actual_remaining" type="id" />
+    <item name="trip_actual_expenses" type="id" />
+    <item name="trip_schedule_budget" type="id" />
+    <item name="trip_schedule_budget_spent" type="id" />
+    <item name="trip_schedule_budget_remaining" type="id" />
+    <item name="trip_schedule_budget_progress" type="id" />
+    <item name="trip_schedule_budget_status" type="id" />
+    <item name="trip_schedule_day_planned" type="id" />
+    <item name="trip_schedule_day_spent" type="id" />
+    <item name="trip_schedule_day_note" type="id" />
+    <item name="trip_schedule_budget_detail" type="id" />
+    <item name="map_fragment_container" type="id" />
+</resources>

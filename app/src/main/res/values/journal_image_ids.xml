@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Private keyed tag: image requests never overwrite editor/list item tags. -->
+    <item name="journal_image_request_tag" type="id" />
+</resources>
