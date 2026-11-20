@@ -45,6 +45,10 @@
             android:name=".explore.ui.DiscoveryActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".profile.ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".profile.ui.ProfileEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".profile.ui.ProfilePreferencesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".profile.ui.ProfileCollectionActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".map.ui.InteractiveMapActivity"
             android:exported="true"
@@ -67,10 +71,6 @@
             android:name=".journal.ui.JournalEditActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".profile.ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".profile.ui.ProfileEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".profile.ui.ProfilePreferencesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".profile.ui.ProfileCollectionActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <!-- TravelMate Admin Module: internal-only demo screens -->
         <activity android:name=".admin.dashboard.AdminDashboardActivity" android:exported="false" />
         <activity android:name=".admin.destination.AdminDestinationListActivity" android:exported="false" />
