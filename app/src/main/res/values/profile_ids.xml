@@ -1,0 +1,14 @@
+<resources>
+    <item name="profile_scroll" type="id" />
+    <item name="profile_settings" type="id" />
+    <item name="profile_edit" type="id" />
+    <item name="profile_name" type="id" />
+    <item name="profile_saved_count" type="id" />
+    <item name="profile_review_count" type="id" />
+    <item name="profile_interests" type="id" />
+    <item name="profile_saved" type="id" />
+    <item name="profile_visited" type="id" />
+    <item name="profile_trip_count" type="id" />
+    <item name="profile_completed_count" type="id" />
+    <item name="profile_admin_entry" type="id" />
+</resources>
