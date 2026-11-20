@@ -20,6 +20,10 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".auth.ui.AuthActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".onboarding.ui.OnboardingActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
@@ -29,18 +33,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-            <activity
-            android:name=".auth.ui.AuthActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-            <activity
-            android:name=".review.ui.ReviewsActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".destination.ui.DestinationDetailActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".explore.ui.DiscoveryActivity"
             android:exported="false"
@@ -49,16 +41,21 @@
         <activity android:name=".profile.ui.ProfileEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".profile.ui.ProfilePreferencesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".profile.ui.ProfileCollectionActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".map.ui.InteractiveMapActivity"
-            android:exported="true"
-            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".trip.ui.ManualTripActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".trip.ui.TripDetailActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".trip.ui.TripHistoryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".trip.ui.TripSummaryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".trip.ui.TripRouteMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".trip.ui.AiTripPlannerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".map.ui.InteractiveMapActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".review.ui.ReviewsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".destination.ui.DestinationDetailActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".journal.ui.MyJournalsActivity"
             android:exported="false"
@@ -71,6 +68,7 @@
             android:name=".journal.ui.JournalEditActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
         <!-- TravelMate Admin Module: internal-only demo screens -->
         <activity android:name=".admin.dashboard.AdminDashboardActivity" android:exported="false" />
         <activity android:name=".admin.destination.AdminDestinationListActivity" android:exported="false" />
