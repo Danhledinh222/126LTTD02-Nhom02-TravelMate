@@ -64,6 +64,10 @@
             android:name=".journal.ui.JournalEditActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".profile.ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".profile.ui.ProfileEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".profile.ui.ProfilePreferencesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".profile.ui.ProfileCollectionActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
