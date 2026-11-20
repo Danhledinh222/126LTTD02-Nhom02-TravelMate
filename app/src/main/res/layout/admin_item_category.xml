@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@drawable/bg_admin_card"
+    android:layout_marginBottom="12dp"
+    android:padding="16dp">
+
+    <!-- Category Icon Container -->
+    <FrameLayout
+        android:id="@+id/layout_cat_icon_container"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:background="@drawable/bg_admin_badge_soft">
+
+        <ImageView
+            android:id="@+id/img_cat_icon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_beach"
+            app:tint="#0A5C6B" />
+    </FrameLayout>
+
+    <!-- Texts -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:layout_marginStart="14dp">
+
+        <TextView
+            android:id="@+id/tv_cat_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Biển"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="#0D2F35" />
+
+        <TextView
+            android:id="@+id/tv_cat_places_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="2 địa điểm liên kết"
+            android:textSize="12.5sp"
+            android:textColor="#547777" />
+    </LinearLayout>
+
+    <!-- Action Buttons -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/btn_edit_cat"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:text="Sửa"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:textColor="#0A5C6B"
+            android:paddingHorizontal="14dp"
+            android:background="@drawable/bg_admin_button_secondary"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <TextView
+            android:id="@+id/btn_delete_cat"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:text="Xóa"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:textColor="#DC2626"
+            android:paddingHorizontal="14dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_admin_button_danger"
+            android:clickable="true"
+            android:focusable="true" />
+    </LinearLayout>
+
+</LinearLayout>
