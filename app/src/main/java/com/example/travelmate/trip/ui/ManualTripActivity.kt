@@ -1289,11 +1289,12 @@ class ManualTripActivity : AppCompatActivity() {
         } else {
             catalogStops.forEach { stop ->
                 val isSelected = isStopSelected(stop)
-                val row = ui.row().apply {
+                // Thẻ dọc: ảnh phủ ngang ở trên, thông tin ở giữa, nút thao tác ở cuối thẻ.
+                val row = ui.column().apply {
                     background = ui.rounded(if (isSelected) SELECTED_BG else Color.WHITE, 16, if (isSelected) ProfileUi.TEAL else Color.parseColor("#E2EBE9"))
-                    setPadding(ui.dp(12), ui.dp(12), ui.dp(14), ui.dp(12))
+                    clipToOutline = true
                     isFocusable = true
-                    contentDescription = "${stop.title}. Nhấn để xem chi tiết"
+                    contentDescription = "Xem chi tiết ${stop.title}"
                     setOnClickListener { openStopDetail(stop) }
                 }
 
@@ -1307,26 +1308,22 @@ class ManualTripActivity : AppCompatActivity() {
                     scrollY = activeScroll?.scrollY ?: scrollY
                     render()
                 }
-                row.contentDescription = "Xem chi tiết ${stop.title}"
-                row.setOnClickListener { openStopDetail(stop) }
 
                 if (stop.image != 0) {
                     row.addView(
                         ImageView(this).apply {
                             setImageResource(stop.image)
                             scaleType = ImageView.ScaleType.CENTER_CROP
-                            background = ui.rounded(Color.TRANSPARENT, 12)
-                            clipToOutline = true
                             isFocusable = true
                             contentDescription = "Xem chi tiết ${stop.title}"
                             setOnClickListener { openStopDetail(stop) }
                         },
-                        LinearLayout.LayoutParams(ui.dp(64), ui.dp(64))
+                        LinearLayout.LayoutParams(-1, ui.dp(150))
                     )
                 }
 
                 val info = ui.column().apply {
-                    setPadding(ui.dp(12), 0, ui.dp(6), 0)
+                    setPadding(ui.dp(14), ui.dp(12), ui.dp(14), 0)
                 }
                 info.addView(ui.text(stop.title, 15f, true, ProfileUi.INK).apply {
                     layoutParams = LinearLayout.LayoutParams(-1, -2)
@@ -1356,7 +1353,7 @@ class ManualTripActivity : AppCompatActivity() {
                     contentDescription = "Xem chi tiết ${stop.title}"
                     setOnClickListener { openStopDetail(stop) }
                 })
-                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(info, LinearLayout.LayoutParams(-1, -2))
 
                 // Nút hành động: + Thêm hoặc ✓ Đã chọn
                 val actionTag = ui.row().apply {
@@ -1371,7 +1368,10 @@ class ManualTripActivity : AppCompatActivity() {
                 actionTag.addView(ui.text(if (isSelected) "✓ Đã chọn" else "+ Thêm", 12f, true, if (isSelected) Color.WHITE else ProfileUi.TEAL).apply {
                     layoutParams = LinearLayout.LayoutParams(-2, -2)
                 })
-                row.addView(actionTag, LinearLayout.LayoutParams(-2, -2))
+                row.addView(actionTag, LinearLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.END
+                    setMargins(ui.dp(14), 0, ui.dp(14), ui.dp(12))
+                })
 
                 body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(12) })
             }
