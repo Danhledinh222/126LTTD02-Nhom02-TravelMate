@@ -928,20 +928,23 @@ class ManualTripActivity : AppCompatActivity() {
     }
 
     private fun calendarPanel(body: LinearLayout) {
-        val box = panel()
+        val box = panel().apply {
+            setPadding(ui.dp(10), ui.dp(14), ui.dp(10), ui.dp(14))
+        }
         val head = ui.row()
-        head.addView(chip("‹") { calendarMonth.add(Calendar.MONTH, -1); render() })
+        head.addView(chip("‹") { calendarMonth.add(Calendar.MONTH, -1); render() }.apply {
+            contentDescription = "Tháng trước"
+        })
         head.addView(ui.text("Tháng ${calendarMonth.get(Calendar.MONTH) + 1}, ${calendarMonth.get(Calendar.YEAR)}", 14f, true).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(chip("›") { calendarMonth.add(Calendar.MONTH, 1); render() })
+        head.addView(chip("›") { calendarMonth.add(Calendar.MONTH, 1); render() }.apply {
+            contentDescription = "Tháng sau"
+        })
         box.addView(head)
         ui.addGap(box, 12)
-        val grid = ui.column().apply { minimumWidth = ui.dp(364) }
-        val gridScroll = HorizontalScrollView(this).apply {
-            isFillViewport = true
-            addView(grid)
-        }
+        // Chia đều bảy cột theo chiều rộng thẻ để chọn được cả Chủ nhật mà không kéo ngang.
+        val grid = ui.column()
         val labels = ui.row()
         listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEach {
             labels.addView(small(it).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, ui.dp(28), 1f))
@@ -979,7 +982,7 @@ class ManualTripActivity : AppCompatActivity() {
             }
             grid.addView(row)
         }
-        box.addView(gridScroll)
+        box.addView(grid)
         ui.addGap(box, 8)
         box.addView(small(if (selectingEnd) "Chọn ngày kết thúc trên lịch" else "Chạm ngày bắt đầu, sau đó chọn ngày kết thúc", false, ProfileUi.TEAL))
         mountPanel(body, box)
