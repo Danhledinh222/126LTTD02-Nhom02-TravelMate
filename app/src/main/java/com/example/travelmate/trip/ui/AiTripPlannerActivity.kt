@@ -919,12 +919,8 @@ class AiTripPlannerActivity : AppCompatActivity() {
         calCard.addView(head)
         gap(calCard, 12)
 
-        // Giữ vùng chạm của ngày ở mức 48dp trên màn hình nhỏ; trang bên ngoài cuộn theo chiều dọc.
-        val grid = ui.column().apply { minimumWidth = ui.dp(336) }
-        val gridScroll = android.widget.HorizontalScrollView(this).apply {
-            isFillViewport = true
-            addView(grid)
-        }
+        // Lưới ngày trong tháng chia đều 7 cột hiển thị trọn vẹn trong thẻ, không bị cuộn ngang.
+        val grid = ui.column()
         // Tiêu đề các thứ trong tuần
         val week = ui.row()
         listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEachIndexed { i, label ->
@@ -975,7 +971,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
             }
             grid.addView(r)
         }
-        calCard.addView(gridScroll)
+        calCard.addView(grid)
         body.addView(calCard)
         gap(body, 14)
 
