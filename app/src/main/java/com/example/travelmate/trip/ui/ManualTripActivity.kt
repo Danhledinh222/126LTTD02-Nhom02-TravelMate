@@ -928,13 +928,19 @@ class ManualTripActivity : AppCompatActivity() {
     }
 
     private fun calendarPanel(body: LinearLayout) {
-        val box = panel()
+        val box = panel().apply {
+            setPadding(ui.dp(10), ui.dp(14), ui.dp(10), ui.dp(14))
+        }
         val head = ui.row()
-        head.addView(chip("‹") { calendarMonth.add(Calendar.MONTH, -1); render() })
+        head.addView(chip("‹") { calendarMonth.add(Calendar.MONTH, -1); render() }.apply {
+            contentDescription = "Tháng trước"
+        })
         head.addView(ui.text("Tháng ${calendarMonth.get(Calendar.MONTH) + 1}, ${calendarMonth.get(Calendar.YEAR)}", 14f, true).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(chip("›") { calendarMonth.add(Calendar.MONTH, 1); render() })
+        head.addView(chip("›") { calendarMonth.add(Calendar.MONTH, 1); render() }.apply {
+            contentDescription = "Tháng sau"
+        })
         box.addView(head)
         ui.addGap(box, 12)
         // Chia đều bảy cột theo chiều rộng thẻ để chọn được cả Chủ nhật mà không kéo ngang.
