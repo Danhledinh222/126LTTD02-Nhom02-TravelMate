@@ -1289,11 +1289,12 @@ class ManualTripActivity : AppCompatActivity() {
         } else {
             catalogStops.forEach { stop ->
                 val isSelected = isStopSelected(stop)
-                val row = ui.row().apply {
+                // Thẻ dọc: ảnh phủ ngang ở trên, thông tin ở giữa, nút thao tác ở cuối thẻ.
+                val row = ui.column().apply {
                     background = ui.rounded(if (isSelected) SELECTED_BG else Color.WHITE, 16, if (isSelected) ProfileUi.TEAL else Color.parseColor("#E2EBE9"))
-                    setPadding(ui.dp(12), ui.dp(12), ui.dp(14), ui.dp(12))
+                    clipToOutline = true
                     isFocusable = true
-                    contentDescription = "${stop.title}. Nhấn để xem chi tiết"
+                    contentDescription = "Xem chi tiết ${stop.title}"
                     setOnClickListener { openStopDetail(stop) }
                 }
 
@@ -1307,71 +1308,100 @@ class ManualTripActivity : AppCompatActivity() {
                     scrollY = activeScroll?.scrollY ?: scrollY
                     render()
                 }
-                row.contentDescription = "Xem chi tiết ${stop.title}"
-                row.setOnClickListener { openStopDetail(stop) }
 
                 if (stop.image != 0) {
-                    row.addView(
+                    val hero = FrameLayout(this).apply {
+                        isFocusable = true
+                        contentDescription = "Xem chi tiết ${stop.title}"
+                        setOnClickListener { openStopDetail(stop) }
+                    }
+                    hero.addView(
                         ImageView(this).apply {
                             setImageResource(stop.image)
                             scaleType = ImageView.ScaleType.CENTER_CROP
-                            background = ui.rounded(Color.TRANSPARENT, 12)
-                            clipToOutline = true
-                            isFocusable = true
-                            contentDescription = "Xem chi tiết ${stop.title}"
-                            setOnClickListener { openStopDetail(stop) }
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         },
-                        LinearLayout.LayoutParams(ui.dp(64), ui.dp(64))
+                        FrameLayout.LayoutParams(-1, -1)
                     )
+                    // Nhãn danh mục nằm đè lên góc dưới trái của ảnh.
+                    hero.addView(
+                        ui.text(stop.category, 11f, true, ProfileUi.TEAL).apply {
+                            background = ui.rounded(Color.WHITE, 10)
+                            setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5))
+                            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+                                setMargins(ui.dp(12), 0, 0, ui.dp(12))
+                            }
+                        }
+                    )
+                    if (isSelected) {
+                        hero.addView(
+                            ui.text("✓", 13f, true, Color.WHITE).apply {
+                                gravity = Gravity.CENTER
+                                background = ui.rounded(ProfileUi.TEAL, 14)
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                                layoutParams = FrameLayout.LayoutParams(ui.dp(28), ui.dp(28), Gravity.TOP or Gravity.END).apply {
+                                    setMargins(0, ui.dp(10), ui.dp(10), 0)
+                                }
+                            }
+                        )
+                    }
+                    row.addView(hero, LinearLayout.LayoutParams(-1, ui.dp(176)))
                 }
 
                 val info = ui.column().apply {
-                    setPadding(ui.dp(12), 0, ui.dp(6), 0)
+                    setPadding(ui.dp(14), ui.dp(14), ui.dp(14), 0)
                 }
-                info.addView(ui.text(stop.title, 15f, true, ProfileUi.INK).apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, -2)
-                })
-                ui.addGap(info, 3)
-                info.addView(ui.text("${stop.category} · ${if (stop.cost == 0L) "Miễn phí" else TripDates.money(stop.cost)}", 13f, color = ProfileUi.MUTED).apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, -2)
-                })
+                info.addView(ui.text(stop.title, 17f, true, ProfileUi.INK))
+                ui.addGap(info, 6)
+                val price = if (stop.cost == 0L) "Miễn phí" else TripDates.money(stop.cost)
+                val metadata = if (stop.image == 0) "${stop.category} · $price" else price
+                info.addView(ui.text(metadata, 13f, true, ProfileUi.TEAL))
                 if (stop.description.isNotBlank()) {
-                    ui.addGap(info, 2)
-                    info.addView(ui.text(stop.description, 12f, color = ProfileUi.MUTED).apply {
+                    ui.addGap(info, 6)
+                    info.addView(ui.text(stop.description, 13f, color = ProfileUi.MUTED).apply {
                         maxLines = 2
-                        layoutParams = LinearLayout.LayoutParams(-1, -2)
+                        ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }
+                ui.addGap(info, 10)
+                // Hàng chân thông tin: thời tiết bên trái, liên kết chi tiết bên phải.
+                val meta = ui.row()
                 val spec = (stop.placeId ?: stop.id).let { destinationSpec(this, it) ?: DestinationCatalog.find(it) }
+                val weatherSlot = FrameLayout(this)
                 if (spec != null) {
-                    ui.addGap(info, 4)
-                    info.addView(WeatherUi.badge(this@ManualTripActivity, spec))
+                    weatherSlot.addView(WeatherUi.badge(this@ManualTripActivity, spec), FrameLayout.LayoutParams(-2, -2))
                 }
-                ui.addGap(info, 2)
-                info.addView(ui.text("Chi tiết ↗", 12f, false, ProfileUi.TEAL).apply {
+                // Giới hạn chiều rộng huy hiệu để liên kết chi tiết không bị đẩy ra ngoài.
+                meta.addView(weatherSlot, LinearLayout.LayoutParams(0, -2, 1f))
+                meta.addView(ui.text("Chi tiết ↗", 12f, true, ProfileUi.TEAL).apply {
                     minimumHeight = ui.dp(48)
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, ui.dp(2), ui.dp(8), ui.dp(2))
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                    setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(2))
                     isFocusable = true
                     contentDescription = "Xem chi tiết ${stop.title}"
                     setOnClickListener { openStopDetail(stop) }
+                    layoutParams = LinearLayout.LayoutParams(-2, -2)
                 })
-                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                info.addView(meta)
+                row.addView(info, LinearLayout.LayoutParams(-1, -2))
 
-                // Nút hành động: + Thêm hoặc ✓ Đã chọn
+                // Nút hành động rộng hết thẻ: + Thêm hoặc ✓ Đã chọn
                 val actionTag = ui.row().apply {
                     minimumHeight = ui.dp(48)
-                    minimumWidth = ui.dp(48)
+                    gravity = Gravity.CENTER
                     background = ui.rounded(if (isSelected) ProfileUi.TEAL else Color.WHITE, 12, if (isSelected) null else ProfileUi.TEAL)
                     setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
                     isFocusable = true
                     contentDescription = if (isSelected) "Bỏ chọn ${stop.title}" else "Chọn ${stop.title}"
                     setOnClickListener { toggleSelection() }
                 }
-                actionTag.addView(ui.text(if (isSelected) "✓ Đã chọn" else "+ Thêm", 12f, true, if (isSelected) Color.WHITE else ProfileUi.TEAL).apply {
+                actionTag.addView(ui.text(if (isSelected) "✓ Đã chọn" else "+ Thêm", 14f, true, if (isSelected) Color.WHITE else ProfileUi.TEAL).apply {
+                    gravity = Gravity.CENTER
                     layoutParams = LinearLayout.LayoutParams(-2, -2)
                 })
-                row.addView(actionTag, LinearLayout.LayoutParams(-2, -2))
+                row.addView(actionTag, LinearLayout.LayoutParams(-1, -2).apply {
+                    setMargins(ui.dp(14), 0, ui.dp(14), ui.dp(14))
+                })
 
                 body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(12) })
             }
