@@ -1,40 +1,109 @@
-# TravelMate
+# TravelMate - Ứng Dụng Khám Phá & Lập Kế Hoạch Du Lịch Cá Nhân
 
-**TravelMate** là ứng dụng Android hỗ trợ người dùng khám phá địa điểm
-và lập kế hoạch du lịch theo nhu cầu cá nhân.
+[![Android](https://img.shields.io/badge/Platform-Android%20(API%2024--37)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
+[![Kotlin](https://img.shields.io/badge/Language-Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Gradle](https://img.shields.io/badge/Gradle-9.5-02303A?logo=gradle&logoColor=white)](https://gradle.org/)
+[![Status](https://img.shields.io/badge/Status-Ho%C3%A0n%20th%C3%A0nh%20v1.0-0D7A70)](https://github.com/Danhledinh222/126LTTD02-Nhom02-TravelMate)
 
-## Thông tin project
+**TravelMate** là ứng dụng di động Android hỗ trợ người dùng khám phá điểm đến du lịch tại Việt Nam, lập lịch trình thông minh (bằng AI hoặc thủ công), quản lý chi tiêu thực tế, theo dõi thời tiết thời gian thực và lưu giữ nhật ký hành trình cá nhân.
 
-- Môn học: Lập trình trên điện thoại di động
-- Lớp học phần: 126LTTD02
-- Nhóm: 02
+---
 
-## Thành viên
+## 📌 Thông Tin Đề Tài & Nhóm Thực Hiện
 
-- Lê Đình Danh - 2415053122308
-- Ngô Thanh Nguyên - 2415053122330
+- **Môn học:** Lập trình trên thiết bị di động
+- **Lớp học phần:** 126LTTD02
+- **Nhóm thực hiện:** Nhóm 02
+- **Thành viên nhóm:**
+  - **Lê Đình Danh** – MSSV: `2415053122308`
+  - **Ngô Thanh Nguyên** – MSSV: `2415053122330`
+- **Repository GitHub:** [126LTTD02-Nhom02-TravelMate](https://github.com/Danhledinh222/126LTTD02-Nhom02-TravelMate)
 
-## Chức năng chính
+---
 
-- Đăng ký, đăng nhập và quản lý hồ sơ cá nhân
-- Thiết lập sở thích và nhu cầu du lịch
-- Khám phá, tìm kiếm và lọc địa điểm
-- Xem chi tiết và lưu địa điểm yêu thích
-- Tạo và quản lý chuyến đi
-- Lập lịch trình theo ngày
-- Quản lý ngân sách và chi phí
-- Đánh giá và lưu lịch sử chuyến đi
+## 🚀 Các Phân Hệ Tính Năng Chính
 
-## Công nghệ dự kiến
+Ứng dụng được thiết kế theo luồng trải nghiệm người dùng liền mạch gồm 12 phân hệ:
 
-- Android Studio
-- Kotlin
-- XML
-- Database
-- Git & GitHub
-- Figma
-- Trello
+1. **Khởi động & Xác thực (`ui/onboarding-auth`):**
+   - Giới thiệu ứng dụng với bộ artwork du lịch trực quan và thanh chỉ báo trang.
+   - Đăng ký, đăng nhập, quên mật khẩu, trải nghiệm khách (Guest mode) và tài khoản demo.
+2. **Trang chủ (`ui/home`):**
+   - Lời chào cá nhân hóa, thanh tìm kiếm nhanh điểm đến.
+   - Thẻ dự báo thời tiết nhanh, danh sách điểm đến nổi bật và hành trình đang lên kế hoạch.
+3. **Khám phá Điểm đến (`ui/explore`):**
+   - Bộ sưu tập trải nghiệm theo mùa, danh mục du lịch (Biển, Thiên nhiên, Ẩm thực, Văn hóa,...).
+   - Tìm kiếm thông minh hỗ trợ tiếng Việt có dấu, không dấu và tìm kiếm theo từ khóa rút gọn.
+4. **Chi tiết Điểm đến & Đánh giá (`ui/destination-review`):**
+   - Thư viện hình ảnh sắc nét, thông số chi phí, thời gian tham quan lý tưởng.
+   - Đánh giá sao, nhận xét của du khách kèm bộ lọc nhận xét theo số sao.
+5. **Bản đồ Du lịch Tương tác (`ui/map`):**
+   - Tích hợp Google Maps SDK hiển thị tọa độ các điểm đến với marker tùy chỉnh theo danh mục.
+   - Thẻ xem nhanh thông tin khi chạm marker và dẫn hướng chi tiết.
+6. **Lập Kế hoạch Du lịch Thông minh (`ui/trip-planner`):**
+   - **Lập lịch trình AI:** Đề xuất tự động theo số ngày, đối tượng đi cùng, ngân sách dự kiến và sở thích.
+   - **Tạo lịch trình thủ công:** Chọn ngày trực quan với lưới lịch 7 cột tự co giãn, tìm kiếm và chọn điểm dừng với thẻ ảnh lớn (176dp) hiện đại, tự động phân bổ đều vào các ngày.
+7. **Chi tiết Chuyến đi & Quản lý Chi phí (`ui/trip-planner`):**
+   - Xem lịch trình chi tiết theo từng ngày, đánh dấu trạng thái "Đã ghé thăm" thời gian thực.
+   - Quản lý chi tiêu thực tế, theo dõi ngân sách còn lại/vượt định mức kèm tỷ lệ trực quan.
+8. **Nhật ký Hành trình (`ui/journal`):**
+   - Ghi lại cảm xúc, câu chuyện từng ngày chuyến đi, đính kèm ảnh kỷ niệm và quản lý danh sách nhật ký cá nhân.
+9. **Dự báo Thời tiết Trực tuyến (`ui/weather`):**
+   - Tích hợp OpenWeatherMap API cập nhật nhiệt độ, tình trạng thời tiết hiện tại và dự báo theo ngày cho từng điểm đến.
+   - Cơ chế bộ nhớ đệm (Cache) thông minh giúp xem lại thông tin ngay cả khi mất mạng.
+10. **Hồ sơ Cá nhân & Bộ sưu tập (`ui/profile`):**
+    - Quản lý thông tin cá nhân, avatar, danh sách địa điểm yêu thích và thống kê chuyến đi đã hoàn thành.
+11. **Cổng Quản trị Viên (`ui/admin`):**
+    - Bảng điều khiển dành cho quản trị viên theo dõi số lượng người dùng, phản hồi, điểm đến và quản lý dữ liệu hệ thống.
+12. **Giao diện & Thành phần Dùng chung (`ui/common` & `ui/app-shell`):**
+    - Hệ thống bảng màu chuẩn (`Teal #0D7A70`, `Coral #C04B22`, `Pale #F4F7F6`, `Ink #1A2E2B`).
+    - Nút bấm và vùng chạm đạt chuẩn tiếp cận Android (tối thiểu 48×48dp).
 
-## Trạng thái
+---
 
-🚧 Đang phát triển
+## 🛠 Kiến Trúc Kỹ Thuật & Công Nghệ
+
+- **Nền tảng:** Android Native
+- **Ngôn ngữ:** Kotlin
+- **Build System:** Gradle 9.5 (Kotlin DSL `build.gradle.kts` + Version Catalogs `libs.versions.toml`)
+- **SDK Targets:** `minSdk = 24` (Android 7.0 Nougat), `targetSdk = 37`, `compileSdk = 37`
+- **UI Architecture:** Programmatic UI & Material Design Tokens (ViewBinding, Kotlin DSL Layout Builder thuần túy, không phụ thuộc thư viện layout bên ngoài cồng kềnh, tối ưu hiệu năng render mượt mà).
+- **Lưu trữ dữ liệu (Persistence):** SharedPreferences & Local JSON Storage với các kho lưu trữ chuyên biệt:
+  - `AuthStore`, `TripStore`, `TripExpenses`, `TripVisited`, `JournalStore`, `ReviewStore`, `ProfileStore`, `WeatherCache`.
+- **Dịch vụ mạng & API bên thứ ba:**
+  - Google Play Services Maps (`com.google.android.gms:play-services-maps:19.0.0`)
+  - OpenWeatherMap Current & Forecast 2.5 REST API qua kết nối an toàn.
+- **Testing Frameworks:**
+  - JUnit 4, AndroidX Test Core & Ext JUnit, Espresso Core.
+
+---
+
+## 💻 Hướng Dẫn Cài Đặt & Chạy Ứng Dụng
+
+### 1. Yêu cầu môi trường
+- **Android Studio:** Phiên bản Android Studio Ladybug / 2024.x trở lên
+- **JDK:** Java 17 hoặc Java 21/25 (được cấu hình qua Android Studio JBR)
+- **Thiết bị:** Máy ảo Android Emulator (Pixel / Medium Phone API 30–35) hoặc thiết bị thật chạy Android 7.0+.
+
+### 2. Cấu hình API Keys
+Tạo tệp `local.properties` tại thư mục gốc của dự án (cùng cấp với `settings.gradle.kts`) và thêm các khóa API:
+```properties
+sdk.dir=D:\\adrstudiosdk
+MAPS_API_KEY=AIzaSy_YOUR_GOOGLE_MAPS_API_KEY_HERE
+OPEN_WEATHER_API_KEY=YOUR_OPENWEATHER_API_KEY_HERE
+```
+*(Lưu ý: Nếu không cấu hình khóa thời tiết, ứng dụng sẽ tự động chuyển sang chế độ fallback dữ liệu mẫu để trải nghiệm không bị gián đoạn).*
+
+### 3. Lệnh Build & Chạy qua Terminal / PowerShell
+```powershell
+# 1. Biên dịch bản cài đặt APK Debug
+./gradlew assembleDebug
+
+# 2. Chạy toàn bộ 145 Unit Tests
+./gradlew testDebugUnitTest
+
+# 3. Chạy các Instrumented UI Tests trên máy ảo đang mở
+./gradlew connectedDebugAndroidTest
+```
+File APK sau khi build hoàn tất nằm tại:
+`app/build/outputs/apk/debug/app-debug.apk`
