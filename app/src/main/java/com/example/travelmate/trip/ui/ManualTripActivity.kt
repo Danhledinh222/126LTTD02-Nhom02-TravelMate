@@ -1333,6 +1333,18 @@ class ManualTripActivity : AppCompatActivity() {
                             }
                         }
                     )
+                    if (isSelected) {
+                        hero.addView(
+                            ui.text("✓", 13f, true, Color.WHITE).apply {
+                                gravity = Gravity.CENTER
+                                background = ui.rounded(ProfileUi.TEAL, 14)
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                                layoutParams = FrameLayout.LayoutParams(ui.dp(28), ui.dp(28), Gravity.TOP or Gravity.END).apply {
+                                    setMargins(0, ui.dp(10), ui.dp(10), 0)
+                                }
+                            }
+                        )
+                    }
                     row.addView(hero, LinearLayout.LayoutParams(-1, ui.dp(176)))
                 }
 
