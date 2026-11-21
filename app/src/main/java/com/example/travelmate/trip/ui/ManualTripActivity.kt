@@ -1310,16 +1310,30 @@ class ManualTripActivity : AppCompatActivity() {
                 }
 
                 if (stop.image != 0) {
-                    row.addView(
+                    val hero = FrameLayout(this).apply {
+                        isFocusable = true
+                        contentDescription = "Xem chi tiết ${stop.title}"
+                        setOnClickListener { openStopDetail(stop) }
+                    }
+                    hero.addView(
                         ImageView(this).apply {
                             setImageResource(stop.image)
                             scaleType = ImageView.ScaleType.CENTER_CROP
-                            isFocusable = true
-                            contentDescription = "Xem chi tiết ${stop.title}"
-                            setOnClickListener { openStopDetail(stop) }
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         },
-                        LinearLayout.LayoutParams(-1, ui.dp(150))
+                        FrameLayout.LayoutParams(-1, -1)
                     )
+                    // Nhãn danh mục nằm đè lên góc dưới trái của ảnh.
+                    hero.addView(
+                        ui.text(stop.category, 11f, true, ProfileUi.TEAL).apply {
+                            background = ui.rounded(Color.WHITE, 10)
+                            setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5))
+                            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+                                setMargins(ui.dp(12), 0, 0, ui.dp(12))
+                            }
+                        }
+                    )
+                    row.addView(hero, LinearLayout.LayoutParams(-1, ui.dp(176)))
                 }
 
                 val info = ui.column().apply {
