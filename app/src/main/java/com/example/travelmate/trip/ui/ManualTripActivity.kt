@@ -1367,10 +1367,12 @@ class ManualTripActivity : AppCompatActivity() {
                 // Hàng chân thông tin: thời tiết bên trái, liên kết chi tiết bên phải.
                 val meta = ui.row()
                 val spec = (stop.placeId ?: stop.id).let { destinationSpec(this, it) ?: DestinationCatalog.find(it) }
+                val weatherSlot = FrameLayout(this)
                 if (spec != null) {
-                    meta.addView(WeatherUi.badge(this@ManualTripActivity, spec))
+                    weatherSlot.addView(WeatherUi.badge(this@ManualTripActivity, spec), FrameLayout.LayoutParams(-2, -2))
                 }
-                meta.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                // Giới hạn chiều rộng huy hiệu để liên kết chi tiết không bị đẩy ra ngoài.
+                meta.addView(weatherSlot, LinearLayout.LayoutParams(0, -2, 1f))
                 meta.addView(ui.text("Chi tiết ↗", 12f, true, ProfileUi.TEAL).apply {
                     minimumHeight = ui.dp(48)
                     gravity = Gravity.CENTER_VERTICAL or Gravity.END
