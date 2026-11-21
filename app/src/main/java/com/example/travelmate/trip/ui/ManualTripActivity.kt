@@ -1337,54 +1337,56 @@ class ManualTripActivity : AppCompatActivity() {
                 }
 
                 val info = ui.column().apply {
-                    setPadding(ui.dp(14), ui.dp(12), ui.dp(14), 0)
+                    setPadding(ui.dp(14), ui.dp(14), ui.dp(14), 0)
                 }
-                info.addView(ui.text(stop.title, 15f, true, ProfileUi.INK).apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, -2)
-                })
-                ui.addGap(info, 3)
-                info.addView(ui.text("${stop.category} · ${if (stop.cost == 0L) "Miễn phí" else TripDates.money(stop.cost)}", 13f, color = ProfileUi.MUTED).apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, -2)
-                })
+                info.addView(ui.text(stop.title, 17f, true, ProfileUi.INK))
+                ui.addGap(info, 6)
+                val price = if (stop.cost == 0L) "Miễn phí" else TripDates.money(stop.cost)
+                val metadata = if (stop.image == 0) "${stop.category} · $price" else price
+                info.addView(ui.text(metadata, 13f, true, ProfileUi.TEAL))
                 if (stop.description.isNotBlank()) {
-                    ui.addGap(info, 2)
-                    info.addView(ui.text(stop.description, 12f, color = ProfileUi.MUTED).apply {
+                    ui.addGap(info, 6)
+                    info.addView(ui.text(stop.description, 13f, color = ProfileUi.MUTED).apply {
                         maxLines = 2
-                        layoutParams = LinearLayout.LayoutParams(-1, -2)
+                        ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }
+                ui.addGap(info, 10)
+                // Hàng chân thông tin: thời tiết bên trái, liên kết chi tiết bên phải.
+                val meta = ui.row()
                 val spec = (stop.placeId ?: stop.id).let { destinationSpec(this, it) ?: DestinationCatalog.find(it) }
                 if (spec != null) {
-                    ui.addGap(info, 4)
-                    info.addView(WeatherUi.badge(this@ManualTripActivity, spec))
+                    meta.addView(WeatherUi.badge(this@ManualTripActivity, spec))
                 }
-                ui.addGap(info, 2)
-                info.addView(ui.text("Chi tiết ↗", 12f, false, ProfileUi.TEAL).apply {
+                meta.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                meta.addView(ui.text("Chi tiết ↗", 12f, true, ProfileUi.TEAL).apply {
                     minimumHeight = ui.dp(48)
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, ui.dp(2), ui.dp(8), ui.dp(2))
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                    setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(2))
                     isFocusable = true
                     contentDescription = "Xem chi tiết ${stop.title}"
                     setOnClickListener { openStopDetail(stop) }
+                    layoutParams = LinearLayout.LayoutParams(-2, -2)
                 })
+                info.addView(meta)
                 row.addView(info, LinearLayout.LayoutParams(-1, -2))
 
-                // Nút hành động: + Thêm hoặc ✓ Đã chọn
+                // Nút hành động rộng hết thẻ: + Thêm hoặc ✓ Đã chọn
                 val actionTag = ui.row().apply {
                     minimumHeight = ui.dp(48)
-                    minimumWidth = ui.dp(48)
+                    gravity = Gravity.CENTER
                     background = ui.rounded(if (isSelected) ProfileUi.TEAL else Color.WHITE, 12, if (isSelected) null else ProfileUi.TEAL)
                     setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
                     isFocusable = true
                     contentDescription = if (isSelected) "Bỏ chọn ${stop.title}" else "Chọn ${stop.title}"
                     setOnClickListener { toggleSelection() }
                 }
-                actionTag.addView(ui.text(if (isSelected) "✓ Đã chọn" else "+ Thêm", 12f, true, if (isSelected) Color.WHITE else ProfileUi.TEAL).apply {
+                actionTag.addView(ui.text(if (isSelected) "✓ Đã chọn" else "+ Thêm", 14f, true, if (isSelected) Color.WHITE else ProfileUi.TEAL).apply {
+                    gravity = Gravity.CENTER
                     layoutParams = LinearLayout.LayoutParams(-2, -2)
                 })
-                row.addView(actionTag, LinearLayout.LayoutParams(-2, -2).apply {
-                    gravity = Gravity.END
-                    setMargins(ui.dp(14), 0, ui.dp(14), ui.dp(12))
+                row.addView(actionTag, LinearLayout.LayoutParams(-1, -2).apply {
+                    setMargins(ui.dp(14), 0, ui.dp(14), ui.dp(14))
                 })
 
                 body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(12) })
