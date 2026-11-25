@@ -9,7 +9,7 @@
     android:layout_marginBottom="12dp"
     android:padding="16dp">
 
-    <!-- Category Icon Container -->
+    <!-- Vùng chứa biểu tượng danh mục -->
     <FrameLayout
         android:id="@+id/layout_cat_icon_container"
         android:layout_width="46dp"
@@ -25,7 +25,7 @@
             app:tint="#0A5C6B" />
     </FrameLayout>
 
-    <!-- Texts -->
+    <!-- Văn bản -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -52,7 +52,7 @@
             android:textColor="#547777" />
     </LinearLayout>
 
-    <!-- Action Buttons -->
+    <!-- Các nút thao tác -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

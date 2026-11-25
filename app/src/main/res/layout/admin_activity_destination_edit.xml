@@ -6,7 +6,7 @@
     android:orientation="vertical"
     android:background="#F6F9FC">
 
-    <!-- Top Toolbar -->
+    <!-- Thanh công cụ trên cùng -->
     <LinearLayout
         android:id="@+id/admin_top_bar"
         android:layout_width="match_parent"
@@ -72,7 +72,7 @@
             android:focusable="true" />
     </LinearLayout>
 
-    <!-- Scrollable Form -->
+    <!-- Biểu mẫu có thể cuộn -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -88,7 +88,7 @@
             android:paddingTop="16dp"
             android:paddingBottom="24dp">
 
-            <!-- Intro Banner -->
+            <!-- Biểu ngữ giới thiệu -->
             <TextView
                 android:id="@+id/tv_dest_form_heading"
                 android:layout_width="wrap_content"
@@ -106,7 +106,7 @@
                 android:textSize="12.5sp"
                 android:textColor="#547777" />
 
-            <!-- Cover Photo Section -->
+            <!-- Phần ảnh bìa -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -162,7 +162,7 @@
                 </HorizontalScrollView>
             </LinearLayout>
 
-            <!-- Card: Form fields -->
+            <!-- Thẻ: Các trường biểu mẫu -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -321,7 +321,7 @@
                     android:textSize="11sp"
                     android:textColor="#94A3B8" />
 
-                <!-- Đề xuất Trang chủ switch -->
+                <!-- Công tắc Đề xuất Trang chủ -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -392,7 +392,7 @@
                     android:textColor="#94A3B8" />
             </LinearLayout>
 
-            <!-- Card: Tọa độ bản đồ -->
+            <!-- Thẻ: Tọa độ bản đồ -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -464,7 +464,7 @@
                     android:textColor="#94A3B8" />
             </LinearLayout>
 
-            <!-- Submit Button -->
+            <!-- Nút gửi -->
             <TextView
                 android:id="@+id/btn_save_destination"
                 android:layout_width="match_parent"

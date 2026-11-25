@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Private keyed tag: image requests never overwrite editor/list item tags. -->
+    <!-- Thẻ khóa riêng: yêu cầu tải ảnh không bao giờ ghi đè thẻ của mục danh sách/trình sửa. -->
     <item name="journal_image_request_tag" type="id" />
 </resources>

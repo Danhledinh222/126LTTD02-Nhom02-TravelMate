@@ -97,7 +97,7 @@
                 android:fontFamily="@font/inter_regular"
                 app:fontFamily="@font/inter_regular" />
 
-            <!-- Budget Progress Bar -->
+            <!-- Thanh tiến trình ngân sách -->
             <ProgressBar
                 android:id="@+id/trip_budget_progress"
                 style="?android:attr/progressBarStyleHorizontal"
@@ -132,7 +132,7 @@
                     app:fontFamily="@font/inter_regular" />
             </LinearLayout>
 
-            <!-- Itinerary Button -->
+            <!-- Nút xem lịch trình -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_trip_itinerary"
                 android:layout_width="match_parent"

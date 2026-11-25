@@ -1,6 +1,6 @@
 package com.example.travelmate
 
-import com.example.travelmate.auth.data.AuthStore
+import com.example.travelmate.data.local.preferences.AuthStore
 import org.junit.Test
 
 import org.junit.Assert.*

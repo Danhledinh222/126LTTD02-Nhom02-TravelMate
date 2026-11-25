@@ -23,8 +23,8 @@
         android:includeFontPadding="false"
         app:lineHeight="20sp" />
 
-    <!-- Equal-width quick facts with uniform height across all 3 cards -->
-    <com.example.travelmate.common.ui.UniformHorizontalLayout
+    <!-- Ba thẻ thông tin nhanh có chiều rộng và chiều cao đồng đều -->
+    <com.example.travelmate.ui.common.UniformHorizontalLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -157,9 +157,9 @@
                 android:lineSpacingExtra="1dp"
                 android:includeFontPadding="false" />
         </LinearLayout>
-    </com.example.travelmate.common.ui.UniformHorizontalLayout>
+    </com.example.travelmate.ui.common.UniformHorizontalLayout>
 
-    <com.example.travelmate.weather.ui.WeatherPanelView
+    <com.example.travelmate.ui.weather.WeatherPanelView
         android:id="@+id/detail_weather"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -222,7 +222,7 @@
                 android:src="@drawable/img_map_preview"
                 android:scaleType="centerCrop"
                 android:importantForAccessibility="no" />
-            <com.example.travelmate.map.ui.InlineGoogleMapView
+            <com.example.travelmate.ui.map.InlineGoogleMapView
                 android:id="@+id/detail_google_map"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"

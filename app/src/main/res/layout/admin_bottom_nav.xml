@@ -9,7 +9,7 @@
     android:paddingTop="4dp"
     android:paddingBottom="12dp">
 
-    <!-- Floating rounded bar -->
+    <!-- Thanh bo tròn nổi -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="64dp"
@@ -19,7 +19,7 @@
         android:padding="5dp"
         android:baselineAligned="false">
 
-        <!-- Tab Dashboard -->
+        <!-- Tab Tổng quan -->
         <LinearLayout
             android:id="@+id/admin_tab_dashboard"
             android:layout_width="0dp"
@@ -48,7 +48,7 @@
                 android:textColor="#0A5C6B" />
         </LinearLayout>
 
-        <!-- Tab Destinations -->
+        <!-- Tab Địa điểm -->
         <LinearLayout
             android:id="@+id/admin_tab_destinations"
             android:layout_width="0dp"
@@ -75,7 +75,7 @@
                 android:textColor="#547777" />
         </LinearLayout>
 
-        <!-- Tab Categories -->
+        <!-- Tab Danh mục -->
         <LinearLayout
             android:id="@+id/admin_tab_categories"
             android:layout_width="0dp"
@@ -102,7 +102,7 @@
                 android:textColor="#547777" />
         </LinearLayout>
 
-        <!-- Tab Users -->
+        <!-- Tab Người dùng -->
         <LinearLayout
             android:id="@+id/admin_tab_users"
             android:layout_width="0dp"
@@ -129,7 +129,7 @@
                 android:textColor="#547777" />
         </LinearLayout>
 
-        <!-- Tab Reviews -->
+        <!-- Tab Đánh giá -->
         <LinearLayout
             android:id="@+id/admin_tab_reviews"
             android:layout_width="0dp"
