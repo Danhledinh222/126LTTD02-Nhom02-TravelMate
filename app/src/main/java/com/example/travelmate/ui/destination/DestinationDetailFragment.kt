@@ -1,6 +1,6 @@
-package com.example.travelmate.destination.ui
-import com.example.travelmate.destination.model.DestinationSpec
-import com.example.travelmate.destination.data.destinationSpec
+package com.example.travelmate.ui.destination
+import com.example.travelmate.domain.model.DestinationSpec
+import com.example.travelmate.data.repository.DestinationRepository
 
 import android.app.Activity
 import android.content.Intent
@@ -20,20 +20,20 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.viewModels
 import com.example.travelmate.R
-import com.example.travelmate.common.ui.AppChoiceSheet
-import com.example.travelmate.common.ui.BaseFragment
+import com.example.travelmate.ui.common.AppChoiceSheet
+import com.example.travelmate.ui.common.BaseFragment
 import com.example.travelmate.databinding.ActivityDestinationDetailBinding
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.destination.logic.PlaceTripActions
-import com.example.travelmate.map.ui.InlineGoogleMapView
-import com.example.travelmate.map.ui.InteractiveMapActivity
-import com.example.travelmate.review.model.DestinationReview
-import com.example.travelmate.review.ui.ReviewsActivity
-import com.example.travelmate.review.ui.WriteReviewSheet
-import com.example.travelmate.trip.data.local.TripCatalog
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.ui.ManualTripActivity
-import com.example.travelmate.trip.util.TripDates
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.ui.destination.PlaceTripActions
+import com.example.travelmate.ui.map.InlineGoogleMapView
+import com.example.travelmate.ui.map.InteractiveMapActivity
+import com.example.travelmate.domain.model.DestinationReview
+import com.example.travelmate.ui.review.ReviewsActivity
+import com.example.travelmate.ui.review.WriteReviewSheet
+import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.ui.trip.ManualTripActivity
+import com.example.travelmate.core.util.TripDates
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import java.text.NumberFormat
@@ -119,8 +119,8 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
 
     private fun bindDestination() {
         requireActivity().title = spec.name
-        findViewById<com.example.travelmate.weather.ui.WeatherPanelView>(R.id.detail_weather)
-            .configure(com.example.travelmate.weather.data.local.WeatherLocations.forSpec(spec))
+        findViewById<com.example.travelmate.ui.weather.WeatherPanelView>(R.id.detail_weather)
+            .configure(com.example.travelmate.data.local.seed.WeatherLocations.forSpec(spec))
         binding.detailHeroImage.setImageResource(spec.image)
         binding.detailHeroImage.contentDescription = spec.name
         setText(R.id.detail_region, spec.regionBadge)
@@ -167,7 +167,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
                 setText(subtitles[index], suggestion.subtitle)
                 card.setOnClickListener {
                     val target = suggestion.destinationId
-                    if (target != null && (DestinationCatalog.supports(target) || destinationSpec(requireContext(), target) != null)) {
+                    if (target != null && (DestinationCatalog.supports(target) || DestinationRepository.from(requireContext()).getDestination(target) != null)) {
                         val nextIntent = if (editorMode) DestinationDetailActivity.editorIntent(requireContext(), target, hostIntent.getStringExtra(DestinationDetailActivity.EXTRA_AREA).orEmpty(), hostIntent.getStringExtra(DestinationDetailActivity.EXTRA_AREA_ID))
                             else DestinationDetailActivity.intent(requireContext(), target)
                         if (editorMode) relatedDetail.launch(nextIntent) else startActivity(nextIntent)

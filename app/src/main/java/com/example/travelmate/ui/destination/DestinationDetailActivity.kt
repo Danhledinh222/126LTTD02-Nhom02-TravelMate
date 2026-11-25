@@ -1,4 +1,4 @@
-package com.example.travelmate.destination.ui
+package com.example.travelmate.ui.destination
 
 import android.content.Context
 import android.content.Intent
@@ -7,10 +7,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.example.travelmate.R
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.destination.data.DestinationLocalData
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.model.TripStop
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.domain.model.TripStop
 
 /** Điểm vào tương thích với các intent và kết quả chỉnh sửa hiện có. Giao diện chi tiết nằm trong fragment. */
 class DestinationDetailActivity : AppCompatActivity() {
@@ -49,7 +49,7 @@ class DestinationDetailActivity : AppCompatActivity() {
 
         fun tripIntent(context: Context, trip: ManualTrip, stop: TripStop): Intent {
             val spec = DestinationCatalog.resolveStop(trip, stop)
-            DestinationLocalData(context).save(spec)
+            DestinationRepository.from(context).saveLocalPlace(spec)
             return Intent(context, DestinationDetailActivity::class.java)
                 .putExtra(DestinationCatalog.EXTRA_DESTINATION, spec.id)
                 .putExtra(EXTRA_CONTEXT_TRIP, trip.id)
@@ -59,7 +59,7 @@ class DestinationDetailActivity : AppCompatActivity() {
 
         fun editorIntent(context: Context, stop: TripStop, area: String, areaId: String, selected: Boolean): Intent {
             val spec = DestinationCatalog.fromStop(stop, area, areaId)
-            DestinationLocalData(context).save(spec)
+            DestinationRepository.from(context).saveLocalPlace(spec)
             return editorIntent(context, spec.id, area, areaId, selected)
         }
 

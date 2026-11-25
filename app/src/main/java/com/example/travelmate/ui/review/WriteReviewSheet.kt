@@ -1,8 +1,8 @@
-package com.example.travelmate.review.ui
-import com.example.travelmate.destination.data.destinationSpec
+package com.example.travelmate.ui.review
 
 import com.example.travelmate.R
-import com.example.travelmate.review.data.ReviewStore
+import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.data.repository.ReviewRepository
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -71,9 +71,9 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val destination = requireNotNull(destinationSpec(requireContext(), destinationId))
-        val store = ReviewStore(requireContext(), destination.id)
-        val own = store.ownReview()
+        val destination = requireNotNull(DestinationRepository.from(requireContext()).getDestination(destinationId))
+        val reviewRepository = ReviewRepository.from(requireContext())
+        val own = reviewRepository.ownReview(destination.id)
         view.findViewById<TextView>(R.id.review_sheet_destination).text = destination.name
 
         val titleView = view.findViewById<TextView>(R.id.review_sheet_title)
@@ -173,7 +173,7 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
                 return@setOnClickListener
             }
 
-            store.save(selectedStars, comment)
+            reviewRepository.save(destination.id, selectedStars, comment)
             onSaved?.invoke()
             dismiss()
         }

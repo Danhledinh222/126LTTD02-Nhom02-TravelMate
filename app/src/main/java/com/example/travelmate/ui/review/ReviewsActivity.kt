@@ -1,9 +1,9 @@
-package com.example.travelmate.review.ui
-import com.example.travelmate.destination.data.destinationSpec
+package com.example.travelmate.ui.review
 
 import com.example.travelmate.R
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.review.data.ReviewStore
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.data.repository.ReviewRepository
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
 class ReviewsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityReviewsBinding
-    private lateinit var reviewStore: ReviewStore
+    private lateinit var destinationRepository: DestinationRepository
+    private lateinit var reviewRepository: ReviewRepository
     private lateinit var destinationId: String
     private lateinit var filters: List<Pair<TextView, Int>>
     private var selectedRating = 0
@@ -46,7 +47,8 @@ class ReviewsActivity : AppCompatActivity() {
         binding = ActivityReviewsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         destinationId = intent.getStringExtra(DestinationCatalog.EXTRA_DESTINATION) ?: "da_nang"
-        reviewStore = ReviewStore(this, destinationId)
+        destinationRepository = DestinationRepository.from(this)
+        reviewRepository = ReviewRepository.from(this)
         selectedRating = (savedInstanceState?.getInt(KEY_FILTER) ?: 0).coerceIn(0, 5)
 
         WindowCompat.getInsetsController(window, binding.root).apply {
@@ -100,7 +102,7 @@ class ReviewsActivity : AppCompatActivity() {
                 render()
                 showPublishSnackbar()
             }
-        val spec = requireNotNull(destinationSpec(this, destinationId))
+        val spec = requireNotNull(destinationRepository.getDestination(destinationId))
         binding.reviewsDestination.text = spec.name
         binding.reviewsReferenceScore.text = spec.rating
         binding.reviewsReferenceCount.text = getString(R.string.reviews_reference_count_format, spec.reviewCount)
@@ -112,7 +114,7 @@ class ReviewsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::reviewStore.isInitialized) render()
+        if (::reviewRepository.isInitialized) render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -121,7 +123,7 @@ class ReviewsActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val hasOwnReview = reviewStore.ownReview() != null
+        val hasOwnReview = reviewRepository.ownReview(destinationId) != null
         binding.reviewsLocalCount.visibility = if (hasOwnReview) View.VISIBLE else View.GONE
         binding.reviewsWrite.setText(
             if (hasOwnReview) R.string.reviews_edit else R.string.reviews_write
@@ -136,7 +138,7 @@ class ReviewsActivity : AppCompatActivity() {
         }
 
         // Sắp xếp ổn định chỉ ghim đánh giá cục bộ; giữ nguyên thứ tự mẫu mới nhất trước của kho dữ liệu.
-        val reviews = reviewStore.reviews()
+        val reviews = reviewRepository.reviews(destinationId)
             .filter { selectedRating == 0 || it.stars == selectedRating }
             .sortedByDescending { it.own }
         binding.reviewsOwnFirst.visibility = if (reviews.any { it.own }) View.VISIBLE else View.GONE
@@ -154,12 +156,12 @@ class ReviewsActivity : AppCompatActivity() {
         }
         binding.reviewsEmpty.visibility = if (reviews.isEmpty()) View.VISIBLE else View.GONE
         binding.reviewsEmptyBody.text = getString(
-            R.string.reviews_empty_body, selectedRating, requireNotNull(destinationSpec(this, destinationId)).name
+            R.string.reviews_empty_body, selectedRating, requireNotNull(destinationRepository.getDestination(destinationId)).name
         )
     }
 
     private fun showPublishSnackbar() {
-        val destName = requireNotNull(destinationSpec(this, destinationId)).name
+        val destName = requireNotNull(destinationRepository.getDestination(destinationId)).name
         Snackbar.make(binding.root, getString(R.string.reviews_publish_success, destName), Snackbar.LENGTH_SHORT)
             .setAnchorView(binding.reviewsWrite)
             .setBackgroundTint(color(R.color.text_primary))

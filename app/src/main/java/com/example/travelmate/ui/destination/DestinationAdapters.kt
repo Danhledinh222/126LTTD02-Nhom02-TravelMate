@@ -1,16 +1,16 @@
-package com.example.travelmate.destination.ui
-import com.example.travelmate.destination.model.DestinationSpec
+package com.example.travelmate.ui.destination
+import com.example.travelmate.domain.model.DestinationSpec
 
 import com.example.travelmate.R
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.explore.data.DiscoveryCatalog
-import com.example.travelmate.explore.model.DiscoveryPlace
-import com.example.travelmate.map.data.CoordinateData
-import com.example.travelmate.trip.data.local.TripCatalog
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.model.TripDestination
-import com.example.travelmate.trip.data.local.TripSamples
-import com.example.travelmate.trip.model.TripStop
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.data.local.seed.DiscoveryCatalog
+import com.example.travelmate.domain.model.DiscoveryPlace
+import com.example.travelmate.data.local.seed.CoordinateData
+import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.domain.model.TripDestination
+import com.example.travelmate.data.local.seed.TripSamples
+import com.example.travelmate.domain.model.TripStop
 import java.util.Locale
 
 /** Chuyển điểm đến hoặc hoạt động trong danh mục thành một điểm dừng cụ thể của lịch trình. */
