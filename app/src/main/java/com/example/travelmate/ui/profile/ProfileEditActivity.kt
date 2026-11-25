@@ -1,7 +1,7 @@
-package com.example.travelmate.profile.ui
+package com.example.travelmate.ui.profile
 
 import com.example.travelmate.R
-import com.example.travelmate.profile.data.ProfileStore
+import com.example.travelmate.data.repository.ProfileRepository
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -23,7 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 
 class ProfileEditActivity : AppCompatActivity() {
-    private lateinit var store: ProfileStore
+    private lateinit var store: ProfileRepository
     private var draftAvatar: String? = null
     private lateinit var avatarView: ImageView
     private lateinit var nameInput: EditText
@@ -41,7 +41,7 @@ class ProfileEditActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = ProfileStore(this)
+        store = ProfileRepository.from(this)
         draftAvatar = savedInstanceState?.getString(KEY_AVATAR) ?: store.avatarUri()
 
         val content = SettingsUi.page(this, R.string.settings_personal)

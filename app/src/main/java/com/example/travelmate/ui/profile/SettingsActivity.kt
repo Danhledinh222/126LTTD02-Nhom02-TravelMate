@@ -1,9 +1,9 @@
-package com.example.travelmate.profile.ui
+package com.example.travelmate.ui.profile
 
 import com.example.travelmate.R
-import com.example.travelmate.auth.data.AuthStore
-import com.example.travelmate.auth.ui.AuthActivity
-import com.example.travelmate.profile.data.ProfileStore
+import com.example.travelmate.data.repository.AuthRepository
+import com.example.travelmate.data.repository.ProfileRepository
+import com.example.travelmate.ui.auth.AuthActivity
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -29,7 +29,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 
 class SettingsActivity : AppCompatActivity() {
-    private lateinit var store: ProfileStore
+    private lateinit var store: ProfileRepository
     private lateinit var avatar: ImageView
     private lateinit var name: TextView
     private lateinit var email: TextView
@@ -40,7 +40,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = ProfileStore(this)
+        store = ProfileRepository.from(this)
         val content = SettingsUi.page(this, R.string.settings_title)
         content.addView(SettingsUi.text(this, getString(R.string.settings_intro), 14, secondary = true),
             SettingsUi.lp(bottom = 24, context = this))
@@ -188,7 +188,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun confirmLogout() {
         val (dialog, body) = SettingsUi.dialog(this, getString(R.string.settings_logout_title), getString(R.string.settings_logout_description))
         body.addView(SettingsUi.button(this, getString(R.string.settings_logout), true, R.color.coral) {
-            AuthStore(this).logout()
+            AuthRepository.from(this).logout()
             dialog.dismiss()
             startActivity(Intent(this, AuthActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         }, SettingsUi.lp(top = 24, context = this))

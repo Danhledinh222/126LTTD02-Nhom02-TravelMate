@@ -1,4 +1,4 @@
-package com.example.travelmate.profile.ui
+package com.example.travelmate.ui.profile
 
 import com.example.travelmate.R
 import android.content.res.ColorStateList

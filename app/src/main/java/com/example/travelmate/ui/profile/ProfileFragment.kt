@@ -1,9 +1,9 @@
-package com.example.travelmate.profile.ui
+package com.example.travelmate.ui.profile
 
-import com.example.travelmate.MainActivity
+import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.R
-import com.example.travelmate.common.ui.TabNav
-import com.example.travelmate.explore.data.DiscoveryCatalog
+import com.example.travelmate.ui.common.TabNav
+import com.example.travelmate.data.local.seed.DiscoveryCatalog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -23,7 +23,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
-import com.example.travelmate.trip.ui.ManualTripActivity
+import com.example.travelmate.ui.trip.ManualTripActivity
 
 /** Bảng điều khiển cá nhân do NavHost của MainActivity chứa. */
 class ProfileFragment : Fragment() {
@@ -151,7 +151,7 @@ class ProfileFragment : Fragment() {
                 })
                 addView(ui.icon(R.drawable.ic_arrow_right,18))
             })
-            isFocusable = true; setOnClickListener { startActivity(com.example.travelmate.journal.ui.MyJournalsActivity.intent(requireContext())) }
+            isFocusable = true; setOnClickListener { startActivity(com.example.travelmate.ui.journal.MyJournalsActivity.intent(requireContext())) }
         })
         ui.addGap(content, 12)
         // Nút vào trang quản trị dạng gọn
@@ -177,7 +177,7 @@ class ProfileFragment : Fragment() {
             isFocusable = true
             isClickable = true
             setOnClickListener {
-                startActivity(Intent(requireContext(), com.example.travelmate.admin.dashboard.AdminDashboardActivity::class.java))
+                startActivity(Intent(requireContext(), com.example.travelmate.ui.admin.AdminDashboardActivity::class.java))
             }
         })
         val pastTrips = dashboard.completed
@@ -196,7 +196,7 @@ class ProfileFragment : Fragment() {
                 gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(-2, -2)
                 contentDescription = "Xem tất cả chuyến đi đã hoàn thành"
-                setOnClickListener { startActivity(com.example.travelmate.trip.ui.TripHistoryActivity.intent(requireContext())) }
+                setOnClickListener { startActivity(com.example.travelmate.ui.trip.TripHistoryActivity.intent(requireContext())) }
                 isFocusable = true
             })
         }
@@ -214,7 +214,7 @@ class ProfileFragment : Fragment() {
         val upcomingTrips = dashboard.upcoming
         val nextTrip = upcomingTrips.firstOrNull()
         if (nextTrip != null) {
-            val coverRes = com.example.travelmate.trip.data.local.TripSamples.cover(nextTrip)
+            val coverRes = com.example.travelmate.data.local.seed.TripSamples.cover(nextTrip)
             content.addView(ui.card(12).apply {
                 background = ui.rounded(Color.WHITE, 18, 0xFFDFECEA.toInt())
                 val row = ui.row()
@@ -228,13 +228,13 @@ class ProfileFragment : Fragment() {
                 val info = ui.column()
                 info.addView(ui.text(nextTrip.destinationName.ifBlank { nextTrip.name }, 16f, true))
                 ui.addGap(info, 4)
-                val days = com.example.travelmate.trip.util.TripDates.days(nextTrip.startDate, nextTrip.endDate)
+                val days = com.example.travelmate.core.util.TripDates.days(nextTrip.startDate, nextTrip.endDate)
                 info.addView(ui.text(
-                    "${com.example.travelmate.trip.util.TripDates.label(nextTrip.startDate)} – ${com.example.travelmate.trip.util.TripDates.label(nextTrip.endDate)} · $days ngày ${days - 1} đêm",
+                    "${com.example.travelmate.core.util.TripDates.label(nextTrip.startDate)} – ${com.example.travelmate.core.util.TripDates.label(nextTrip.endDate)} · $days ngày ${days - 1} đêm",
                     11f, color = ProfileUi.MUTED
                 ))
                 ui.addGap(info, 6)
-                val isPlanning = com.example.travelmate.trip.repository.TripData.isPlanning(nextTrip)
+                val isPlanning = com.example.travelmate.data.repository.TripData.isPlanning(nextTrip)
                 val badge = ui.text(
                     if (isPlanning) "Đang lên kế hoạch" else "Sắp tới",
                     10f,
@@ -253,7 +253,7 @@ class ProfileFragment : Fragment() {
                 addView(row)
                 isFocusable = true
                 setOnClickListener {
-                    startActivity(com.example.travelmate.trip.ui.TripDetailActivity.intent(requireContext(), nextTrip.id))
+                    startActivity(com.example.travelmate.ui.trip.TripDetailActivity.intent(requireContext(), nextTrip.id))
                 }
             })
         } else {
@@ -317,7 +317,7 @@ class ProfileFragment : Fragment() {
         })
         ui.addGap(content,4)
     }
-    private fun completedTrips(pastTrips: List<com.example.travelmate.trip.model.ManualTrip>) {
+    private fun completedTrips(pastTrips: List<com.example.travelmate.domain.model.ManualTrip>) {
         val content = content ?: return
         content.addView(ui.row().apply {
             id = R.id.profile_visited
@@ -334,7 +334,7 @@ class ProfileFragment : Fragment() {
                 })
                 ui.addGap(this, 6)
                 addView(ui.text("chuyến đi\nhoàn thành", 12f, color = ProfileUi.MUTED))
-                setOnClickListener { startActivity(com.example.travelmate.trip.ui.TripHistoryActivity.intent(requireContext())) }
+                setOnClickListener { startActivity(com.example.travelmate.ui.trip.TripHistoryActivity.intent(requireContext())) }
             })
             addView(ui.card(16).apply {
                 layoutParams = LinearLayout.LayoutParams(0, -1, 1.8f)
@@ -342,7 +342,7 @@ class ProfileFragment : Fragment() {
                 background = ui.rounded(Color.WHITE, 22, 0xFFDFECEA.toInt())
                 gravity = Gravity.CENTER_VERTICAL
                 isFocusable = true
-                setOnClickListener { startActivity(com.example.travelmate.trip.ui.TripHistoryActivity.intent(requireContext())) }
+                setOnClickListener { startActivity(com.example.travelmate.ui.trip.TripHistoryActivity.intent(requireContext())) }
 
                 if (pastTrips.isEmpty()) {
                     addView(ui.text("Chưa có chuyến đi hoàn thành", 14f, true))
@@ -356,7 +356,7 @@ class ProfileFragment : Fragment() {
                             isFocusable = true
                             contentDescription = "${trip.name}, xem tổng kết"
                             setOnClickListener {
-                                startActivity(com.example.travelmate.trip.ui.TripSummaryActivity.intent(requireContext(), trip.id))
+                                startActivity(com.example.travelmate.ui.trip.TripSummaryActivity.intent(requireContext(), trip.id))
                             }
                         }
                         tripRow.addView(View(requireContext()).apply {
@@ -372,7 +372,7 @@ class ProfileFragment : Fragment() {
                             maxLines = 1
                             ellipsize = android.text.TextUtils.TruncateAt.END
                         })
-                        val dateRange = "${com.example.travelmate.trip.util.TripDates.label(trip.startDate)} – ${com.example.travelmate.trip.util.TripDates.label(trip.endDate)}"
+                        val dateRange = "${com.example.travelmate.core.util.TripDates.label(trip.startDate)} – ${com.example.travelmate.core.util.TripDates.label(trip.endDate)}"
                         tripInfo.addView(ui.text(dateRange, 10.5f, false, ProfileUi.MUTED).apply {
                             maxLines = 1
                         })

@@ -1,7 +1,7 @@
-package com.example.travelmate.profile.ui
+package com.example.travelmate.ui.profile
 
 import com.example.travelmate.R
-import com.example.travelmate.profile.data.ProfileStore
+import com.example.travelmate.data.repository.ProfileRepository
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -17,13 +17,13 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 
 /** Các tùy chọn chỉ lưu cục bộ; phần trợ giúp mô tả bản demo thực tế thay vì các dịch vụ từ xa. */
 class ProfilePreferencesActivity : AppCompatActivity() {
-    private lateinit var store: ProfileStore
+    private lateinit var store: ProfileRepository
     private lateinit var page: String
     private val selected = linkedSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = ProfileStore(this)
+        store = ProfileRepository.from(this)
         page = intent.getStringExtra(EXTRA_PAGE)?.takeIf { it in setOf("interests", "notifications", "help") } ?: "interests"
         val title = when (page) {
             "notifications" -> R.string.settings_notifications

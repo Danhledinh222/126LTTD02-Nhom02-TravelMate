@@ -1,9 +1,12 @@
-package com.example.travelmate.profile.ui
+package com.example.travelmate.ui.profile
 
-import com.example.travelmate.MainActivity
-import com.example.travelmate.profile.data.TravelLibrary
-import com.example.travelmate.profile.model.TravelPlace
-import com.example.travelmate.review.ui.WriteReviewSheet
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.data.repository.ReviewRepository
+import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.domain.model.TravelPlace
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.ui.review.WriteReviewSheet
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -18,21 +21,25 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
-import com.example.travelmate.trip.ui.ManualTripActivity
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.data.local.TripCatalog
-import com.example.travelmate.trip.util.TripDates
+import com.example.travelmate.ui.trip.ManualTripActivity
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.core.util.TripDates
 
 /** Các bộ sưu tập hồ sơ dựa trên tùy chọn địa điểm đã có, dùng chung trên thiết bị. */
 class ProfileCollectionActivity : AppCompatActivity() {
     private lateinit var ui: ProfileUi
-    private lateinit var library: TravelLibrary
+    private lateinit var destinationRepository: DestinationRepository
+    private lateinit var reviewRepository: ReviewRepository
+    private lateinit var tripRepository: TripRepository
     private var page = PAGE_SAVED
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
-        library = TravelLibrary(this)
+        destinationRepository = DestinationRepository.from(this)
+        reviewRepository = ReviewRepository.from(this)
+        tripRepository = TripRepository.from(this)
         page = (savedInstanceState?.getString(KEY_PAGE) ?: intent.getStringExtra(EXTRA_PAGE))
             ?.takeIf { it in PAGES } ?: PAGE_SAVED
         attachReviewCallback()
@@ -86,7 +93,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     private fun showSaved(content: LinearLayout) {
         subtitle(content, "Những nơi bạn muốn khám phá")
-        val places = library.saved()
+        val places = destinationRepository.saved()
         banner(content, places.size, "Bộ sưu tập yêu thích", "Lưu cảm hứng cho chuyến đi tiếp theo")
         section(content, "Địa điểm đã lưu", places.size)
         if (places.isEmpty()) {
@@ -100,7 +107,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     private fun showWishlist(content: LinearLayout) {
         subtitle(content, "Bộ sưu tập đã lưu · TravelMate")
-        val places = library.saved()
+        val places = destinationRepository.saved()
         section(content, "Cảm hứng cho chuyến đi", places.size)
         if (places.isEmpty()) {
             emptyState(content, "Bộ sưu tập đang chờ bạn", "Lưu những địa điểm bạn yêu thích khi khám phá TravelMate. Chúng sẽ xuất hiện ở đây.")
@@ -117,7 +124,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     private fun showVisited(content: LinearLayout) {
         subtitle(content, "Những nơi bạn đã đánh dấu là đã ghé")
-        val places = library.visited()
+        val places = destinationRepository.visited()
         banner(content, places.size, "Những điểm dừng đáng nhớ", "Lưu lại những nơi bạn đã khám phá")
         section(content, "Địa điểm đã ghé", places.size)
         if (places.isEmpty()) {
@@ -130,7 +137,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
     }
 
     private fun showReviews(content: LinearLayout) {
-        val reviews = library.ownReviews()
+        val reviews = reviewRepository.ownReviews()
         subtitle(content, "${reviews.size} đánh giá từ những chuyến đi của bạn.")
         if (reviews.isEmpty()) {
             emptyState(content, "Chia sẻ trải nghiệm đầu tiên", "Đánh giá của bạn sẽ xuất hiện ở đây sau khi bạn viết và lưu đánh giá trên trang địa điểm.", showExplore = false)
@@ -169,7 +176,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     private fun showFootprints(content: LinearLayout) {
         subtitle(content, "Nhìn lại những hành trình đã hoàn thành.")
-        val places = library.visited()
+        val places = destinationRepository.visited()
         // Ứng dụng lưu các địa điểm đã ghé thăm, không lưu lịch trình đã hoàn thành hay ngày đi.
         content.addView(ui.text("Dấu chân được tổng hợp từ những địa điểm bạn đã đánh dấu là đã ghé. Chưa có thông tin về ngày đi hoặc hành trình hoàn thành.", 13f, color = MUTED), fullWidth())
         ui.addGap(content, 20)
@@ -186,7 +193,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
                 card.addView(ui.text(place.subtitle, 13f, color = MUTED), fullWidth())
                 ui.addGap(card, 8)
                 card.addView(ui.text("Đã đánh dấu là đã ghé", 12f, true, PRIMARY), fullWidth())
-                card.setOnClickListener { library.openPlace(this, place) }
+                card.setOnClickListener { startActivity(DestinationDetailActivity.intent(this, place.id)) }
                 content.addView(card, fullWidth())
                 ui.addGap(content, 12)
             }
@@ -197,9 +204,9 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     private fun showTrips(content: LinearLayout) {
         subtitle(content, "Những chuyến đi đã lưu trên thiết bị")
-        val trips = library.manualTrips()
+        val trips = tripRepository.allTrips()
         val manualNames = trips.map { it.name.trim().lowercase(Locale.ROOT) }.toSet()
-        val legacyNames = library.legacyTripNames()
+        val legacyNames = destinationRepository.legacyTripNames()
             .filterNot { it.lowercase(Locale.ROOT) in manualNames }.sorted()
         section(content, "Chuyến đi của bạn", trips.size + legacyNames.size)
         if (trips.isEmpty() && legacyNames.isEmpty()) {
@@ -209,7 +216,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
             trips.forEach { trip ->
                 val card = ui.card(12)
                 val image = trip.stops.firstOrNull()?.image
-                    ?: library.places().firstOrNull { it.id == trip.destinationId }?.image
+                    ?: destinationRepository.places().firstOrNull { it.id == trip.destinationId }?.image
                 if (image != null) {
                     card.addView(thumbnail(image, 16), LinearLayout.LayoutParams(-1, ui.dp(168)))
                     ui.addGap(card, 12)
@@ -283,7 +290,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
         row.addView(labels, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(chevron())
         card.addView(row, fullWidth())
-        card.setOnClickListener { library.openPlace(this, place) }
+        card.setOnClickListener { startActivity(DestinationDetailActivity.intent(this, place.id)) }
         content.addView(card, fullWidth())
         ui.addGap(content, 12)
     }

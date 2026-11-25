@@ -1,13 +1,13 @@
-package com.example.travelmate.profile.ui
+package com.example.travelmate.ui.profile
 
 import android.app.Application
 import android.os.Bundle
 import androidx.lifecycle.AndroidViewModel
-import com.example.travelmate.profile.repository.ProfileRepository
+import com.example.travelmate.data.repository.ProfileRepository
 
 /** Giữ vị trí cuộn trong khi đọc lại dữ liệu hồ sơ và chuyến đi cục bộ mỗi lần quay lại. */
 class ProfileViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = ProfileRepository(application)
+    private val repository = ProfileRepository.from(application)
     var dashboard: ProfileRepository.Dashboard = repository.dashboard()
         private set
     var scrollY: Int = 0
