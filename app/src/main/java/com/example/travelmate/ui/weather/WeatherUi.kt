@@ -1,11 +1,12 @@
-package com.example.travelmate.weather.ui
-import com.example.travelmate.destination.model.DestinationSpec
+package com.example.travelmate.ui.weather
+import com.example.travelmate.domain.model.DestinationSpec
 
-import com.example.travelmate.weather.data.local.*
-import com.example.travelmate.weather.data.remote.*
-import com.example.travelmate.weather.repository.*
-import com.example.travelmate.weather.model.*
-import com.example.travelmate.weather.util.*
+import com.example.travelmate.data.local.preferences.*
+import com.example.travelmate.data.local.seed.*
+import com.example.travelmate.data.remote.weather.*
+import com.example.travelmate.data.repository.*
+import com.example.travelmate.domain.model.*
+import com.example.travelmate.domain.logic.*
 
 import android.content.Context
 import android.graphics.Color

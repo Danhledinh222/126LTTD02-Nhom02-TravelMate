@@ -1,10 +1,11 @@
-package com.example.travelmate.weather.ui
+package com.example.travelmate.ui.weather
 
-import com.example.travelmate.weather.data.local.*
-import com.example.travelmate.weather.data.remote.*
-import com.example.travelmate.weather.repository.*
-import com.example.travelmate.weather.model.*
-import com.example.travelmate.weather.util.*
+import com.example.travelmate.data.local.preferences.*
+import com.example.travelmate.data.local.seed.*
+import com.example.travelmate.data.remote.weather.*
+import com.example.travelmate.data.repository.*
+import com.example.travelmate.domain.model.*
+import com.example.travelmate.domain.logic.*
 
 import com.example.travelmate.R
 import android.content.Context
@@ -20,7 +21,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
