@@ -1,8 +1,8 @@
-package com.example.travelmate.explore.ui
+package com.example.travelmate.ui.explore
 
 import com.example.travelmate.R
-import com.example.travelmate.explore.model.DiscoveryFilters
-import com.example.travelmate.explore.model.DiscoverySort
+import com.example.travelmate.domain.model.DiscoveryFilters
+import com.example.travelmate.domain.model.DiscoverySort
 import android.os.Bundle
 
 /** Chỉ chứa giá trị điều khiển chưa lưu; khôi phục bản nháp này không áp dụng bộ lọc lên kết quả. */

@@ -1,20 +1,20 @@
-package com.example.travelmate.explore.ui
+package com.example.travelmate.ui.explore
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.example.travelmate.R
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.explore.model.DiscoveryPlace
-import com.example.travelmate.explore.repository.ExploreRepository
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.domain.model.DiscoveryPlace
 
 data class ExploreMood(val id: Int, val title: Int, val meta: Int, val icon: Int, val fill: String, val category: Int)
 data class ExploreTrend(val place: String, val title: Int, val meta: Int, val image: Int, val saveId: Int)
 data class ExploreEvent(val title: Int, val meta: Int, val price: Int, val day: Int, val month: Int, val image: Int, val category: Int, val place: String)
 
 class ExploreViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = ExploreRepository(application)
+    private val destinationRepository = DestinationRepository.from(application)
 
     val moods: List<ExploreMood> = listOf(
         ExploreMood(R.id.explore_mood_relax, R.string.explore_mood_relax, R.string.explore_mood_relax_meta, R.drawable.explore_ic_coffee, "#FFF0E5", 0),
@@ -34,7 +34,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         ExploreEvent(R.string.explore_event_market, R.string.explore_event_market_meta, R.string.explore_event_market_price, R.string.explore_day_03, R.string.explore_month_10, R.drawable.discovery_event_nightmarket, 2, DestinationCatalog.ID_NIGHT_MARKET_TOUR)
     )
 
-    val places: List<DiscoveryPlace> get() = repository.places
+    val places: List<DiscoveryPlace> get() = destinationRepository.discoveryPlaces()
 
     private val _selectedMood = MutableLiveData(-1)
     val selectedMood: LiveData<Int> = _selectedMood
@@ -54,15 +54,15 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     fun refreshSaves() {
         val map = mutableMapOf<String, Boolean>()
         trends.forEach { trend ->
-            map[trend.place] = repository.isSaved(trend.place)
+            map[trend.place] = destinationRepository.isFavorite(trend.place)
         }
         _savedStates.value = map
     }
 
-    fun isSaved(placeId: String): Boolean = repository.isSaved(placeId)
+    fun isSaved(placeId: String): Boolean = destinationRepository.isFavorite(placeId)
 
     fun toggleSave(placeId: String): Boolean {
-        val result = repository.toggleSaved(placeId)
+        val result = destinationRepository.toggleFavorite(placeId)
         refreshSaves()
         return result
     }
@@ -83,6 +83,6 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
 
     fun inferCategory(query: String): Int {
         val moodCategory = moods.getOrNull(_selectedMood.value ?: -1)?.category ?: 0
-        return repository.categoryFor(query, moodCategory)
+        return destinationRepository.categoryFor(query, moodCategory)
     }
 }

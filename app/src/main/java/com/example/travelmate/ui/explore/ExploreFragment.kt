@@ -1,4 +1,4 @@
-package com.example.travelmate.explore.ui
+package com.example.travelmate.ui.explore
 
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -22,15 +22,14 @@ import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import com.example.travelmate.R
-import com.example.travelmate.common.ui.BaseFragment
+import com.example.travelmate.ui.common.BaseFragment
 import com.example.travelmate.databinding.FragmentExploreBinding
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.destination.ui.DestinationAdapters
-import com.example.travelmate.destination.ui.DestinationDetailActivity
-import com.example.travelmate.explore.data.DiscoveryCatalog
-import com.example.travelmate.explore.model.DiscoveryPlace
-import com.example.travelmate.map.ui.InteractiveMapActivity
-import com.example.travelmate.weather.ui.WeatherUi
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.data.local.seed.DiscoveryCatalog
+import com.example.travelmate.domain.model.DiscoveryPlace
+import com.example.travelmate.ui.map.InteractiveMapActivity
+import com.example.travelmate.ui.weather.WeatherUi
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 
@@ -269,9 +268,11 @@ class ExploreFragment : BaseFragment<FragmentExploreBinding>(FragmentExploreBind
             card.findViewById<ImageView>(R.id.explore_trend_image).setImageResource(trend.image)
             card.findViewById<TextView>(R.id.explore_trend_name).setText(trend.title)
             card.findViewById<TextView>(R.id.explore_trend_meta).setText(trend.meta)
-            val spec = DestinationCatalog.find(place.id) ?: DestinationAdapters.fromDiscovery(
-                place, DiscoveryCatalog.categories.first { category -> category.places.any { it.id == place.id } }.title
-            )
+            val spec = com.example.travelmate.data.repository.DestinationRepository.from(requireContext())
+                .resolveDiscoverySpec(
+                    place,
+                    DiscoveryCatalog.categories.first { category -> category.places.any { it.id == place.id } }.title
+                )
             WeatherUi.bindBadge(card.findViewById<TextView>(R.id.weather_explore_trend), spec)
             card.findViewById<ImageView>(R.id.explore_trend_save).apply {
                 id = trend.saveId

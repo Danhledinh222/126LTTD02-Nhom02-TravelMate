@@ -1,19 +1,18 @@
-package com.example.travelmate.explore.ui
+package com.example.travelmate.ui.explore
 
-import com.example.travelmate.MainActivity
+import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.R
-import com.example.travelmate.auth.data.AuthStore
-import com.example.travelmate.auth.ui.AuthActivity
-import com.example.travelmate.common.ui.TabNav
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.destination.ui.DestinationAdapters
-import com.example.travelmate.destination.ui.DestinationDetailActivity
-import com.example.travelmate.explore.data.DiscoveryCatalog
-import com.example.travelmate.explore.model.DiscoveryExperience
-import com.example.travelmate.explore.model.DiscoveryFilters
-import com.example.travelmate.explore.model.DiscoveryPlace
-import com.example.travelmate.explore.model.DiscoverySort
-import com.example.travelmate.map.ui.InteractiveMapActivity
+import com.example.travelmate.data.repository.AuthRepository
+import com.example.travelmate.ui.auth.AuthActivity
+import com.example.travelmate.ui.common.TabNav
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.data.local.seed.DiscoveryCatalog
+import com.example.travelmate.domain.model.DiscoveryExperience
+import com.example.travelmate.domain.model.DiscoveryFilters
+import com.example.travelmate.domain.model.DiscoveryPlace
+import com.example.travelmate.domain.model.DiscoverySort
+import com.example.travelmate.ui.map.InteractiveMapActivity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -38,7 +37,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.NestedScrollView
-import com.example.travelmate.weather.ui.WeatherUi
+import com.example.travelmate.ui.weather.WeatherUi
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -60,8 +59,8 @@ class DiscoveryActivity : AppCompatActivity() {
     private var changingCategory = false
     private var matches = emptyList<DiscoveryPlace>()
     private val category get() = DiscoveryCatalog.category(categoryIndex)
-    private val preferences by lazy { getSharedPreferences("discovery_preferences", Context.MODE_PRIVATE) }
-    private val authStore by lazy { AuthStore(this) }
+    private val destinationRepository by lazy { com.example.travelmate.data.repository.DestinationRepository.from(this) }
+    private val authRepository by lazy { AuthRepository.from(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -235,7 +234,7 @@ class DiscoveryActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.discovery_tip).text = getString(R.string.discovery_all_tip)
             filters = filters.copy(tags = emptySet())
         } else {
-            preferences.edit().putInt("last_category", categoryIndex).apply()
+            destinationRepository.selectCategory(categoryIndex)
             findViewById<TextView>(R.id.discovery_title).text = getString(R.string.discovery_toolbar_title, data.title)
             findViewById<TextView>(R.id.discovery_description).text = data.description
             findViewById<ImageView>(R.id.discovery_category_icon).setImageResource(data.icon)
@@ -331,12 +330,12 @@ class DiscoveryActivity : AppCompatActivity() {
         card.findViewById<TextView>(R.id.discovery_place_rating).text = getString(R.string.discovery_rating, place.rating)
         WeatherUi.bindBadge(
             card.findViewById<TextView>(R.id.weather_discovery_featured),
-            DestinationCatalog.find(place.id) ?: DestinationAdapters.fromDiscovery(place, category.title)
+            destinationRepository.resolveDiscoverySpec(place, category.title)
         )
         val save = card.findViewById<ImageView>(R.id.discovery_place_save)
         updatePlaceSave(save, place)
         save.setOnClickListener {
-            toggleSaved(placeKey(place))
+            toggleSaved(place)
             updatePlaceSave(save, place)
         }
         card.setOnClickListener { showPreview(place) }
@@ -355,7 +354,7 @@ class DiscoveryActivity : AppCompatActivity() {
             row.findViewById<TextView>(R.id.recommendation_price).text = destination.price
             WeatherUi.bindBadge(
                 row.findViewById<TextView>(R.id.weather_discovery_recommendation),
-                DestinationCatalog.find(destination.id) ?: DestinationAdapters.fromDiscovery(destination, category.title)
+                destinationRepository.resolveDiscoverySpec(destination, category.title)
             )
             row.setOnClickListener { showPreview(destination) }
             recommendations.addView(row)
@@ -544,29 +543,26 @@ class DiscoveryActivity : AppCompatActivity() {
         startActivity(InteractiveMapActivity.placeIntent(this, place.id))
     }
 
-    private fun placeKey(place: DiscoveryPlace) = "place_${place.id}"
-    private fun isSaved(key: String) = preferences.getBoolean(key, false)
-    private fun toggleSaved(key: String) {
-        val saved = !isSaved(key)
-        preferences.edit().putBoolean(key, saved).apply()
+    private fun toggleSaved(place: DiscoveryPlace) {
+        val saved = destinationRepository.toggleFavorite(place.id)
         message(getString(if (saved) R.string.discovery_saved else R.string.discovery_unsaved))
     }
 
     private fun updatePlaceSave(view: ImageView, place: DiscoveryPlace) {
-        val saved = isSaved(placeKey(place))
+        val saved = destinationRepository.isFavorite(place.id)
         view.setImageResource(if (saved) R.drawable.ic_heart_filled else R.drawable.ic_heart)
         view.isSelected = saved
         view.contentDescription = getString(if (saved) R.string.discovery_saved_place else R.string.discovery_save_place, place.name)
     }
 
     private fun showAccount() {
-        val name = authStore.currentName()
+        val name = authRepository.currentName()
         val dialog = MaterialAlertDialogBuilder(this)
         if (name != null) {
             dialog.setTitle(name)
-                .setMessage(getString(R.string.account_signed_body, authStore.currentEmail().orEmpty()))
+                .setMessage(getString(R.string.account_signed_body, authRepository.currentEmail().orEmpty()))
                 .setPositiveButton(R.string.account_logout) { _, _ ->
-                    authStore.logout()
+                    authRepository.logout()
                     openAuth()
                 }
         } else {

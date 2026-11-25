@@ -1,4 +1,4 @@
-package com.example.travelmate.explore.ui
+package com.example.travelmate.ui.explore
 
 import android.content.Context
 import android.graphics.Canvas
