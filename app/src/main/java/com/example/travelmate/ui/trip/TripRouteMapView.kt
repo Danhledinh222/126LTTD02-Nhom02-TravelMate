@@ -1,5 +1,5 @@
-package com.example.travelmate.trip.ui
-import com.example.travelmate.trip.model.TripStop
+package com.example.travelmate.ui.trip
+import com.example.travelmate.domain.model.TripStop
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,7 +11,7 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 
 /**
  * Chế độ xem canvas tùy chỉnh hiển thị bản đồ lộ trình chuyến đi cách điệu:

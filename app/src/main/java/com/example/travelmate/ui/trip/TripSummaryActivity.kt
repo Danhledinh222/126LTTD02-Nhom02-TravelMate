@@ -1,10 +1,10 @@
-package com.example.travelmate.trip.ui
-import com.example.travelmate.trip.repository.TripHistoryData
-import com.example.travelmate.trip.model.TripReview
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.model.TripStop
-import com.example.travelmate.trip.data.local.TripSamples
+package com.example.travelmate.ui.trip
+import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.domain.model.TripReview
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.domain.model.TripStop
+import com.example.travelmate.data.local.seed.TripSamples
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -19,9 +19,9 @@ import android.widget.ScrollView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import com.example.travelmate.destination.ui.DestinationDetailActivity
-import com.example.travelmate.MainActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 
 /** Bản tổng kết chỉ đọc của MỘT chuyến đi đã kết thúc; dữ liệu dự kiến và thực tế được tách riêng có chủ đích. */
@@ -121,9 +121,9 @@ class TripSummaryActivity : AppCompatActivity() {
             val hasJournal = review.hasJournal
             body.addView(components.action(if (hasJournal) "Xem nhật ký" else "Viết nhật ký", primary = false) {
                 if (hasJournal) {
-                    startActivity(com.example.travelmate.journal.ui.TripJournalActivity.intent(this, trip.id))
+                    startActivity(com.example.travelmate.ui.journal.TripJournalActivity.intent(this, trip.id))
                 } else {
-                    startActivity(com.example.travelmate.journal.ui.JournalEditActivity.intent(this, trip.id, returnToTrip = true))
+                    startActivity(com.example.travelmate.ui.journal.JournalEditActivity.intent(this, trip.id, returnToTrip = true))
                 }
             })
             ui.addGap(body, 8)

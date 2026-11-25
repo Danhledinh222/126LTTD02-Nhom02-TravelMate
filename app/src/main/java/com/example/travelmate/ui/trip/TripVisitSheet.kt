@@ -1,10 +1,12 @@
-package com.example.travelmate.trip.ui
-import com.example.travelmate.trip.repository.TripHistoryData
-import com.example.travelmate.trip.data.store.TripStore
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.data.store.TripVisited
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.data.store.TripExpenses
+package com.example.travelmate.ui.trip
+import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.domain.model.ExpenseItem
+import com.example.travelmate.data.local.preferences.TripStore
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.data.local.preferences.TripVisited
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.data.local.preferences.TripExpenses
 import android.app.DatePickerDialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -24,8 +26,8 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -60,11 +62,12 @@ class TripVisitSheet : BottomSheetDialogFragment() {
         val ui = ProfileUi(requireActivity() as androidx.appcompat.app.AppCompatActivity)
         val tripId = requireArguments().getString("trip_id").orEmpty()
         val stopId = requireArguments().getString("stop_id").orEmpty()
-        val trip = TripStore(context).find(tripId)
+        val tripRepository = TripRepository.from(context)
+        val trip = tripRepository.findTrip(tripId)
         val stop = trip?.stops?.find { it.id == stopId }
-        val existing = TripExpenses.forStop(context, tripId, stopId)
-        val visited = stopId in TripVisited.visitedIds(context, tripId)
-        val recordedVisitDate = TripVisited.visitedDate(context, tripId, stopId)
+        val existing = tripRepository.expenseForStop(tripId, stopId)
+        val visited = stopId in tripRepository.visitedIds(tripId)
+        val recordedVisitDate = tripRepository.visitedDate(tripId, stopId)
 
         // Khởi tạo ngày ghé thăm: trạng thái đã lưu > ngày chi phí hiện có > ngày ghé thăm đã ghi nhận > hôm nay
         selectedDateIso = state?.getString("selected_date_iso")
@@ -353,8 +356,8 @@ class TripVisitSheet : BottomSheetDialogFragment() {
                     .setMessage("Chi phí đã ghi nhận vẫn được giữ lại. Bạn có thể sửa hoặc xóa riêng trong tab Ngân sách.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Bỏ đánh dấu") { _, _ ->
-                        if (TripStore(context).find(tripId)?.stops?.any { it.id == stopId } == true) {
-                            TripVisited.markVisited(context, tripId, stopId, false)
+                        if (tripRepository.findTrip(tripId)?.stops?.any { it.id == stopId } == true) {
+                            tripRepository.markVisited(tripId, stopId, false, null)
                             finishSave("Đã bỏ đánh dấu · Chi phí vẫn được giữ lại")
                         } else showError("Địa điểm không còn trong lịch trình.")
                     }.show()
@@ -402,9 +405,10 @@ class TripVisitSheet : BottomSheetDialogFragment() {
         val context = requireContext()
         val tripId = requireArguments().getString("trip_id").orEmpty()
         val stopId = requireArguments().getString("stop_id").orEmpty()
-        val trip = TripStore(context).find(tripId)
+        val tripRepository = TripRepository.from(context)
+        val trip = tripRepository.findTrip(tripId)
         val stop = trip?.stops?.find { it.id == stopId }
-        val visited = stopId in TripVisited.visitedIds(context, tripId)
+        val visited = stopId in tripRepository.visitedIds(tripId)
         if (trip == null || stop == null) {
             showError("Địa điểm không còn trong chuyến đi. Vui lòng mở lại lịch trình.")
             return
@@ -423,10 +427,15 @@ class TripVisitSheet : BottomSheetDialogFragment() {
                 amount.requestFocus()
                 return
             }
-            TripExpenses.saveForStop(context, tripId, stopId, stop.title, value,
-                finalDateFormatted, note.text.toString().trim())
+            tripRepository.recordVisit(
+                tripId = tripId,
+                stopId = stopId,
+                visitDate = selectedDateIso,
+                expense = ExpenseItem(stop.title, value, finalDateFormatted, stopId = stopId, note = note.text.toString().trim())
+            )
+        } else {
+            tripRepository.markVisited(tripId, stopId, true, selectedDateIso)
         }
-        TripVisited.markVisited(context, tripId, stopId, true, selectedDateIso)
         finishSave(if (later) "Đã tham quan · Bạn có thể bổ sung chi phí sau" else "Đã lưu · Chi tiêu thực tế đã cập nhật")
     }
 

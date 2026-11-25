@@ -1,15 +1,14 @@
-package com.example.travelmate.trip.ui
-import com.example.travelmate.trip.repository.TripHistoryData
-import com.example.travelmate.trip.data.local.TripCatalog
-import com.example.travelmate.trip.model.ExpenseItem
-import com.example.travelmate.trip.validation.TripLifecycle
-import com.example.travelmate.trip.data.store.TripStore
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.data.store.TripVisited
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.model.TripStop
-import com.example.travelmate.trip.data.store.TripExpenses
-import com.example.travelmate.trip.data.local.TripSamples
+package com.example.travelmate.ui.trip
+import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.domain.model.ExpenseItem
+import com.example.travelmate.domain.validation.TripLifecycle
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.domain.model.TripStop
+import com.example.travelmate.data.local.preferences.MAX_AMOUNT
+import com.example.travelmate.data.local.seed.TripSamples
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -31,14 +30,15 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
-import com.example.travelmate.destination.ui.DestinationDetailActivity
-import com.example.travelmate.MainActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import com.google.android.material.snackbar.Snackbar
 import org.json.JSONArray
@@ -52,7 +52,7 @@ import java.util.Locale
 class TripDetailActivity : AppCompatActivity() {
 
     private lateinit var ui: ProfileUi
-    private lateinit var store: TripStore
+    private val viewModel: TripDetailViewModel by viewModels()
     private var tripId: String = ""
     private var currentTrip: ManualTrip? = null
     private var activeTab: Int = 0 // 0: Tổng quan, 1: Lịch trình, 2: Ngân sách, 3: Khám phá
@@ -85,7 +85,6 @@ class TripDetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
-        store = TripStore(this)
         tripId = savedInstanceState?.getString("trip_id") ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
         activeTab = savedInstanceState?.getInt("active_tab")
             ?: intent.getIntExtra(EXTRA_INITIAL_TAB, 0).coerceIn(0, 3)
@@ -150,7 +149,7 @@ class TripDetailActivity : AppCompatActivity() {
         if (activeDialog != null) return
         val draft = dialogDraft ?: return
         val trip = currentTrip
-        if (trip == null || store.find(trip.id) == null) {
+        if (trip == null || viewModel.findTrip(trip.id) == null) {
             dialogDraft = null
             return
         }
@@ -192,20 +191,7 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun loadTrip() {
-        val storeTrip = store.find(tripId)
-        if (storeTrip != null) {
-            currentTrip = storeTrip
-        } else if (tripId !in store.deletedIds()) {
-            val sample = TripSamples.find(tripId)
-            if (sample != null) {
-                store.save(sample)
-                currentTrip = sample
-            } else {
-                currentTrip = null
-            }
-        } else {
-            currentTrip = null
-        }
+        currentTrip = viewModel.loadTrip(tripId)
     }
 
     private fun render() {
@@ -844,7 +830,7 @@ class TripDetailActivity : AppCompatActivity() {
         gap(content, 12)
 
         // ── Thẻ tóm tắt ngân sách trong thẻ lịch trình ─────────────────────────
-        val visitedIds = TripVisited.visitedIds(this, trip.id)
+        val visitedIds = TripRepository.from(this).visitedIds(trip.id)
         val expenses = loadExpenses(trip.id)
         val actualTotal = expenses.sumOf { it.amount }
         val dayStopsAll = trip.stops.filter { it.day == selectedDay }.sortedBy { it.time }
@@ -960,9 +946,9 @@ class TripDetailActivity : AppCompatActivity() {
         }, 12f, false, LABEL_TEAL))
         gap(content, 14)
 
-        content.addView(com.example.travelmate.weather.ui.WeatherPanelView(this).apply {
+        content.addView(com.example.travelmate.ui.weather.WeatherPanelView(this).apply {
             id = R.id.weather_day_card
-            configure(com.example.travelmate.weather.data.local.WeatherLocations.forTripDay(this@TripDetailActivity, trip, selectedDay), currentDayDate)
+            configure(com.example.travelmate.data.local.seed.WeatherLocations.forTripDay(this@TripDetailActivity, trip, selectedDay), currentDayDate)
         }, LinearLayout.LayoutParams(-1, -2))
         gap(content, 16)
 
@@ -1323,7 +1309,7 @@ class TripDetailActivity : AppCompatActivity() {
             setOnClickListener { openMap(trip.destinationName) }
         }
 
-        mapCard.addView(com.example.travelmate.map.ui.InlineGoogleMapView(this).apply {
+        mapCard.addView(com.example.travelmate.ui.map.InlineGoogleMapView(this).apply {
             showTripRoute(trip)
         }, LinearLayout.LayoutParams(-1, ui.dp(170)))
 
@@ -1429,8 +1415,8 @@ class TripDetailActivity : AppCompatActivity() {
         activeSnackbar = null
         if (supportFragmentManager.findFragmentByTag(TripVisitSheet.TAG) != null ||
             supportFragmentManager.isStateSaved) return
-        val savedTrip = store.find(trip.id) ?: return
-        val visited = stop.id in TripVisited.visitedIds(this, trip.id)
+        val savedTrip = viewModel.findTrip(trip.id) ?: return
+        val visited = stop.id in TripRepository.from(this).visitedIds(trip.id)
         if (savedTrip.stops.none { it.id == stop.id }) return
         val today = TripHistoryData.today()
         if (today < savedTrip.startDate || (!visited && TripLifecycle.isPast(savedTrip, today))) {
@@ -1483,7 +1469,7 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun confirmEndTrip() {
-        val trip = store.find(tripId) ?: return
+        val trip = viewModel.findTrip(tripId) ?: return
         val error = TripLifecycle.completionError(trip, TripDates.iso(Calendar.getInstance()))
         if (error != null) {
             Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
@@ -1497,7 +1483,7 @@ class TripDetailActivity : AppCompatActivity() {
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Kết thúc") { _, _ ->
                 // Kiểm tra lại theo chuyến đi đã lưu và ngày hiện tại tại thời điểm xác nhận.
-                val saved = store.endEarly(tripId)
+                val saved = viewModel.endEarly(tripId)
                 Toast.makeText(this, if (saved) "Đã kết thúc chuyến đi" else
                     "Không thể kết thúc chuyến đi. Vui lòng kiểm tra ngày và thử lại.", Toast.LENGTH_SHORT).show()
                 loadTrip()
@@ -1527,12 +1513,7 @@ class TripDetailActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun requirePersonalTrip(): Boolean {
-        if (store.find(tripId) == null) {
-            TripSamples.find(tripId)?.let { store.save(it) }
-        }
-        return true
-    }
+    private fun requirePersonalTrip(): Boolean = viewModel.requirePersonalTrip(tripId)
 
     private fun editTrip() {
         requirePersonalTrip()
@@ -1542,9 +1523,7 @@ class TripDetailActivity : AppCompatActivity() {
     private fun addMoreStops() = editTrip()
 
     private fun promptRenameTrip(trip: ManualTrip) {
-        if (store.find(trip.id) == null) {
-            TripSamples.find(trip.id)?.let { store.save(it) }
-        }
+        viewModel.requirePersonalTrip(trip.id)
         if (activeDialog != null) return
         val draft = dialogDraft?.takeIf { it.type == TripDialogDraft.Type.RENAME }
             ?: TripDialogDraft(TripDialogDraft.Type.RENAME, trip.name)
@@ -1570,8 +1549,8 @@ class TripDetailActivity : AppCompatActivity() {
                     input.requestFocus()
                     return@setOnClickListener
                 }
-                val latest = store.find(trip.id) ?: return@setOnClickListener
-                if (store.save(latest.copy(name = newName))) {
+                val latest = viewModel.findTrip(trip.id) ?: return@setOnClickListener
+                if (viewModel.saveTrip(latest.copy(name = newName))) {
                     dialog.dismiss()
                     loadTrip()
                     render()
@@ -1586,7 +1565,7 @@ class TripDetailActivity : AppCompatActivity() {
             .setTitle("Xóa chuyến đi?")
             .setMessage("Bạn có chắc muốn xóa “${trip.name}”? Hành động này không thể hoàn tác.")
             .setPositiveButton("Xóa") { _, _ ->
-                if (store.delete(trip.id)) {
+                if (viewModel.deleteTrip(trip.id)) {
                     Toast.makeText(this, "Đã xóa chuyến đi", Toast.LENGTH_SHORT).show()
                     finish()
                 } else {
@@ -1625,8 +1604,8 @@ class TripDetailActivity : AppCompatActivity() {
                     input.requestFocus()
                     return@setOnClickListener
                 }
-                val latest = store.find(trip.id) ?: return@setOnClickListener
-                if (store.save(latest.copy(budget = newBudget))) {
+                val latest = viewModel.findTrip(trip.id) ?: return@setOnClickListener
+                if (viewModel.saveTrip(latest.copy(budget = newBudget))) {
                     dialog.dismiss()
                     loadTrip()
                     render()
@@ -1685,12 +1664,12 @@ class TripDetailActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val amt = amtInput.text.toString().trim().toLongOrNull()
-                if (amt == null || amt !in 0L..TripExpenses.MAX_AMOUNT) {
+                if (amt == null || amt !in 0L..MAX_AMOUNT) {
                     amtInput.error = "Vui lòng nhập số tiền hợp lệ (0đ nếu không phát sinh)."
                     amtInput.requestFocus()
                     return@setOnClickListener
                 }
-                if (store.find(editingTripId) == null) {
+                if (viewModel.findTrip(editingTripId) == null) {
                     Toast.makeText(this, "Chuyến đi không còn tồn tại.", Toast.LENGTH_SHORT).show()
                     dialog.dismiss()
                     return@setOnClickListener
@@ -1709,7 +1688,7 @@ class TripDetailActivity : AppCompatActivity() {
                     .setMessage("Chỉ xóa khoản chi này. Trạng thái đã tham quan và dự toán vẫn được giữ nguyên.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Xóa") { _, _ ->
-                        TripExpenses.remove(this, editingTripId, existing.id)
+                        TripRepository.from(this).removeExpense(editingTripId, existing.id)
                         dialog.dismiss()
                         render()
                     }.show()
@@ -1736,7 +1715,7 @@ class TripDetailActivity : AppCompatActivity() {
     private fun openMap(destinationName: String) {
         val currentId = tripId
         if (currentId.isNotBlank()) {
-            startActivity(com.example.travelmate.map.ui.InteractiveMapActivity.tripIntent(this, currentId))
+            startActivity(com.example.travelmate.ui.map.InteractiveMapActivity.tripIntent(this, currentId))
             return
         }
         val encoded = Uri.encode(destinationName)
@@ -1753,7 +1732,7 @@ class TripDetailActivity : AppCompatActivity() {
 
     // ─── Lưu chi phí ─────────────────────────────────────────────────
 
-    private fun loadExpenses(id: String): List<ExpenseItem> = TripExpenses.load(this, id)
+    private fun loadExpenses(id: String): List<ExpenseItem> = TripRepository.from(this).expenses(id)
 
-    private fun saveExpense(id: String, item: ExpenseItem) = TripExpenses.save(this, id, item)
+    private fun saveExpense(id: String, item: ExpenseItem) = TripRepository.from(this).saveExpense(id, item)
 }

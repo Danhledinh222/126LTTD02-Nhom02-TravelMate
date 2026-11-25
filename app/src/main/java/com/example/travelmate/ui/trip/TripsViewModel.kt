@@ -1,15 +1,15 @@
-package com.example.travelmate.trip.ui
+package com.example.travelmate.ui.trip
 
 import android.app.Application
 import android.os.Bundle
 import androidx.lifecycle.AndroidViewModel
-import com.example.travelmate.trip.repository.TripRepository
-import com.example.travelmate.trip.util.TripDates
+import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.core.util.TripDates
 import java.util.Calendar
 
 /** Trạng thái bảng tổng quan trong phạm vi Fragment; tải lại dữ liệu trên thiết bị khi quay về từ màn hình chỉnh sửa/chi tiết. */
 class TripsViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = TripRepository(application)
+    private val repository = TripRepository.from(application)
     var dashboard = repository.dashboard(TripDates.iso(Calendar.getInstance()))
         private set
     var scrollY: Int = 0

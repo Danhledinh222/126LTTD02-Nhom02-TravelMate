@@ -1,9 +1,9 @@
-package com.example.travelmate.trip.ui
-import com.example.travelmate.trip.data.local.TripCatalog
-import com.example.travelmate.trip.validation.TripCompanions
-import com.example.travelmate.trip.data.store.TripStore
-import com.example.travelmate.trip.util.AiTripPreview
-import com.example.travelmate.trip.util.TripDates
+package com.example.travelmate.ui.trip
+import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.domain.validation.TripCompanions
+import com.example.travelmate.data.local.preferences.TripStore
+import com.example.travelmate.domain.logic.AiTripPreview
+import com.example.travelmate.core.util.TripDates
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -31,10 +31,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import java.util.Calendar
-import com.example.travelmate.explore.data.DiscoveryCatalog
+import com.example.travelmate.data.local.seed.DiscoveryCatalog
 import java.util.UUID
 
 /**
@@ -1332,7 +1332,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
         if (handedOff || page != GENERATING) return
         val dest = destination ?: run { cancelGeneration(); go(INFO); return }
         val draft = AiTripPreview.create(
-            draftId, dest, start, end, budget, people, travelType, interests.toList(), pace
+            draftId, dest, TripCatalog.stops(dest.id), start, end, budget, people, travelType, interests.toList(), pace
         )
         val error = TripStore.validationError(draft)
         cancelGeneration()

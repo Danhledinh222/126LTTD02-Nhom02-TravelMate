@@ -1,10 +1,10 @@
-package com.example.travelmate.trip.ui
-import com.example.travelmate.trip.repository.TripHistoryData
-import com.example.travelmate.trip.model.TripReview
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.model.TripStop
-import com.example.travelmate.trip.data.local.TripSamples
+package com.example.travelmate.ui.trip
+import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.domain.model.TripReview
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.domain.model.TripStop
+import com.example.travelmate.data.local.seed.TripSamples
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -21,9 +21,9 @@ import android.widget.ScrollView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import com.example.travelmate.destination.ui.DestinationDetailActivity
-import com.example.travelmate.MainActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 
 /** Tóm tắt lộ trình các điểm đã ghé thăm. Có thể viết nhật ký ở đây mà không thay đổi bản ghi ghé thăm hay chi phí. */
@@ -87,21 +87,21 @@ class TripRouteMapActivity : AppCompatActivity() {
         } else {
             val review = TripHistoryData.review(this, trip)
 
-            val days = com.example.travelmate.map.data.TripMapData.dayCount(this, trip)
+            val days = com.example.travelmate.data.repository.TripMapData.dayCount(this, trip)
             body.addView(dayChips(review, days))
             ui.addGap(body, 14)
 
-            val visitedDayStops = com.example.travelmate.map.data.TripMapData.stops(this, trip, visitedOnly = true, selectedDay = selectedDay)
+            val visitedDayStops = com.example.travelmate.data.repository.TripMapData.stops(this, trip, visitedOnly = true, selectedDay = selectedDay)
                 .map { it.stop }
 
             val mapCard = components.card(12).apply { clipToOutline = true }
-            val mapView = com.example.travelmate.map.ui.InlineGoogleMapView(this).apply {
+            val mapView = com.example.travelmate.ui.map.InlineGoogleMapView(this).apply {
                 id = R.id.route_google_map
                 contentDescription = "Bản đồ ảnh địa điểm đã tham quan"
                 isFocusable = true
                 showTripRoute(trip, selectedDay, visitedOnly = true)
                 setOnClickListener {
-                    startActivity(com.example.travelmate.map.ui.InteractiveMapActivity.tripIntent(this@TripRouteMapActivity, trip.id, visitedOnly = true, day = selectedDay))
+                    startActivity(com.example.travelmate.ui.map.InteractiveMapActivity.tripIntent(this@TripRouteMapActivity, trip.id, visitedOnly = true, day = selectedDay))
                 }
             }
             mapCard.addView(mapView, LinearLayout.LayoutParams(-1, ui.dp(230)))
@@ -114,7 +114,7 @@ class TripRouteMapActivity : AppCompatActivity() {
                 minimumHeight = ui.dp(48)
                 isFocusable = true
                 setOnClickListener {
-                    startActivity(com.example.travelmate.map.ui.InteractiveMapActivity.tripIntent(this@TripRouteMapActivity, trip.id, visitedOnly = true, day = selectedDay))
+                    startActivity(com.example.travelmate.ui.map.InteractiveMapActivity.tripIntent(this@TripRouteMapActivity, trip.id, visitedOnly = true, day = selectedDay))
                 }
             }
             mapCard.addView(googleMapBtn)
@@ -139,7 +139,7 @@ class TripRouteMapActivity : AppCompatActivity() {
                 empty.addView(ui.text("Chưa ghi nhận địa điểm tham quan.", 13f, color = ProfileUi.MUTED))
                 body.addView(empty)
             } else {
-                val entries = com.example.travelmate.map.data.TripMapData.stops(this, trip, visitedOnly = true, selectedDay = selectedDay)
+                val entries = com.example.travelmate.data.repository.TripMapData.stops(this, trip, visitedOnly = true, selectedDay = selectedDay)
                 var lastDay: Int? = null
                 entries.forEachIndexed { index, entry ->
                     if (lastDay != entry.day) {
@@ -248,7 +248,7 @@ class TripRouteMapActivity : AppCompatActivity() {
             row.addView(mapIcon, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
             addView(row)
             if (visited) {
-                val entries = com.example.travelmate.journal.util.StopJournalActions.entries(this@TripRouteMapActivity, trip, stop)
+                val entries = com.example.travelmate.ui.trip.StopJournalActions.entries(this@TripRouteMapActivity, trip, stop)
                 val preview = entries.firstOrNull { !it.isDraft } ?: entries.firstOrNull()
                 ui.addGap(this, 10)
                 if (preview != null) {
@@ -263,7 +263,7 @@ class TripRouteMapActivity : AppCompatActivity() {
                     entries.isNotEmpty() -> "Tiếp tục viết nhật ký"
                     else -> "Thêm nhật ký cho địa điểm này"
                 }, onClick = {
-                    com.example.travelmate.journal.util.StopJournalActions.open(this@TripRouteMapActivity, trip, stop)
+                    com.example.travelmate.ui.trip.StopJournalActions.open(this@TripRouteMapActivity, trip, stop)
                 }).apply {
                     id = R.id.route_stop_journal_action
                     minimumHeight = ui.dp(48)

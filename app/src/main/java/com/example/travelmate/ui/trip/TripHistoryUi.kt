@@ -1,4 +1,4 @@
-package com.example.travelmate.trip.ui
+package com.example.travelmate.ui.trip
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -6,7 +6,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 
 /** Các thành phần nhỏ dùng chung cho màn hình lịch sử, tổng kết và lộ trình chỉ đọc. */

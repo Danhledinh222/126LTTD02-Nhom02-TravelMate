@@ -1,4 +1,4 @@
-package com.example.travelmate.trip.ui
+package com.example.travelmate.ui.trip
 import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
@@ -19,7 +19,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 
 /**

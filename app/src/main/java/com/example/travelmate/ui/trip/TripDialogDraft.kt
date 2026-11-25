@@ -1,4 +1,4 @@
-package com.example.travelmate.trip.ui
+package com.example.travelmate.ui.trip
 import android.os.Bundle
 import java.util.UUID
 

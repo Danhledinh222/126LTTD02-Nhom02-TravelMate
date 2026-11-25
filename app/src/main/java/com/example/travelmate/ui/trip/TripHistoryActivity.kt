@@ -1,8 +1,8 @@
-package com.example.travelmate.trip.ui
-import com.example.travelmate.trip.repository.TripHistoryData
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.data.local.TripSamples
+package com.example.travelmate.ui.trip
+import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.data.local.seed.TripSamples
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -15,8 +15,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import com.example.travelmate.MainActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 
 /** Danh sách chỉ đọc của mọi chuyến đi đã kết thúc, mới nhất trước. */
@@ -150,7 +150,7 @@ class TripHistoryActivity : AppCompatActivity() {
             isFocusable = true
             setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
             setOnClickListener {
-                startActivity(com.example.travelmate.journal.ui.TripJournalActivity.intent(this@TripHistoryActivity, trip.id))
+                startActivity(com.example.travelmate.ui.journal.TripJournalActivity.intent(this@TripHistoryActivity, trip.id))
             }
         }
         info.addView(journalBtn)

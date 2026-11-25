@@ -1,12 +1,12 @@
-package com.example.travelmate.trip.ui
-import com.example.travelmate.destination.data.destinationSpec
-import com.example.travelmate.trip.model.TripDestination
-import com.example.travelmate.trip.data.local.TripCatalog
-import com.example.travelmate.trip.validation.TripCompanions
-import com.example.travelmate.trip.data.store.TripStore
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.model.TripStop
+package com.example.travelmate.ui.trip
+import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.domain.model.TripDestination
+import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.domain.validation.TripCompanions
+import com.example.travelmate.data.local.preferences.TripStore
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.domain.model.TripStop
 import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -24,7 +24,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import com.example.travelmate.explore.data.DiscoveryCatalog
+import com.example.travelmate.data.local.seed.DiscoveryCatalog
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -38,17 +38,18 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.weather.ui.WeatherUi
-import com.example.travelmate.weather.data.local.WeatherLocations
-import com.example.travelmate.weather.ui.WeatherPanelView
-import com.example.travelmate.destination.ui.DestinationDetailActivity
-import com.example.travelmate.destination.ui.toTripStop
-import com.example.travelmate.MainActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.ui.weather.WeatherUi
+import com.example.travelmate.data.local.seed.WeatherLocations
+import com.example.travelmate.ui.weather.WeatherPanelView
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.ui.destination.toTripStop
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import java.util.Calendar
 import java.util.Locale
@@ -68,7 +69,7 @@ class ManualTripActivity : AppCompatActivity() {
 
     // region Trạng thái
     private lateinit var ui: ProfileUi
-    private lateinit var store: TripStore
+    private val viewModel: ManualTripViewModel by viewModels()
 
     private var stage = 0
     private var selectedDestination: TripDestination? = null
@@ -119,7 +120,6 @@ class ManualTripActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
-        store = TripStore(this)
 
         if (savedInstanceState != null) {
             restore(savedInstanceState)
@@ -141,7 +141,7 @@ class ManualTripActivity : AppCompatActivity() {
                 selectedDestination = TripCatalog.destination(areaId)
             }
             if (placeId.isNotBlank()) {
-                val spec = destinationSpec(this, placeId)
+                val spec = DestinationRepository.from(this).getDestination(placeId)
                 if (spec != null && spec.id == placeId) {
                     val stop = spec.toTripStop()
                     if (!isStopSelected(stop)) chosenStops.add(stop)
@@ -152,7 +152,7 @@ class ManualTripActivity : AppCompatActivity() {
             dirty = true
         } else {
             intent.getStringExtra(EXTRA_TRIP_ID)?.let { id ->
-                val trip = store.find(id)
+                val trip = viewModel.findTrip(id)
                 if (trip == null) {
                     Toast.makeText(this, "Không tìm thấy chuyến đi", Toast.LENGTH_SHORT).show()
                     finish()
@@ -257,7 +257,7 @@ class ManualTripActivity : AppCompatActivity() {
         budget = budget, people = people,
         travelType = travelType, interests = interests.toList(),
         pace = pace, stops = chosenStops.toList(),
-        endedOn = savedTripId?.let { store.find(it)?.endedOn }
+        endedOn = savedTripId?.let { viewModel.findTrip(it)?.endedOn }
     )
 
     private fun isStopSelected(stop: TripStop): Boolean =
@@ -267,7 +267,7 @@ class ManualTripActivity : AppCompatActivity() {
 
     private fun addDetailSelection(placeId: String) {
         if (placeId.isBlank()) return
-        val spec = destinationSpec(this, placeId) ?: return
+        val spec = DestinationRepository.from(this).getDestination(placeId) ?: return
         val stop = spec.toTripStop()
         if (isStopSelected(stop)) {
             Toast.makeText(this, "Địa điểm đã có trong chuyến đi", Toast.LENGTH_SHORT).show()
@@ -1366,7 +1366,7 @@ class ManualTripActivity : AppCompatActivity() {
                 ui.addGap(info, 10)
                 // Hàng chân thông tin: thời tiết bên trái, liên kết chi tiết bên phải.
                 val meta = ui.row()
-                val spec = (stop.placeId ?: stop.id).let { destinationSpec(this, it) ?: DestinationCatalog.find(it) }
+                val spec = (stop.placeId ?: stop.id).let { DestinationRepository.from(this).getDestination(it) }
                 val weatherSlot = FrameLayout(this)
                 if (spec != null) {
                     weatherSlot.addView(WeatherUi.badge(this@ManualTripActivity, spec), FrameLayout.LayoutParams(-2, -2))
@@ -1943,9 +1943,9 @@ class ManualTripActivity : AppCompatActivity() {
         if (!validateDates() || !validateBudget()) return
         val name = tripName.trim().ifBlank { "Chuyến đi ${selectedDestination?.name ?: "mới"}" }
         val trip = currentTrip(name)
-        val error = TripStore.validationError(trip)
+        val error = viewModel.validationError(trip)
         if (error != null) { toast(error); return }
-        if (!store.save(trip)) { toast("Không thể lưu chuyến đi. Vui lòng thử lại."); return }
+        if (!viewModel.saveTrip(trip)) { toast("Không thể lưu chuyến đi. Vui lòng thử lại."); return }
         tripName = name
         savedTripId = trip.id
         dirty = false
@@ -1961,7 +1961,7 @@ class ManualTripActivity : AppCompatActivity() {
             .setMessage("Chuyến đi và toàn bộ lịch trình sẽ bị xóa khỏi thiết bị.")
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Xóa") { _, _ ->
-                if (store.delete(id)) {
+                if (viewModel.deleteTrip(id)) {
                     dirty = false
                     openTrips()
                 } else {
@@ -2243,7 +2243,7 @@ class ManualTripActivity : AppCompatActivity() {
 
     private fun openTrips() {
         val tripId = savedTripId
-        if (tripId != null && store.find(tripId) != null) {
+        if (tripId != null && viewModel.findTrip(tripId) != null) {
             // Xóa các màn hình lập kế hoạch đã hoàn tất (kể cả quy trình AI) khỏi ngăn xếp lịch sử.
             // Màn hình chi tiết giờ nằm ngay trên Trang chủ, không nằm trên màn hình lưu.
             startActivities(arrayOf(

@@ -1,4 +1,4 @@
-package com.example.travelmate.trip.ui
+package com.example.travelmate.ui.trip
 
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -28,15 +28,15 @@ import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
-import com.example.travelmate.MainActivity
+import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.R
-import com.example.travelmate.common.ui.TabNav
-import com.example.travelmate.profile.ui.ProfileCollectionActivity
-import com.example.travelmate.profile.ui.ProfileUi
-import com.example.travelmate.trip.data.local.TripSamples
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.validation.TripLifecycle
+import com.example.travelmate.ui.common.TabNav
+import com.example.travelmate.ui.profile.ProfileCollectionActivity
+import com.example.travelmate.ui.profile.ProfileUi
+import com.example.travelmate.data.local.seed.TripSamples
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.domain.validation.TripLifecycle
 import java.util.Calendar
 import java.util.Locale
 
