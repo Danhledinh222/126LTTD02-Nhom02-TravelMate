@@ -1,17 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="sharedpref" path="travelmate_auth_demo.xml" />
     <exclude domain="sharedpref" path="travelmate_profiles.xml" />
     <exclude domain="sharedpref" path="travelmate_trips.xml" />
+    <exclude domain="sharedpref" path="travelmate_trip_expenses.xml" />
+    <exclude domain="sharedpref" path="travelmate_trip_visited.xml" />
+    <exclude domain="sharedpref" path="travelmate_trip_journals.xml" />
+    <exclude domain="sharedpref" path="travelmate_local_places.xml" />
+    <exclude domain="sharedpref" path="travelmate_destinations.xml" />
+    <exclude domain="sharedpref" path="discovery_preferences.xml" />
+    <exclude domain="sharedpref" path="open_weather_v1.xml" />
+    <exclude domain="database" path="travelmate.db" />
+    <exclude domain="database" path="travelmate.db-wal" />
+    <exclude domain="database" path="travelmate.db-shm" />
     <exclude domain="file" path="profile_avatars/" />
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="file" path="journal_photos/" />
 </full-backup-content>
