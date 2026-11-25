@@ -1,15 +1,13 @@
-package com.example.travelmate.map.ui
-import com.example.travelmate.destination.data.destinationSpec
+package com.example.travelmate.ui.map
 
 import com.example.travelmate.R
-import com.example.travelmate.common.ui.AppChoiceSheet
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.destination.ui.DestinationAdapters
-import com.example.travelmate.destination.ui.DestinationDetailActivity
-import com.example.travelmate.explore.data.DiscoveryCatalog
-import com.example.travelmate.map.data.TripMapData
-import com.example.travelmate.map.util.MapPinRenderer
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.common.AppChoiceSheet
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.data.repository.TripMapData
+import com.example.travelmate.ui.map.MapPinRenderer
+import com.example.travelmate.ui.profile.ProfileUi
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -31,18 +29,18 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.example.travelmate.journal.model.JournalEntry
-import com.example.travelmate.journal.util.JournalImages
-import com.example.travelmate.journal.data.JournalStore
-import com.example.travelmate.journal.util.StopJournalActions
-import com.example.travelmate.journal.ui.TripJournalActivity
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.repository.TripHistoryData
-import com.example.travelmate.trip.validation.TripLifecycle
-import com.example.travelmate.trip.data.local.TripSamples
-import com.example.travelmate.trip.model.TripStop
-import com.example.travelmate.trip.data.store.TripStore
+import com.example.travelmate.domain.model.JournalEntry
+import com.example.travelmate.ui.journal.JournalImages
+import com.example.travelmate.data.repository.JournalRepository
+import com.example.travelmate.ui.trip.StopJournalActions
+import com.example.travelmate.ui.journal.TripJournalActivity
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.domain.validation.TripLifecycle
+import com.example.travelmate.data.local.seed.TripSamples
+import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.domain.model.TripStop
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.OnMapReadyCallback
@@ -105,7 +103,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         ui = ProfileUi(this)
         tripId = intent.getStringExtra(EXTRA_TRIP_ID)
         singlePlaceId = intent.getStringExtra(EXTRA_PLACE_ID)
-        trip = tripId?.let { TripStore(this).find(it) ?: TripSamples.find(it) }
+        trip = tripId?.let { TripRepository.from(this).resolveTrip(it) }
         selectedDay = savedInstanceState?.getInt("day") ?: intent.getIntExtra(EXTRA_DAY, -1)
         selectedFilter = savedInstanceState?.getString("filter") ?: "ALL"
         visitedOnly = savedInstanceState?.getBoolean("visited_only") ?: (
@@ -310,7 +308,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         if (lat != null && lng != null && lat.isFinite() && lng.isFinite() && lat in -90.0..90.0 && lng in -180.0..180.0) LatLng(lat, lng) else null
 
     private fun refreshData(fitCamera: Boolean) {
-        trip = tripId?.let { TripStore(this).find(it) ?: TripSamples.find(it) }
+        trip = tripId?.let { TripRepository.from(this).resolveTrip(it) }
         val currentTrip = trip
         items = when {
             currentTrip != null -> TripMapData.stops(this, currentTrip, visitedOnly, selectedDay).mapIndexed { index, entry ->
@@ -322,19 +320,14 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                     "${entry.stop.title}, ${entry.spec.locationArea}")
             }
             tripId != null -> emptyList()
-            singlePlaceId != null -> listOfNotNull(singlePlaceId?.let { destinationSpec(this, it) }?.let { spec ->
+            singlePlaceId != null -> listOfNotNull(singlePlaceId?.let { DestinationRepository.from(this).getDestination(it) }?.let { spec ->
                 PlaceMarkerData(spec.id, spec.id, spec.name, spec.category, spec.rating, spec.budget, spec.image,
                     coordinates(spec.latitude, spec.longitude),
                     locationQuery = "${spec.locationTitle.ifBlank { spec.name }}, ${spec.locationArea}")
             })
             else -> {
                 val area = intent.getStringExtra(EXTRA_AREA_ID) ?: "da_nang"
-                val discovery = DiscoveryCatalog.categories.filter { selectedFilter == "ALL" || it.title == selectedFilter }
-                    .flatMap { category -> category.places.map { DestinationCatalog.find(it.id) ?: DestinationAdapters.fromDiscovery(it, category.title) } }
-                val extraPlaces = DestinationCatalog.entries.filter {
-                    it.latitude != null && it.longitude != null && (selectedFilter == "ALL" || it.category == selectedFilter)
-                }
-                (discovery + extraPlaces).filter { area.isBlank() || it.areaId == area }.distinctBy { it.id }.map { spec ->
+                DestinationRepository.from(this).mapDestinations(area, selectedFilter).map { spec ->
                     PlaceMarkerData(spec.id, spec.id, spec.name, spec.highlights, spec.rating, spec.budget, spec.image,
                         coordinates(spec.latitude, spec.longitude),
                         locationQuery = "${spec.locationTitle.ifBlank { spec.name }}, ${spec.locationArea}")
@@ -486,12 +479,12 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
 
     private fun openDayJournals(currentTrip: ManualTrip) {
         val dates = if (selectedDay >= 0) setOf(TripDates.plus(currentTrip.startDate, selectedDay)) else null
-        val entries = JournalStore(this).forTrip(currentTrip.id).filter { dates == null || it.experienceDate in dates }
+        val entries = JournalRepository.from(this).forTrip(currentTrip.id).filter { dates == null || it.experienceDate in dates }
         AppChoiceSheet.show(this, "Nhật ký theo ngày", "Nhật ký chung theo ngày không tự gắn vào một địa điểm.",
             entries.map { entry ->
                 val day = TripDates.days(currentTrip.startDate, entry.experienceDate)
                 AppChoiceSheet.Choice(entry.title.ifBlank { "Bản nháp" }, "${if (day > 0) "Ngày $day" else "Chưa chọn ngày"} · ${if (entry.isDraft) "Bản nháp" else "Đã viết"}") {
-                    if (entry.isDraft) startActivity(com.example.travelmate.journal.ui.JournalEditActivity.intent(this, currentTrip.id, entry.id))
+                    if (entry.isDraft) startActivity(com.example.travelmate.ui.journal.JournalEditActivity.intent(this, currentTrip.id, entry.id))
                     else startActivity(TripJournalActivity.intent(this, currentTrip.id, entry.id))
                 }
             }, emptyMessage = "Chưa có nhật ký${if (selectedDay >= 0) " cho ngày này" else " trong chuyến đi"}.")

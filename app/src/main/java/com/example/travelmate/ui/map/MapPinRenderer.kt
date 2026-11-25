@@ -1,8 +1,8 @@
-package com.example.travelmate.map.util
+package com.example.travelmate.ui.map
 
-import com.example.travelmate.map.ui.InlineGoogleMapView
-import com.example.travelmate.map.ui.InteractiveMapActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.map.InlineGoogleMapView
+import com.example.travelmate.ui.map.InteractiveMapActivity
+import com.example.travelmate.ui.profile.ProfileUi
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

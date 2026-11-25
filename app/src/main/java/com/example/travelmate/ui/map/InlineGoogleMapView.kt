@@ -1,10 +1,10 @@
-package com.example.travelmate.map.ui
-import com.example.travelmate.destination.model.DestinationSpec
+package com.example.travelmate.ui.map
+import com.example.travelmate.domain.model.DestinationSpec
 
-import com.example.travelmate.explore.data.DiscoveryCatalog
-import com.example.travelmate.map.data.TripMapData
-import com.example.travelmate.map.util.MapPinRenderer
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.data.local.seed.DiscoveryCatalog
+import com.example.travelmate.data.repository.TripMapData
+import com.example.travelmate.ui.map.MapPinRenderer
+import com.example.travelmate.ui.profile.ProfileUi
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.AttributeSet
@@ -14,7 +14,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import com.example.travelmate.trip.model.ManualTrip
+import com.example.travelmate.domain.model.ManualTrip
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.GoogleMapOptions
@@ -150,7 +150,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
                 segments.last().add(pos)
                 previousDay = entry.day
                 map.addMarker(MarkerOptions().position(pos).title("${index + 1}. ${entry.stop.title}")
-                    .icon(MapPinRenderer.createPhotoPin(context, entry.stop.image.takeIf { it != 0 } ?: entry.spec.image.takeIf { it != 0 } ?: com.example.travelmate.trip.data.local.TripSamples.cover(trip),
+                    .icon(MapPinRenderer.createPhotoPin(context, entry.stop.image.takeIf { it != 0 } ?: entry.spec.image.takeIf { it != 0 } ?: com.example.travelmate.data.local.seed.TripSamples.cover(trip),
                         when { index == 0 -> 0xFFC04B22.toInt(); entry.visited -> 0xFF2B7A3E.toInt(); else -> ProfileUi.TEAL }, badgeNumber = index + 1, sizeDp = 40f)))
             }
             segments.filter { it.size >= 2 }.forEach {
