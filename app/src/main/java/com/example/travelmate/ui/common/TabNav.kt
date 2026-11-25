@@ -1,6 +1,6 @@
-package com.example.travelmate.common.ui
+package com.example.travelmate.ui.common
 
-import com.example.travelmate.MainActivity
+import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.R
 import android.animation.ValueAnimator
 import android.app.Activity

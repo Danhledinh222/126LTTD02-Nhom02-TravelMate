@@ -1,4 +1,4 @@
-package com.example.travelmate.common.ui
+package com.example.travelmate.ui.common
 
 import android.content.Context
 import android.util.AttributeSet

@@ -1,4 +1,6 @@
-package com.example.travelmate
+package com.example.travelmate.ui
+
+import com.example.travelmate.R
 
 import android.content.Intent
 import android.graphics.Color
@@ -10,7 +12,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.fragment.NavHostFragment
-import com.example.travelmate.common.ui.TabNav
+import com.example.travelmate.ui.common.TabNav
 import com.example.travelmate.databinding.ActivityMainBinding
 
 /** Chứa bốn tab chính, bao gồm lối vào trực tiếp Explore, Trips và Profile. */
