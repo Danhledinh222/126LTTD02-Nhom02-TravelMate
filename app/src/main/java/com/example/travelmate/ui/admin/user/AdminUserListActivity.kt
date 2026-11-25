@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.user
+package com.example.travelmate.ui.admin.user
 
 import android.app.AlertDialog
 import android.content.Intent
@@ -17,17 +17,18 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.example.travelmate.R
-import com.example.travelmate.admin.repository.AdminRepository
-import com.example.travelmate.admin.model.AdminUser
-import com.example.travelmate.admin.ui.AdminTab
-import com.example.travelmate.admin.ui.AdminWidgets
-import com.example.travelmate.admin.ui.AdminWidgets.card
-import com.example.travelmate.admin.ui.AdminWidgets.dp
-import com.example.travelmate.admin.ui.AdminWidgets.row
-import com.example.travelmate.admin.ui.AdminWidgets.screen
-import com.example.travelmate.admin.ui.AdminWidgets.text
+import com.example.travelmate.data.repository.AdminRepository
+import com.example.travelmate.domain.model.AdminUser
+import com.example.travelmate.ui.admin.AdminTab
+import com.example.travelmate.ui.admin.AdminWidgets
+import com.example.travelmate.ui.admin.AdminWidgets.card
+import com.example.travelmate.ui.admin.AdminWidgets.dp
+import com.example.travelmate.ui.admin.AdminWidgets.row
+import com.example.travelmate.ui.admin.AdminWidgets.screen
+import com.example.travelmate.ui.admin.AdminWidgets.text
 
 class AdminUserListActivity : AppCompatActivity() {
+    private val adminRepository by lazy { AdminRepository.from(this) }
     private lateinit var body: LinearLayout
     private lateinit var list: LinearLayout
     private var query = ""
@@ -174,13 +175,13 @@ class AdminUserListActivity : AppCompatActivity() {
     private fun render() {
         if (!::list.isInitialized) return
         list.removeAllViews()
-        val all = AdminRepository.getUsers()
+        val all = adminRepository.getUsers()
         val shown = all.filter { user ->
             (filter == "Tất cả" || if (filter == "Quản trị viên") user.role == filter else user.status == filter) &&
                 (query.isEmpty() || user.name.contains(query, true) || user.email.contains(query, true) || user.phone.contains(query, true))
         }
 
-        summary.text = "${shown.size} người dùng · ${AdminRepository.getActiveUserCount()} hoạt động · ${AdminRepository.getLockedUserCount()} đã khóa"
+        summary.text = "${shown.size} người dùng · ${adminRepository.getActiveUserCount()} hoạt động · ${adminRepository.getLockedUserCount()} đã khóa"
 
         if (shown.isEmpty()) {
             list.addView(text("Không tìm thấy người dùng phù hợp.", 14f, AdminWidgets.MUTED).apply {
@@ -287,7 +288,7 @@ class AdminUserListActivity : AppCompatActivity() {
                         .setTitle(if (isActive) "Khóa tài khoản?" else "Mở khóa tài khoản?")
                         .setMessage("Thay đổi trạng thái demo của ${user.name}?")
                         .setPositiveButton("Xác nhận") { _, _ ->
-                            AdminRepository.toggleUserStatus(user.id)
+                            adminRepository.toggleUserStatus(user.id)
                             render()
                         }
                         .setNegativeButton("Hủy", null)

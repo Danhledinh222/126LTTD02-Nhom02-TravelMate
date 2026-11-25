@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.category
+package com.example.travelmate.ui.admin.category
 
 import android.app.AlertDialog
 import android.content.Intent
@@ -12,12 +12,14 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.travelmate.R
-import com.example.travelmate.admin.model.AdminCategory
-import com.example.travelmate.admin.repository.AdminRepository
-import com.example.travelmate.admin.ui.AdminNavHelper
-import com.example.travelmate.admin.ui.AdminTab
+import com.example.travelmate.domain.model.AdminCategory
+import com.example.travelmate.data.repository.AdminRepository
+import com.example.travelmate.ui.admin.AdminNavHelper
+import com.example.travelmate.ui.admin.AdminTab
 
 class AdminCategoryListActivity : AppCompatActivity() {
+
+    private val adminRepository by lazy { AdminRepository.from(this) }
 
     private lateinit var containerItems: LinearLayout
     private lateinit var tvTotalCount: TextView
@@ -54,7 +56,7 @@ class AdminCategoryListActivity : AppCompatActivity() {
 
     private fun renderList() {
         containerItems.removeAllViews()
-        val categories = AdminRepository.getCategories()
+        val categories = adminRepository.getCategories()
         tvTotalCount.text = "${categories.size} danh mục hoạt động"
 
         val inflater = LayoutInflater.from(this)
@@ -96,7 +98,7 @@ class AdminCategoryListActivity : AppCompatActivity() {
                         .setTitle("Xác nhận xóa")
                         .setMessage("Bạn có chắc chắn muốn xóa danh mục \"${cat.name}\"?")
                         .setPositiveButton("Xóa") { _, _ ->
-                            AdminRepository.deleteCategory(cat.id)
+                            adminRepository.deleteCategory(cat.id)
                             Toast.makeText(this, "Đã xóa danh mục ${cat.name}", Toast.LENGTH_SHORT).show()
                             renderList()
                         }

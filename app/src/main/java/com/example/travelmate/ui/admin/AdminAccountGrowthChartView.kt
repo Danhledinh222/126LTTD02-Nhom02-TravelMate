@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.ui
+package com.example.travelmate.ui.admin
 
 import android.content.Context
 import android.graphics.Canvas
@@ -9,7 +9,7 @@ import android.graphics.Path
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
-import com.example.travelmate.admin.repository.AdminRepository
+import com.example.travelmate.data.repository.AdminRepository
 
 class AdminAccountGrowthChartView @JvmOverloads constructor(
     context: Context,
@@ -58,7 +58,7 @@ class AdminAccountGrowthChartView @JvmOverloads constructor(
     }
 
     // Dữ liệu động từ repository
-    private val dataPoints = AdminRepository.getAccountGrowth()
+    private val dataPoints = AdminRepository.from(context).getAccountGrowth()
 
     private fun dpToPx(dp: Float): Float = dp * resources.displayMetrics.density
 

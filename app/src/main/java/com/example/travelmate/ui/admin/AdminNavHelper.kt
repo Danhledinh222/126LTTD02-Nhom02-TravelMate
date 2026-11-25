@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.ui
+package com.example.travelmate.ui.admin
 
 import android.app.Activity
 import android.content.Intent
@@ -10,11 +10,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.travelmate.R
-import com.example.travelmate.admin.category.AdminCategoryListActivity
-import com.example.travelmate.admin.dashboard.AdminDashboardActivity
-import com.example.travelmate.admin.destination.AdminDestinationListActivity
-import com.example.travelmate.admin.review.AdminReviewListActivity
-import com.example.travelmate.admin.user.AdminUserListActivity
+import com.example.travelmate.ui.admin.category.AdminCategoryListActivity
+import com.example.travelmate.ui.admin.AdminDashboardActivity
+import com.example.travelmate.ui.admin.destination.AdminDestinationListActivity
+import com.example.travelmate.ui.admin.review.AdminReviewListActivity
+import com.example.travelmate.ui.admin.user.AdminUserListActivity
 
 enum class AdminTab {
     DASHBOARD, DESTINATIONS, CATEGORIES, USERS, REVIEWS

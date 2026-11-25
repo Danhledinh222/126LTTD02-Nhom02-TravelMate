@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.user
+package com.example.travelmate.ui.admin.user
 
 import android.content.Intent
 import android.graphics.Color
@@ -11,15 +11,16 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.example.travelmate.R
-import com.example.travelmate.admin.repository.AdminRepository
-import com.example.travelmate.admin.ui.AdminTab
-import com.example.travelmate.admin.ui.AdminWidgets
-import com.example.travelmate.admin.ui.AdminWidgets.card
-import com.example.travelmate.admin.ui.AdminWidgets.dp
-import com.example.travelmate.admin.ui.AdminWidgets.screen
-import com.example.travelmate.admin.ui.AdminWidgets.text
+import com.example.travelmate.data.repository.AdminRepository
+import com.example.travelmate.ui.admin.AdminTab
+import com.example.travelmate.ui.admin.AdminWidgets
+import com.example.travelmate.ui.admin.AdminWidgets.card
+import com.example.travelmate.ui.admin.AdminWidgets.dp
+import com.example.travelmate.ui.admin.AdminWidgets.screen
+import com.example.travelmate.ui.admin.AdminWidgets.text
 
 class AdminUserDetailActivity : AppCompatActivity() {
+    private val adminRepository by lazy { AdminRepository.from(this) }
     private lateinit var body: LinearLayout
     private var userId: String? = null
 
@@ -36,7 +37,7 @@ class AdminUserDetailActivity : AppCompatActivity() {
 
     private fun render() {
         body.removeAllViews()
-        val user = userId?.let(AdminRepository::getUserById)
+        val user = userId?.let(adminRepository::getUserById)
         if (user == null) {
             finish()
             return

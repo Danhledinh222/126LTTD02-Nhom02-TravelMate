@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.dashboard
+package com.example.travelmate.ui.admin
 
 import android.content.Intent
 import android.graphics.Color
@@ -11,18 +11,20 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.example.travelmate.R
-import com.example.travelmate.admin.category.AdminCategoryListActivity
-import com.example.travelmate.admin.repository.AdminRepository
-import com.example.travelmate.admin.destination.AdminDestinationListActivity
-import com.example.travelmate.admin.review.AdminReviewListActivity
-import com.example.travelmate.admin.ui.AdminNavHelper
-import com.example.travelmate.admin.ui.AdminTab
-import com.example.travelmate.admin.user.AdminUserListActivity
+import com.example.travelmate.ui.admin.category.AdminCategoryListActivity
+import com.example.travelmate.data.repository.AdminRepository
+import com.example.travelmate.ui.admin.destination.AdminDestinationListActivity
+import com.example.travelmate.ui.admin.review.AdminReviewListActivity
+import com.example.travelmate.ui.admin.AdminNavHelper
+import com.example.travelmate.ui.admin.AdminTab
+import com.example.travelmate.ui.admin.user.AdminUserListActivity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class AdminDashboardActivity : AppCompatActivity() {
+
+    private val adminRepository by lazy { AdminRepository.from(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,16 +77,16 @@ class AdminDashboardActivity : AppCompatActivity() {
 
     private fun updateMetricCounts() {
         findViewById<TextView>(R.id.tv_metric_destinations_count)?.text =
-            AdminRepository.getDestinations().size.toString()
+            adminRepository.getDestinations().size.toString()
 
         findViewById<TextView>(R.id.tv_metric_users_count)?.text =
-            AdminRepository.getUsers().size.toString()
+            adminRepository.getUsers().size.toString()
 
         findViewById<TextView>(R.id.tv_metric_categories_count)?.text =
-            AdminRepository.getCategories().size.toString()
+            adminRepository.getCategories().size.toString()
 
         findViewById<TextView>(R.id.tv_metric_reviews_count)?.text =
-            AdminRepository.getReviews().size.toString()
+            adminRepository.getReviews().size.toString()
     }
 
     private fun setupChartToggles() {
@@ -116,7 +118,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         val container = findViewById<LinearLayout>(R.id.layout_category_distribution) ?: return
         container.removeAllViews()
 
-        val distribution = AdminRepository.getCategoryDistribution()
+        val distribution = adminRepository.getCategoryDistribution()
         val totalPlaces = distribution.sumOf { it.second }.coerceAtLeast(1)
 
         val colors = listOf(
@@ -204,7 +206,7 @@ class AdminDashboardActivity : AppCompatActivity() {
     }
 
     private fun updatePendingReviews() {
-        val pendingCount = AdminRepository.getPendingReviewCount()
+        val pendingCount = adminRepository.getPendingReviewCount()
         val alertCard = findViewById<View>(R.id.btn_alert_reviews)
         val tvAlertTitle = findViewById<TextView>(R.id.tv_alert_title)
 

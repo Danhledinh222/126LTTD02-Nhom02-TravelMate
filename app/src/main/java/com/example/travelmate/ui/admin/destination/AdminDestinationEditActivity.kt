@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.destination
+package com.example.travelmate.ui.admin.destination
 
 import android.app.AlertDialog
 import android.graphics.Color
@@ -15,11 +15,13 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import com.example.travelmate.R
-import com.example.travelmate.admin.model.AdminDestination
-import com.example.travelmate.admin.repository.AdminRepository
+import com.example.travelmate.domain.model.AdminDestination
+import com.example.travelmate.data.repository.AdminRepository
 import java.util.UUID
 
 class AdminDestinationEditActivity : AppCompatActivity() {
+
+    private val adminRepository by lazy { AdminRepository.from(this) }
 
     private lateinit var tvFormTitle: TextView
     private lateinit var tvFormHeading: TextView
@@ -58,7 +60,7 @@ class AdminDestinationEditActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.admin_activity_destination_edit)
-        com.example.travelmate.admin.ui.AdminNavHelper.applySystemInsets(this)
+        com.example.travelmate.ui.admin.AdminNavHelper.applySystemInsets(this)
 
         destinationId = intent.getStringExtra("DEST_ID")
 
@@ -110,7 +112,7 @@ class AdminDestinationEditActivity : AppCompatActivity() {
                     .setTitle("Xác nhận xóa")
                     .setMessage("Bạn có chắc chắn muốn xóa địa điểm này?")
                     .setPositiveButton("Xóa") { _, _ ->
-                        AdminRepository.deleteDestination(id)
+                        adminRepository.deleteDestination(id)
                         Toast.makeText(this, "Đã xóa địa điểm", Toast.LENGTH_SHORT).show()
                         finish()
                     }
@@ -121,7 +123,7 @@ class AdminDestinationEditActivity : AppCompatActivity() {
     }
 
     private fun setupCategoriesSpinner() {
-        val categories = AdminRepository.getCategories().map { it.name }
+        val categories = adminRepository.getCategories().map { it.name }
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, categories)
         spinnerCategory.adapter = adapter
     }
@@ -173,7 +175,7 @@ class AdminDestinationEditActivity : AppCompatActivity() {
 
     private fun loadDataIfEditing() {
         val id = destinationId ?: return
-        val dest = AdminRepository.getDestinationById(id) ?: return
+        val dest = adminRepository.getDestinationById(id) ?: return
 
         tvFormTitle.text = "Sửa địa điểm"
         tvFormHeading.text = "Cập nhật địa điểm"
@@ -199,7 +201,7 @@ class AdminDestinationEditActivity : AppCompatActivity() {
         }
 
         // Đặt mục được chọn trong spinner danh mục
-        val categories = AdminRepository.getCategories().map { it.name }
+        val categories = adminRepository.getCategories().map { it.name }
         val catIndex = categories.indexOfFirst { it.equals(dest.category, ignoreCase = true) }
         if (catIndex >= 0) {
             spinnerCategory.setSelection(catIndex)
@@ -254,7 +256,7 @@ class AdminDestinationEditActivity : AppCompatActivity() {
             imageRes = selectedImageRes
         )
 
-        AdminRepository.saveDestination(item)
+        adminRepository.saveDestination(item)
         Toast.makeText(this, "✓ Đã lưu thông tin địa điểm", Toast.LENGTH_SHORT).show()
         finish()
     }

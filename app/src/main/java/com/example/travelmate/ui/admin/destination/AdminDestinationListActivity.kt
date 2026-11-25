@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.destination
+package com.example.travelmate.ui.admin.destination
 
 import android.app.AlertDialog
 import android.content.Intent
@@ -18,13 +18,15 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import com.example.travelmate.R
-import com.example.travelmate.admin.model.AdminDestination
-import com.example.travelmate.admin.repository.AdminRepository
-import com.example.travelmate.admin.ui.AdminNavHelper
-import com.example.travelmate.admin.ui.AdminTab
+import com.example.travelmate.domain.model.AdminDestination
+import com.example.travelmate.data.repository.AdminRepository
+import com.example.travelmate.ui.admin.AdminNavHelper
+import com.example.travelmate.ui.admin.AdminTab
 import java.text.DecimalFormat
 
 class AdminDestinationListActivity : AppCompatActivity() {
+
+    private val adminRepository by lazy { AdminRepository.from(this) }
 
     private lateinit var containerItems: LinearLayout
     private lateinit var layoutEmpty: LinearLayout
@@ -84,7 +86,7 @@ class AdminDestinationListActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
 
-        val allCategories = listOf("Tất cả") + AdminRepository.getCategories().map { it.name }
+        val allCategories = listOf("Tất cả") + adminRepository.getCategories().map { it.name }
 
         allCategories.forEachIndexed { index, catName ->
             val isSelected = catName.equals(selectedCategory, ignoreCase = true)
@@ -132,7 +134,7 @@ class AdminDestinationListActivity : AppCompatActivity() {
     private fun renderList() {
         containerItems.removeAllViews()
 
-        val allItems = AdminRepository.getDestinations()
+        val allItems = adminRepository.getDestinations()
         val filtered = allItems.filter { dest ->
             val matchesCategory = selectedCategory == "Tất cả" || dest.category.equals(selectedCategory, ignoreCase = true)
             val matchesSearch = searchQuery.isEmpty() ||
@@ -183,7 +185,7 @@ class AdminDestinationListActivity : AppCompatActivity() {
             switchFeatured.isChecked = dest.isFeaturedHome
             switchFeatured.setOnCheckedChangeListener { _, isChecked ->
                 dest.isFeaturedHome = isChecked
-                AdminRepository.saveDestination(dest)
+                adminRepository.saveDestination(dest)
                 Toast.makeText(
                     this,
                     if (isChecked) "Đã bật đề xuất ${dest.name} trên Trang chủ" else "Đã tắt đề xuất ${dest.name}",
@@ -203,7 +205,7 @@ class AdminDestinationListActivity : AppCompatActivity() {
                     .setTitle("Xác nhận xóa")
                     .setMessage("Bạn có chắc chắn muốn xóa địa điểm \"${dest.name}\"?")
                     .setPositiveButton("Xóa") { _, _ ->
-                        AdminRepository.deleteDestination(dest.id)
+                        adminRepository.deleteDestination(dest.id)
                         Toast.makeText(this, "Đã xóa ${dest.name}", Toast.LENGTH_SHORT).show()
                         renderList()
                     }

@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.user
+package com.example.travelmate.ui.admin.user
 
 import android.app.AlertDialog
 import android.graphics.Color
@@ -13,17 +13,18 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.example.travelmate.R
-import com.example.travelmate.admin.repository.AdminRepository
-import com.example.travelmate.admin.model.AdminUser
-import com.example.travelmate.admin.ui.AdminTab
-import com.example.travelmate.admin.ui.AdminWidgets
-import com.example.travelmate.admin.ui.AdminWidgets.card
-import com.example.travelmate.admin.ui.AdminWidgets.dp
-import com.example.travelmate.admin.ui.AdminWidgets.screen
-import com.example.travelmate.admin.ui.AdminWidgets.text
+import com.example.travelmate.data.repository.AdminRepository
+import com.example.travelmate.domain.model.AdminUser
+import com.example.travelmate.ui.admin.AdminTab
+import com.example.travelmate.ui.admin.AdminWidgets
+import com.example.travelmate.ui.admin.AdminWidgets.card
+import com.example.travelmate.ui.admin.AdminWidgets.dp
+import com.example.travelmate.ui.admin.AdminWidgets.screen
+import com.example.travelmate.ui.admin.AdminWidgets.text
 import java.util.UUID
 
 class AdminUserEditActivity : AppCompatActivity() {
+    private val adminRepository by lazy { AdminRepository.from(this) }
     private var userId: String? = null
     private lateinit var name: EditText
     private lateinit var email: EditText
@@ -34,7 +35,7 @@ class AdminUserEditActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         userId = intent.getStringExtra("USER_ID")
-        val existing = userId?.let(AdminRepository::getUserById)
+        val existing = userId?.let(adminRepository::getUserById)
         val body = screen(
             if (existing == null) "Thêm người dùng" else "Sửa người dùng",
             AdminTab.USERS
@@ -87,7 +88,7 @@ class AdminUserEditActivity : AppCompatActivity() {
                         .setTitle("Xóa người dùng?")
                         .setMessage("Xóa ${existing.name} khỏi danh sách ảo?")
                         .setPositiveButton("Xóa") { _, _ ->
-                            AdminRepository.deleteUser(existing.id)
+                            adminRepository.deleteUser(existing.id)
                             finish()
                         }
                         .setNegativeButton("Hủy", null)
@@ -134,12 +135,12 @@ class AdminUserEditActivity : AppCompatActivity() {
             email.error = "Email không hợp lệ"
             return
         }
-        if (AdminRepository.getUsers().any { it.email.equals(address, true) && it.id != userId }) {
+        if (adminRepository.getUsers().any { it.email.equals(address, true) && it.id != userId }) {
             email.error = "Email đã tồn tại trong danh sách"
             return
         }
-        val previous = userId?.let(AdminRepository::getUserById)
-        AdminRepository.saveUser(AdminUser(
+        val previous = userId?.let(adminRepository::getUserById)
+        adminRepository.saveUser(AdminUser(
             id = previous?.id ?: "usr_${UUID.randomUUID().toString().take(8)}",
             name = displayName,
             email = address,

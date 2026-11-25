@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.review
+package com.example.travelmate.ui.admin.review
 
 import android.app.AlertDialog
 import android.content.res.ColorStateList
@@ -12,11 +12,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.travelmate.R
-import com.example.travelmate.admin.repository.AdminRepository
-import com.example.travelmate.admin.ui.AdminNavHelper
-import com.example.travelmate.admin.ui.AdminTab
+import com.example.travelmate.data.repository.AdminRepository
+import com.example.travelmate.ui.admin.AdminNavHelper
+import com.example.travelmate.ui.admin.AdminTab
 
 class AdminReviewListActivity : AppCompatActivity() {
+
+    private val adminRepository by lazy { AdminRepository.from(this) }
 
     private lateinit var containerItems: LinearLayout
     private lateinit var layoutChips: LinearLayout
@@ -95,12 +97,12 @@ class AdminReviewListActivity : AppCompatActivity() {
 
     private fun renderList() {
         containerItems.removeAllViews()
-        val allReviews = AdminRepository.getReviews()
+        val allReviews = adminRepository.getReviews()
         val filtered = allReviews.filter { review ->
             selectedFilter == "Tất cả" || review.status == selectedFilter
         }
 
-        val pendingCount = AdminRepository.getPendingReviewCount()
+        val pendingCount = adminRepository.getPendingReviewCount()
         tvCountBanner.text = "${filtered.size} đánh giá · $pendingCount cần kiểm tra"
 
         if (filtered.isEmpty()) {
@@ -178,7 +180,7 @@ class AdminReviewListActivity : AppCompatActivity() {
             }
 
             btnValid.setOnClickListener {
-                AdminRepository.markReviewValid(review.id)
+                adminRepository.markReviewValid(review.id)
                 Toast.makeText(this, "Đã giữ lại đánh giá", Toast.LENGTH_SHORT).show()
                 renderList()
             }
@@ -188,7 +190,7 @@ class AdminReviewListActivity : AppCompatActivity() {
                     .setTitle("Ẩn đánh giá")
                     .setMessage("Ẩn đánh giá của ${review.authorName} về ${review.destinationName}?")
                     .setPositiveButton("Ẩn") { _, _ ->
-                        AdminRepository.hideReview(review.id)
+                        adminRepository.hideReview(review.id)
                         Toast.makeText(this, "Đã ẩn đánh giá", Toast.LENGTH_SHORT).show()
                         renderList()
                     }
@@ -201,7 +203,7 @@ class AdminReviewListActivity : AppCompatActivity() {
                     .setTitle("Xóa đánh giá")
                     .setMessage("Bạn có chắc chắn muốn xóa đánh giá này? Hành động không thể hoàn tác trong phiên demo.")
                     .setPositiveButton("Xóa") { _, _ ->
-                        AdminRepository.deleteReview(review.id)
+                        adminRepository.deleteReview(review.id)
                         Toast.makeText(this, "Đã xóa đánh giá", Toast.LENGTH_SHORT).show()
                         renderList()
                     }

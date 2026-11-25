@@ -1,4 +1,4 @@
-package com.example.travelmate.admin.category
+package com.example.travelmate.ui.admin.category
 
 import android.app.AlertDialog
 import android.graphics.Color
@@ -16,11 +16,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.travelmate.R
-import com.example.travelmate.admin.model.AdminCategory
-import com.example.travelmate.admin.repository.AdminRepository
+import com.example.travelmate.domain.model.AdminCategory
+import com.example.travelmate.data.repository.AdminRepository
 import java.util.UUID
 
 class AdminCategoryEditActivity : AppCompatActivity() {
+
+    private val adminRepository by lazy { AdminRepository.from(this) }
 
     private lateinit var tvFormTitle: TextView
     private lateinit var tvFormHeading: TextView
@@ -46,7 +48,7 @@ class AdminCategoryEditActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.admin_activity_category_edit)
-        com.example.travelmate.admin.ui.AdminNavHelper.applySystemInsets(this)
+        com.example.travelmate.ui.admin.AdminNavHelper.applySystemInsets(this)
 
         categoryId = intent.getStringExtra("CAT_ID")
 
@@ -87,7 +89,7 @@ class AdminCategoryEditActivity : AppCompatActivity() {
 
         btnDeleteTop.setOnClickListener {
             categoryId?.let { id ->
-                val cat = AdminRepository.getCategoryById(id) ?: return@let
+                val cat = adminRepository.getCategoryById(id) ?: return@let
                 if (cat.destinationCount > 0) {
                     AlertDialog.Builder(this)
                         .setTitle("Không thể xóa")
@@ -99,7 +101,7 @@ class AdminCategoryEditActivity : AppCompatActivity() {
                         .setTitle("Xác nhận xóa")
                         .setMessage("Bạn có chắc chắn muốn xóa danh mục \"${cat.name}\"?")
                         .setPositiveButton("Xóa") { _, _ ->
-                            AdminRepository.deleteCategory(id)
+                            adminRepository.deleteCategory(id)
                             Toast.makeText(this, "Đã xóa danh mục", Toast.LENGTH_SHORT).show()
                             finish()
                         }
@@ -170,7 +172,7 @@ class AdminCategoryEditActivity : AppCompatActivity() {
 
     private fun loadDataIfEditing() {
         val id = categoryId ?: return
-        val cat = AdminRepository.getCategoryById(id) ?: return
+        val cat = adminRepository.getCategoryById(id) ?: return
 
         tvFormTitle.text = "Sửa danh mục"
         tvFormHeading.text = "Cập nhật danh mục"
@@ -192,7 +194,7 @@ class AdminCategoryEditActivity : AppCompatActivity() {
         }
 
         val id = categoryId ?: "cat_${UUID.randomUUID().toString().take(8)}"
-        val existing = AdminRepository.getCategoryById(id)
+        val existing = adminRepository.getCategoryById(id)
         val count = existing?.destinationCount ?: 0
 
         val item = AdminCategory(
@@ -202,7 +204,7 @@ class AdminCategoryEditActivity : AppCompatActivity() {
             destinationCount = count
         )
 
-        AdminRepository.saveCategory(item)
+        adminRepository.saveCategory(item)
         Toast.makeText(this, "✓ Đã lưu danh mục $name", Toast.LENGTH_SHORT).show()
         finish()
     }
