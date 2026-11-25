@@ -1,8 +1,8 @@
-package com.example.travelmate.journal.ui
+package com.example.travelmate.ui.journal
 
-import com.example.travelmate.journal.data.*
-import com.example.travelmate.journal.model.*
-import com.example.travelmate.journal.util.*
+import com.example.travelmate.data.repository.JournalRepository
+import com.example.travelmate.domain.model.*
+import com.example.travelmate.ui.trip.*
 
 import android.content.Context
 import android.content.Intent
@@ -21,17 +21,17 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.data.local.TripSamples
-import com.example.travelmate.trip.data.store.TripStore
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.data.local.seed.TripSamples
+import com.example.travelmate.data.repository.TripRepository
 
 /** Nhật ký của một chuyến đi, sắp theo ngày. Khi xem, nội dung mở rộng tại chỗ; thao tác quay lại luôn đóng màn hình này. */
 class TripJournalActivity : AppCompatActivity() {
     private lateinit var components: JournalUi
     private lateinit var ui: ProfileUi
-    private lateinit var store: JournalStore
+    private lateinit var journalRepository: JournalRepository
     private var tripId = ""
     private var focusedEntryId: String? = null
     private var focusPending = false
@@ -44,7 +44,7 @@ class TripJournalActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         components = JournalUi(this)
         ui = components.ui
-        store = JournalStore(this)
+        journalRepository = JournalRepository.from(this)
         tripId = savedInstanceState?.getString(KEY_TRIP) ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
         focusedEntryId = if (savedInstanceState != null) savedInstanceState.getString(KEY_FOCUSED)
             else intent.getStringExtra(EXTRA_ENTRY_ID)
@@ -95,7 +95,7 @@ class TripJournalActivity : AppCompatActivity() {
         }
         scroll = scrollView
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
-        val trip = TripStore(this).find(tripId) ?: TripSamples.find(tripId)
+        val trip = TripRepository.from(this).resolveTrip(tripId)
         if (trip == null) {
             body.addView(components.card(24).apply {
                 id = R.id.journal_browse_empty
@@ -106,7 +106,7 @@ class TripJournalActivity : AppCompatActivity() {
                 addView(components.action("Quay lại") { finish() })
             })
         } else {
-            val entries = store.forTrip(tripId).distinctBy { it.id }
+            val entries = journalRepository.forTrip(tripId).distinctBy { it.id }
             expandedEntryIds.retainAll(entries.filterNot { it.isDraft }.map { it.id }.toSet())
             if (focusPending) {
                 entries.firstOrNull { it.id == focusedEntryId && !it.isDraft }?.let {
@@ -390,7 +390,7 @@ class TripJournalActivity : AppCompatActivity() {
             .setMessage("\"${JournalUi.entryTitle(entry)}\" sẽ bị xóa khỏi nhật ký hành trình. Bạn không thể hoàn tác thao tác này.")
             .setNegativeButton("Giữ lại", null)
             .setPositiveButton("Xóa") { _, _ ->
-                val removed = store.delete(tripId, entry.id)
+                val removed = journalRepository.delete(tripId, entry.id)
                 if (removed) {
                     expandedEntryIds.remove(entry.id)
                     scrollY = scroll?.scrollY ?: scrollY

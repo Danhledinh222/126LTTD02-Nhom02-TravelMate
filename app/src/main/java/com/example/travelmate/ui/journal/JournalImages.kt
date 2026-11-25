@@ -1,10 +1,9 @@
-package com.example.travelmate.journal.util
+package com.example.travelmate.ui.journal
 
-import com.example.travelmate.journal.ui.*
-import com.example.travelmate.journal.data.*
-import com.example.travelmate.journal.model.*
+import com.example.travelmate.data.local.preferences.*
+import com.example.travelmate.domain.model.*
 
-import com.example.travelmate.profile.ui.ProfileEditActivity
+import com.example.travelmate.ui.profile.ProfileEditActivity
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context

@@ -1,8 +1,8 @@
-package com.example.travelmate.journal.ui
+package com.example.travelmate.ui.journal
 
-import com.example.travelmate.journal.data.*
-import com.example.travelmate.journal.model.*
-import com.example.travelmate.journal.util.*
+import com.example.travelmate.data.repository.JournalRepository
+import com.example.travelmate.domain.model.*
+import com.example.travelmate.ui.trip.*
 
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -30,12 +30,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import android.animation.ValueAnimator
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.data.local.TripSamples
-import com.example.travelmate.trip.data.store.TripStore
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.data.repository.TripRepository
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.io.File
 import java.util.UUID
@@ -43,7 +42,7 @@ import java.util.UUID
 class JournalEditActivity : AppCompatActivity() {
 
     private lateinit var ui: ProfileUi
-    private lateinit var store: JournalStore
+    private lateinit var journalRepository: JournalRepository
 
     private var tripId: String = ""
     private var entryId: String? = null
@@ -84,14 +83,14 @@ class JournalEditActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
-        store = JournalStore(this)
+        journalRepository = JournalRepository.from(this)
 
         tripId = savedInstanceState?.getString(KEY_TRIP_ID)
             ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
         entryId = savedInstanceState?.getString(KEY_ENTRY_ID)
             ?: intent.getStringExtra(EXTRA_ENTRY_ID)
 
-        trip = TripStore(this).find(tripId) ?: TripSamples.find(tripId)
+        trip = TripRepository.from(this).resolveTrip(tripId)
         if (trip == null) {
             Toast.makeText(this, "Không tìm thấy chuyến đi.", Toast.LENGTH_SHORT).show()
             finish()
@@ -121,7 +120,7 @@ class JournalEditActivity : AppCompatActivity() {
         }
 
         if (entryId != null) {
-            originalEntry = store.find(tripId, entryId!!)
+            originalEntry = journalRepository.find(tripId, entryId!!)
             if (originalEntry == null) {
                 Toast.makeText(this, "Bài nhật ký không còn tồn tại.", Toast.LENGTH_SHORT).show()
                 finish()
@@ -680,7 +679,7 @@ class JournalEditActivity : AppCompatActivity() {
                 updatedAt = System.currentTimeMillis(),
                 stopId = stopId
             )
-            val success = store.save(entry)
+            val success = journalRepository.save(entry)
             if (success) {
                 Toast.makeText(this, "Đã lưu bản nháp", Toast.LENGTH_SHORT).show()
                 setResult(RESULT_OK)
@@ -727,7 +726,7 @@ class JournalEditActivity : AppCompatActivity() {
                 updatedAt = System.currentTimeMillis(),
                 stopId = stopId
             )
-            val success = store.save(entry)
+            val success = journalRepository.save(entry)
             if (success) {
                 Toast.makeText(this, "Đã lưu nhật ký", Toast.LENGTH_SHORT).show()
                 setResult(RESULT_OK)

@@ -1,8 +1,8 @@
-package com.example.travelmate.journal.ui
+package com.example.travelmate.ui.journal
 
-import com.example.travelmate.journal.data.*
-import com.example.travelmate.journal.model.*
-import com.example.travelmate.journal.util.*
+import com.example.travelmate.data.repository.JournalRepository
+import com.example.travelmate.domain.model.*
+import com.example.travelmate.ui.trip.*
 
 import android.content.Context
 import android.content.Intent
@@ -14,18 +14,18 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.appcompat.app.AppCompatActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.repository.TripData
-import com.example.travelmate.trip.data.local.TripSamples
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.data.repository.TripData
+import com.example.travelmate.data.local.seed.TripSamples
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /** Tập hợp các bản ghi nhật ký thực, nhóm theo định danh chuyến đi ban đầu. */
 class MyJournalsActivity : AppCompatActivity() {
     private lateinit var components: JournalUi
     private lateinit var ui: ProfileUi
-    private lateinit var store: JournalStore
+    private lateinit var journalRepository: JournalRepository
     private var filter = FILTER_ALL
     private var scroll: ScrollView? = null
     private var scrollY = 0
@@ -35,7 +35,7 @@ class MyJournalsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         components = JournalUi(this)
         ui = components.ui
-        store = JournalStore(this)
+        journalRepository = JournalRepository.from(this)
         filter = savedInstanceState?.getString(KEY_FILTER)?.takeIf { it in FILTERS } ?: FILTER_ALL
         scrollY = savedInstanceState?.getInt(KEY_SCROLL) ?: 0
     }
@@ -65,7 +65,7 @@ class MyJournalsActivity : AppCompatActivity() {
     private fun render() {
         val trips = TripData.all(this).distinctBy { it.id }
         val tripIds = trips.map { it.id }.toSet()
-        val entries = store.all().filter { it.tripId in tripIds }.distinctBy { it.tripId to it.id }
+        val entries = journalRepository.all().filter { it.tripId in tripIds }.distinctBy { it.tripId to it.id }
         val byTrip = entries.groupBy { it.tripId }
         val collection = trips.filter { !byTrip[it.id].isNullOrEmpty() }
         val shown = collection.filter { trip ->
@@ -264,7 +264,7 @@ class MyJournalsActivity : AppCompatActivity() {
 
     private fun openDrafts(trip: ManualTrip) {
         // Đọc lại để không giữ tham chiếu bản nháp cũ sau khi quay về từ trình chỉnh sửa hoặc làm mới bộ lọc.
-        val drafts = store.forTrip(trip.id).filter { it.isDraft }
+        val drafts = journalRepository.forTrip(trip.id).filter { it.isDraft }
         when (drafts.size) {
             0 -> {
                 scrollY = scroll?.scrollY ?: scrollY

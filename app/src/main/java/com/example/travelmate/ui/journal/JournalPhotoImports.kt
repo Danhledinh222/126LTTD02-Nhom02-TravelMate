@@ -1,8 +1,8 @@
-package com.example.travelmate.journal.ui
+package com.example.travelmate.ui.journal
 
-import com.example.travelmate.journal.data.*
-import com.example.travelmate.journal.model.*
-import com.example.travelmate.journal.util.*
+import com.example.travelmate.data.local.preferences.*
+import com.example.travelmate.domain.model.*
+import com.example.travelmate.ui.trip.*
 
 import android.app.Application
 import android.net.Uri

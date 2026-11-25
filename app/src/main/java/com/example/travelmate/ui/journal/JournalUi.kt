@@ -1,8 +1,8 @@
-package com.example.travelmate.journal.ui
+package com.example.travelmate.ui.journal
 
-import com.example.travelmate.journal.data.*
-import com.example.travelmate.journal.model.*
-import com.example.travelmate.journal.util.*
+import com.example.travelmate.data.local.preferences.*
+import com.example.travelmate.domain.model.*
+import com.example.travelmate.ui.trip.*
 
 import android.graphics.Color
 import android.graphics.drawable.Drawable
@@ -14,13 +14,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.app.AppCompatActivity
-import com.example.travelmate.profile.ui.ProfileUi
+import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
-import com.example.travelmate.trip.model.ManualTrip
-import com.example.travelmate.trip.util.TripDates
-import com.example.travelmate.trip.repository.TripHistoryData
-import com.example.travelmate.trip.ui.TripHistoryUi
-import com.example.travelmate.trip.validation.TripLifecycle
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.ui.trip.TripHistoryUi
+import com.example.travelmate.domain.validation.TripLifecycle
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /** Các thành phần chỉ dùng để xem. Trình chỉnh sửa nhật ký chủ ý không phụ thuộc vào lớp này. */
