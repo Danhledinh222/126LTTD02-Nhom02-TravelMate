@@ -1,4 +1,4 @@
-package com.example.travelmate.home.ui
+package com.example.travelmate.ui.home
 
 import android.os.Bundle
 import android.view.View
@@ -15,16 +15,16 @@ import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import com.example.travelmate.R
-import com.example.travelmate.common.ui.BaseFragment
+import com.example.travelmate.ui.common.BaseFragment
 import com.example.travelmate.databinding.FragmentHomeBinding
-import com.example.travelmate.destination.data.DestinationCatalog
-import com.example.travelmate.destination.ui.DestinationDetailActivity
-import com.example.travelmate.explore.data.DiscoveryCatalog
-import com.example.travelmate.explore.ui.DiscoveryActivity
+import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.data.local.seed.DiscoveryCatalog
+import com.example.travelmate.ui.explore.DiscoveryActivity
 import androidx.navigation.fragment.findNavController
-import com.example.travelmate.map.ui.InteractiveMapActivity
-import com.example.travelmate.trip.ui.TripCreationSheet
-import com.example.travelmate.weather.ui.WeatherUi
+import com.example.travelmate.ui.map.InteractiveMapActivity
+import com.example.travelmate.ui.trip.TripCreationSheet
+import com.example.travelmate.ui.weather.WeatherUi
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 
@@ -164,7 +164,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
                 navController.navigate(R.id.tripsFragment)
             }
         } else {
-            startActivity(com.example.travelmate.MainActivity.tripsIntent(requireContext()))
+            startActivity(com.example.travelmate.ui.MainActivity.tripsIntent(requireContext()))
         }
     }
 
