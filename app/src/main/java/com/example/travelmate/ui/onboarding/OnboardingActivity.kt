@@ -1,8 +1,8 @@
-package com.example.travelmate.onboarding.ui
+package com.example.travelmate.ui.onboarding
 
 import com.example.travelmate.R
-import com.example.travelmate.auth.ui.AuthActivity
-import com.example.travelmate.onboarding.data.OnboardingStore
+import com.example.travelmate.ui.auth.AuthActivity
+import com.example.travelmate.data.local.preferences.OnboardingStore
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet

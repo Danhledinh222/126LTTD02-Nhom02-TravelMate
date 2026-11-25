@@ -1,4 +1,4 @@
-package com.example.travelmate.onboarding.ui
+package com.example.travelmate.ui.onboarding
 
 import com.example.travelmate.R
 import android.animation.ValueAnimator
