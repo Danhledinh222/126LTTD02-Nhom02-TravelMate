@@ -1,4 +1,4 @@
-package com.example.travelmate.auth.ui
+package com.example.travelmate.ui.auth
 
 import android.os.Bundle
 import android.view.View
@@ -23,7 +23,7 @@ class LoginFragment : AuthFormFragment(R.layout.auth_login) {
         click(R.id.auth_login_register) { host.navigate(AuthActivity.Mode.REGISTER) }
         click(R.id.auth_google) { host.showSocialInfo() }
         click(R.id.auth_facebook) { host.showSocialInfo() }
-        click(R.id.auth_guest) { host.store.enterGuest(); host.openHome() }
+        click(R.id.auth_guest) { host.authRepository.enterGuest(); host.openHome() }
         model.state.observe(viewLifecycleOwner) { state ->
             view.findViewById<View>(R.id.auth_login_submit).isEnabled = !state.busy
             if (state.busy) host.showLoading(false) else host.hideLoading()

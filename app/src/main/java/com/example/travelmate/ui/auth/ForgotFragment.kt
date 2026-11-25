@@ -1,4 +1,4 @@
-package com.example.travelmate.auth.ui
+package com.example.travelmate.ui.auth
 
 import android.os.Bundle
 import android.view.View
@@ -33,7 +33,7 @@ class ForgotFragment : AuthFormFragment(R.layout.auth_forgot) {
         val email = value(R.id.auth_forgot_email).trim()
         if (!validEmail(email, R.id.auth_forgot_email)) return
         clearError()
-        host.store.requestReset(email)
+        host.authRepository.requestReset(email)
         host.resetEmail = email
         host.navigate(AuthActivity.Mode.CHECK)
     }

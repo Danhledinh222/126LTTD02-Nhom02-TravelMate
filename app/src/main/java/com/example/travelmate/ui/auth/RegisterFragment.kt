@@ -1,4 +1,4 @@
-package com.example.travelmate.auth.ui
+package com.example.travelmate.ui.auth
 
 import android.os.Bundle
 import android.text.SpannableStringBuilder
@@ -7,7 +7,7 @@ import android.text.style.ClickableSpan
 import android.view.View
 import android.widget.CheckBox
 import com.example.travelmate.R
-import com.example.travelmate.auth.validation.AuthValidation
+import com.example.travelmate.domain.validation.AuthValidation
 
 /** Tạo tài khoản cục bộ; việc băm mật khẩu chạy ngoài luồng UI. */
 class RegisterFragment : AuthFormFragment(R.layout.auth_register) {
@@ -72,7 +72,7 @@ class RegisterFragment : AuthFormFragment(R.layout.auth_register) {
             return
         }
         host.hideKeyboard()
-        val created = host.store.register(name, email, password)
+        val created = host.authRepository.register(name, email, password)
         if (created) {
             host.loginFragment.setEmailAndClearPassword(email)
             host.navigate(AuthActivity.Mode.LOGIN, getString(R.string.auth_success_registered))

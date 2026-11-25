@@ -1,4 +1,4 @@
-package com.example.travelmate.auth.ui
+package com.example.travelmate.ui.auth
 
 import android.content.Context
 import android.content.Intent
@@ -26,17 +26,17 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
-import com.example.travelmate.MainActivity
+import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.R
-import com.example.travelmate.auth.data.AuthStore
-import com.example.travelmate.auth.validation.AuthValidation
+import com.example.travelmate.data.repository.AuthRepository
+import com.example.travelmate.domain.validation.AuthValidation
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /** Chứa bốn biểu mẫu xác thực và giữ lại các view khi chuyển giữa các chế độ. */
 class AuthActivity : AppCompatActivity() {
     enum class Mode { LOGIN, REGISTER, FORGOT, CHECK }
     private var mode = Mode.LOGIN
-    internal lateinit var store: AuthStore
+    internal lateinit var authRepository: AuthRepository
         private set
     private lateinit var scroll: NestedScrollView
     internal var resetEmail = ""
@@ -57,9 +57,9 @@ class AuthActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         setContentView(R.layout.auth_activity)
-        store = AuthStore(this)
+        authRepository = AuthRepository.from(this)
         scroll = findViewById(R.id.auth_scroll)
-        if (savedInstanceState == null && store.isSignedIn()) { openHome(); return }
+        if (savedInstanceState == null && authRepository.isSignedIn()) { openHome(); return }
         mode = savedInstanceState?.getString("auth_mode")?.let { value -> Mode.entries.firstOrNull { it.name == value } } ?: Mode.LOGIN
         resetEmail = savedInstanceState?.getString("auth_reset_email").orEmpty()
         notice = savedInstanceState?.getString("auth_notice").orEmpty()
@@ -181,7 +181,7 @@ class AuthActivity : AppCompatActivity() {
                 val error = when {
                     !AuthValidation.validPassword(password) -> getString(R.string.auth_err_password_rule)
                     password != confirmation -> getString(R.string.auth_err_password_mismatch)
-                    !store.resetPassword(password) -> getString(R.string.auth_err_reset_no_pending)
+                    !authRepository.resetPassword(password) -> getString(R.string.auth_err_reset_no_pending)
                     else -> ""
                 }
                 content.findViewById<TextView>(R.id.auth_reset_error).apply {

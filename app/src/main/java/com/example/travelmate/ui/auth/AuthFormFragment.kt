@@ -1,4 +1,4 @@
-package com.example.travelmate.auth.ui
+package com.example.travelmate.ui.auth
 
 import android.text.method.PasswordTransformationMethod
 import android.util.Patterns

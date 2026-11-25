@@ -1,9 +1,9 @@
-package com.example.travelmate.auth.ui
+package com.example.travelmate.ui.auth
 
-import com.example.travelmate.auth.data.AuthStore
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
+import com.example.travelmate.data.repository.AuthRepository
 import java.util.concurrent.Executors
 
 /** Không xác minh mật khẩu trên luồng UI và vẫn tồn tại khi màn hình xác thực được tạo lại. */
@@ -17,7 +17,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         state.value = State(busy = true)
         worker.execute {
             val success = runCatching {
-                AuthStore(getApplication()).login(email, password, remember)
+                AuthRepository.from(getApplication()).login(email, password, remember)
             }.getOrDefault(false)
             state.postValue(State(result = success))
         }
