@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Journal collection / reader only. Editor IDs are intentionally separate. -->
+    <!-- Chỉ dùng cho bộ sưu tập / trình đọc nhật ký. Các ID của trình chỉnh sửa được tách riêng có chủ đích. -->
     <item name="journal_browse_collection_root" type="id" />
     <item name="journal_browse_trip_root" type="id" />
     <item name="journal_browse_top_bar" type="id" />

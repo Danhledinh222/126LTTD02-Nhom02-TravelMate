@@ -37,7 +37,7 @@
         android:clickable="true"
         android:focusable="true"
         android:contentDescription="@string/cd_map">
-        <com.example.travelmate.map.ui.InlineGoogleMapView
+        <com.example.travelmate.ui.map.InlineGoogleMapView
             android:layout_width="match_parent"
             android:layout_height="226dp"
             android:importantForAccessibility="no" />

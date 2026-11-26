@@ -49,7 +49,7 @@
                 android:textAppearance="@style/TextAppearance.TravelMate.Body"
                 android:textSize="11sp" />
 
-            <!-- Step 1 -->
+            <!-- Bước 1 -->
             <LinearLayout
                 android:id="@+id/step_one_item"
                 android:layout_width="match_parent"
@@ -108,7 +108,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Step 2 -->
+            <!-- Bước 2 -->
             <LinearLayout
                 android:id="@+id/step_two_item"
                 android:layout_width="match_parent"
@@ -167,7 +167,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Step 3 -->
+            <!-- Bước 3 -->
             <LinearLayout
                 android:id="@+id/step_three_item"
                 android:layout_width="match_parent"
@@ -228,7 +228,7 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- CTA Button -->
+    <!-- Nút kêu gọi hành động (CTA) -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_create_trip"
         android:layout_width="match_parent"

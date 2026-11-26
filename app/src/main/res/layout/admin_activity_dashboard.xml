@@ -6,7 +6,7 @@
     android:orientation="vertical"
     android:background="#F6F9FC">
 
-    <!-- Top Toolbar -->
+    <!-- Thanh công cụ trên cùng -->
     <LinearLayout
         android:id="@+id/admin_top_bar"
         android:layout_width="match_parent"
@@ -16,7 +16,7 @@
         android:paddingHorizontal="20dp"
         android:background="#FFFFFF">
 
-        <!-- Shield / Back Button -->
+        <!-- Nút khiên / quay lại -->
         <FrameLayout
             android:id="@+id/btn_admin_back"
             android:layout_width="44dp"
@@ -77,7 +77,7 @@
         android:layout_height="1dp"
         android:background="#E2E8F0" />
 
-    <!-- Main Scrollable Content -->
+    <!-- Nội dung chính có thể cuộn -->
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scroll_admin_dashboard"
         android:layout_width="match_parent"
@@ -94,7 +94,7 @@
             android:paddingTop="16dp"
             android:paddingBottom="20dp">
 
-            <!-- Greeting Banner -->
+            <!-- Biểu ngữ chào mừng -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -136,14 +136,14 @@
                     android:textColor="#C6E5E1" />
             </LinearLayout>
 
-            <!-- KPI Metric Cards Grid (Row 1) -->
+            <!-- Lưới thẻ chỉ số KPI (Hàng 1) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginTop="14dp">
 
-                <!-- Metric 1: Địa điểm -->
+                <!-- Chỉ số 1: Địa điểm -->
                 <LinearLayout
                     android:id="@+id/btn_metric_destinations"
                     android:layout_width="0dp"
@@ -188,7 +188,7 @@
                         android:textColor="#0D2F35" />
                 </LinearLayout>
 
-                <!-- Metric 2: Người dùng -->
+                <!-- Chỉ số 2: Người dùng -->
                 <LinearLayout
                     android:id="@+id/btn_metric_users"
                     android:layout_width="0dp"
@@ -234,14 +234,14 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- KPI Metric Cards Grid (Row 2) -->
+            <!-- Lưới thẻ chỉ số KPI (Hàng 2) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginTop="12dp">
 
-                <!-- Metric 3: Danh mục -->
+                <!-- Chỉ số 3: Danh mục -->
                 <LinearLayout
                     android:id="@+id/btn_metric_categories"
                     android:layout_width="0dp"
@@ -286,7 +286,7 @@
                         android:textColor="#0D2F35" />
                 </LinearLayout>
 
-                <!-- Metric 4: Đánh giá -->
+                <!-- Chỉ số 4: Đánh giá -->
                 <LinearLayout
                     android:id="@+id/btn_metric_reviews"
                     android:layout_width="0dp"
@@ -332,7 +332,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Card: Tăng trưởng tài khoản -->
+            <!-- Thẻ: Tăng trưởng tài khoản -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -393,7 +393,7 @@
                         android:textColor="#547777" />
                 </LinearLayout>
 
-                <!-- Filter Toggle: Lũy kế / Tạo mới -->
+                <!-- Bộ chuyển đổi bộ lọc: Lũy kế / Tạo mới -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
@@ -429,14 +429,14 @@
                         android:focusable="true" />
                 </LinearLayout>
 
-                <!-- Chart View -->
-                <com.example.travelmate.admin.ui.AdminAccountGrowthChartView
+                <!-- Biểu đồ tăng trưởng -->
+                <com.example.travelmate.ui.admin.AdminAccountGrowthChartView
                     android:id="@+id/chart_growth"
                     android:layout_width="match_parent"
                     android:layout_height="144dp"
                     android:layout_marginTop="12dp" />
 
-                <!-- Footnote -->
+                <!-- Chú thích chân trang -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -446,7 +446,7 @@
                     android:textColor="#547777" />
             </LinearLayout>
 
-            <!-- Card: Phân bố địa điểm theo danh mục -->
+            <!-- Thẻ: Phân bố địa điểm theo danh mục -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -479,7 +479,7 @@
                     android:layout_marginTop="14dp" />
             </LinearLayout>
 
-            <!-- Thao tác nhanh (Quick actions) -->
+            <!-- Thao tác nhanh -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -496,7 +496,7 @@
                 android:rowCount="2"
                 android:layout_marginTop="10dp">
 
-                <!-- Action 1: Địa điểm -->
+                <!-- Thao tác 1: Địa điểm -->
                 <LinearLayout
                     android:id="@+id/btn_action_destinations"
                     android:layout_width="0dp"
@@ -534,7 +534,7 @@
                         android:textColor="#547777" />
                 </LinearLayout>
 
-                <!-- Action 2: Danh mục -->
+                <!-- Thao tác 2: Danh mục -->
                 <LinearLayout
                     android:id="@+id/btn_action_categories"
                     android:layout_width="0dp"
@@ -572,7 +572,7 @@
                         android:textColor="#547777" />
                 </LinearLayout>
 
-                <!-- Action 3: Người dùng -->
+                <!-- Thao tác 3: Người dùng -->
                 <LinearLayout
                     android:id="@+id/btn_action_users"
                     android:layout_width="0dp"
@@ -609,7 +609,7 @@
                         android:textColor="#547777" />
                 </LinearLayout>
 
-                <!-- Action 4: Đánh giá -->
+                <!-- Thao tác 4: Đánh giá -->
                 <LinearLayout
                     android:id="@+id/btn_action_reviews"
                     android:layout_width="0dp"
@@ -647,7 +647,7 @@
                 </LinearLayout>
             </GridLayout>
 
-            <!-- Alert Card: 1 đánh giá cần xem xét -->
+            <!-- Thẻ cảnh báo: 1 đánh giá cần xem xét -->
             <LinearLayout
                 android:id="@+id/btn_alert_reviews"
                 android:layout_width="match_parent"
@@ -701,7 +701,7 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Bottom Navigation -->
+    <!-- Thanh điều hướng dưới cùng -->
     <include layout="@layout/admin_bottom_nav" />
 
 </LinearLayout>

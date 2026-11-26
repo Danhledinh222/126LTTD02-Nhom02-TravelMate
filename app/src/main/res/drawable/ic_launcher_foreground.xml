@@ -4,7 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Auth compass geometry, centered within the adaptive icon safe zone. -->
+    <!-- Hình học la bàn xác thực, căn giữa trong vùng an toàn của biểu tượng thích ứng. -->
     <group
         android:scaleX="2.5"
         android:scaleY="2.5"

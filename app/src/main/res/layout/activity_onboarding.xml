@@ -4,7 +4,7 @@
     android:id="@+id/onboarding_root"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/onboarding_explore_background">
-    <!-- Header and actions are outside the scroll viewport: navigation never scrolls away. -->
+    <!-- Tiêu đề và các nút thao tác nằm ngoài vùng cuộn để điều hướng luôn cố định. -->
     <LinearLayout android:id="@+id/onboarding_header"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
@@ -28,14 +28,14 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true" android:focusable="true" />
     </LinearLayout>
-    <com.example.travelmate.onboarding.ui.OnboardingScrollView
+    <com.example.travelmate.ui.onboarding.OnboardingScrollView
         android:id="@+id/onboarding_scroll"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:fillViewport="true" android:scrollbars="none" android:clipToPadding="true">
         <LinearLayout android:id="@+id/onboarding_page"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:gravity="center_horizontal">
-            <com.example.travelmate.onboarding.ui.OnboardingArtworkView
+            <com.example.travelmate.ui.onboarding.OnboardingArtworkView
                 android:id="@+id/onboarding_artwork"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:importantForAccessibility="noHideDescendants" />
@@ -48,7 +48,7 @@
                     android:fontFamily="@font/inter_bold" android:includeFontPadding="false"
                     android:textSize="11sp" android:letterSpacing="0.09"
                     android:textColor="@color/onboarding_explore_topic" android:text="@string/onboarding_explore_topic" />
-                <com.example.travelmate.onboarding.ui.OnboardingTitleView android:id="@+id/onboarding_title"
+                <com.example.travelmate.ui.onboarding.OnboardingTitleView android:id="@+id/onboarding_title"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="12dp" android:fontFamily="@font/inter_bold"
                     android:includeFontPadding="false" android:textSize="36sp"
@@ -61,7 +61,7 @@
                     android:textColor="@color/onboarding_explore_body" android:text="@string/onboarding_explore_description" />
             </LinearLayout>
         </LinearLayout>
-    </com.example.travelmate.onboarding.ui.OnboardingScrollView>
+    </com.example.travelmate.ui.onboarding.OnboardingScrollView>
     <LinearLayout android:id="@+id/onboarding_footer"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:gravity="center_vertical"

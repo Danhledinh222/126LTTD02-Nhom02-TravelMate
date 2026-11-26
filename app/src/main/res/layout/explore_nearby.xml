@@ -7,7 +7,7 @@
     <TextView style="@style/ExploreDescription" android:text="@string/explore_nearby_description" />
     <FrameLayout android:id="@+id/explore_map" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="238dp" android:layout_marginTop="16dp"
         android:background="@drawable/explore_round20" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:contentDescription="@string/explore_map_description">
-        <com.example.travelmate.map.ui.InlineGoogleMapView android:layout_width="match_parent" android:layout_height="238dp" android:importantForAccessibility="no" />
+        <com.example.travelmate.ui.map.InlineGoogleMapView android:layout_width="match_parent" android:layout_height="238dp" android:importantForAccessibility="no" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp" android:importantForAccessibility="noHideDescendants">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="30dp">
                 <TextView style="@style/ExploreText" android:layout_width="0dp" android:layout_weight="1.1" android:textSize="11sp" android:text="@string/explore_map_hai_chau" android:gravity="center" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" />

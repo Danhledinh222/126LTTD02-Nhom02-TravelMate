@@ -6,7 +6,7 @@
     android:orientation="vertical"
     android:background="#F6F9FC">
 
-    <!-- Top Toolbar -->
+    <!-- Thanh công cụ trên cùng -->
     <LinearLayout
         android:id="@+id/admin_top_bar"
         android:layout_width="match_parent"
@@ -70,7 +70,7 @@
             android:focusable="true" />
     </LinearLayout>
 
-    <!-- Main Content -->
+    <!-- Nội dung chính -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -86,7 +86,7 @@
             android:paddingTop="16dp"
             android:paddingBottom="16dp">
 
-            <!-- Summary / Info Banner -->
+            <!-- Biểu ngữ tóm tắt / thông tin -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -133,7 +133,7 @@
                     android:textColor="#547777" />
             </LinearLayout>
 
-            <!-- Categories Container -->
+            <!-- Vùng chứa danh mục -->
             <LinearLayout
                 android:id="@+id/container_category_items"
                 android:layout_width="match_parent"
@@ -143,7 +143,7 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Bottom Navigation -->
+    <!-- Thanh điều hướng dưới cùng -->
     <include layout="@layout/admin_bottom_nav" />
 
 </LinearLayout>

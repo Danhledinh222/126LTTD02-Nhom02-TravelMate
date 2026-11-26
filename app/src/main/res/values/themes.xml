@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+    <!-- Giao diện cơ bản của ứng dụng. -->
     <style name="Base.Theme.TravelMate" parent="Theme.Material3.Light.NoActionBar">
-        <!-- Customize your light theme here. -->
+        <!-- Tùy chỉnh giao diện sáng của bạn tại đây. -->
         <item name="colorPrimary">@color/primary</item>
         <item name="colorSecondary">@color/text_secondary</item>
         <item name="android:statusBarColor">@color/primary</item>

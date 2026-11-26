@@ -14,13 +14,13 @@
     <color name="pale_teal">#D5F0EC</color>
     <color name="orange">#F4A340</color>
 
-    <!-- Category fills -->
+    <!-- Màu nền danh mục -->
     <color name="category_beach">#D5F0EC</color>
     <color name="category_nature">#E1F1D7</color>
     <color name="category_food">#FFF0DF</color>
     <color name="category_culture">#ECE8FA</color>
 
-    <!-- Additional background shades -->
+    <!-- Các sắc thái nền bổ sung -->
     <color name="step_bg">#F5FAF9</color>
     <color name="trip_card_bg">#0B4D5C</color>
     <color name="date_pill_bg">#1A6C7C</color>

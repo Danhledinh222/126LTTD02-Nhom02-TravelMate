@@ -7,7 +7,7 @@
     android:orientation="vertical"
     android:background="@color/primary">
 
-    <!-- Fixed Toolbar on top: Logo + Avatar (Height: status bar insets + 56dp) -->
+    <!-- Thanh công cụ cố định trên cùng: Logo + Ảnh đại diện (Chiều cao: phần đệm thanh trạng thái + 56dp) -->
     <include layout="@layout/home_toolbar" />
 
     <androidx.core.widget.NestedScrollView
