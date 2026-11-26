@@ -8,7 +8,7 @@
             android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_arrow_back" app:tint="#0A5C6B" android:contentDescription="@string/discovery_back"/>
         <TextView android:id="@+id/discovery_title" style="@style/discovery_semibold" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:gravity="center" android:textColor="#FFFFFF" android:textSize="17sp" android:paddingStart="6dp" android:paddingEnd="6dp"/>
-        <!-- Balance the back button so the title remains centered, without a category-save action. -->
+        <!-- Cân đối với nút quay lại để tiêu đề luôn căn giữa, không có nút lưu danh mục. -->
         <Space android:layout_width="48dp" android:layout_height="48dp" android:importantForAccessibility="no"/>
     </LinearLayout>
     <androidx.core.widget.NestedScrollView android:id="@+id/discovery_scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"

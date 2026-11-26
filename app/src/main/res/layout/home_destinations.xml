@@ -33,7 +33,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal">
 
-        <!-- Card Hoi An -->
+        <!-- Thẻ Hội An -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_hoi_an"
             android:layout_width="0dp"
@@ -113,7 +113,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Card Da Lat -->
+        <!-- Thẻ Đà Lạt -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_da_lat"
             android:layout_width="0dp"

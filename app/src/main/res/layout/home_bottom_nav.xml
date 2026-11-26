@@ -11,7 +11,7 @@
     android:paddingEnd="12dp"
     android:elevation="0dp">
 
-    <!-- Tab Trang chu -->
+    <!-- Tab Trang chủ -->
     <LinearLayout
         android:id="@+id/tab_home"
         android:layout_width="0dp"
@@ -46,7 +46,7 @@
             app:fontFamily="@font/inter_bold" />
     </LinearLayout>
 
-    <!-- Tab Kham pha -->
+    <!-- Tab Khám phá -->
     <LinearLayout
         android:id="@+id/tab_explore"
         android:layout_width="0dp"
@@ -80,7 +80,7 @@
             app:fontFamily="@font/inter_regular" />
     </LinearLayout>
 
-    <!-- Tab Chuyen di -->
+    <!-- Tab Chuyến đi -->
     <LinearLayout
         android:id="@+id/tab_trips"
         android:layout_width="0dp"
@@ -114,7 +114,7 @@
             app:fontFamily="@font/inter_regular" />
     </LinearLayout>
 
-    <!-- Tab Ca nhan -->
+    <!-- Tab Cá nhân -->
     <LinearLayout
         android:id="@+id/tab_profile"
         android:layout_width="0dp"

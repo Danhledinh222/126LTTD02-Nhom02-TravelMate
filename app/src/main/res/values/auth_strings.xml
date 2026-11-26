@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brand -->
+    <!-- Thương hiệu -->
     <string name="auth_brand_title"><![CDATA[Travel<font color="#FF6B5B">Mate</font>]]></string>
     <string name="auth_brand_travel">Travel</string>
     <string name="auth_brand_mate">Mate</string>
     <string name="auth_tagline">ĐI XA HƠN, CÙNG NHAU</string>
 
-    <!-- Header Headlines -->
+    <!-- Tiêu đề phần đầu -->
     <string name="auth_header_login">Đi xa hơn,\ncùng nhau.</string>
     <string name="auth_header_register">Chuyến đi đẹp bắt đầu từ bạn.</string>
     <string name="auth_header_forgot">Lấy lại quyền truy cập,\ntiếp tục hành trình.</string>
     <string name="auth_header_check">Đặt lại mật khẩu,\ntiếp nối hành trình.</string>
 
-    <!-- Login screen -->
+    <!-- Màn hình đăng nhập -->
     <string name="auth_login_title">Đăng nhập</string>
     <string name="auth_login_subtitle">Tiếp tục kế hoạch và những nơi bạn muốn đến.</string>
     <string name="auth_label_email">Email</string>
@@ -28,7 +28,7 @@
     <string name="auth_no_account_prompt">Chưa có tài khoản? <font color="#0A5C6B"><b>Tạo tài khoản</b></font></string>
     <string name="auth_guest_explore">Khám phá trước, đăng nhập sau →</string>
     
-    <!-- Register screen -->
+    <!-- Màn hình đăng ký -->
     <string name="auth_register_title">Tạo tài khoản</string>
     <string name="auth_register_subtitle">Lưu những nơi muốn đến và tạo kế hoạch của riêng bạn.</string>
     <string name="auth_label_name">Họ và tên</string>
@@ -43,7 +43,7 @@
     <string name="auth_button_register">Tạo tài khoản</string>
     <string name="auth_has_account_prompt">Đã có tài khoản? <font color="#0A5C6B"><b>Đăng nhập</b></font></string>
 
-    <!-- Forgot password screen -->
+    <!-- Màn hình quên mật khẩu -->
     <string name="auth_forgot_title">Quên mật khẩu?</string>
     <string name="auth_forgot_subtitle">Nhập email của tài khoản đã đăng ký trên thiết bị này để đặt lại mật khẩu. Ứng dụng không gửi email khôi phục.</string>
     <string name="auth_button_send_reset">Tiếp tục khôi phục</string>
@@ -52,7 +52,7 @@
     <string name="auth_security_box_desc">Tài khoản được lưu cục bộ trên thiết bị và không gửi email khôi phục. Để an toàn, không nên sử dụng mật khẩu của dịch vụ quan trọng khác.</string>
     <string name="auth_back_to_login">Quay lại Đăng nhập</string>
 
-    <!-- Check email screen -->
+    <!-- Màn hình kiểm tra email -->
     <string name="auth_check_title">Khôi phục tài khoản</string>
     <string name="auth_check_message">Nếu địa chỉ %1$s khớp với tài khoản hợp lệ trên thiết bị, bạn có thể tạo mật khẩu mới trực tiếp. Ứng dụng không gửi email.</string>
     <string name="auth_button_try_other_email">Thử email khác</string>
@@ -60,29 +60,29 @@
     <string name="auth_check_not_received_desc">Do ứng dụng lưu trữ cục bộ và không gửi email qua mạng, bạn có thể chọn tùy chọn bên dưới để tạo mật khẩu mới ngay lập tức.</string>
     <string name="auth_action_open_demo_link">Đặt lại mật khẩu trực tiếp</string>
 
-    <!-- Password accessibility -->
+    <!-- Trợ năng mật khẩu -->
     <string name="auth_show_password">Hiện mật khẩu</string>
     <string name="auth_hide_password">Ẩn mật khẩu</string>
 
-    <!-- Reset password dialog -->
+    <!-- Hộp thoại đặt lại mật khẩu -->
     <string name="auth_reset_dialog_title">Đặt lại mật khẩu</string>
     <string name="auth_reset_dialog_desc">Tạo mật khẩu mới cho tài khoản đang được khôi phục.</string>
     <string name="auth_label_new_password">Mật khẩu mới</string>
     <string name="auth_button_update_password">Cập nhật mật khẩu</string>
     <string name="auth_button_cancel">Hủy</string>
 
-    <!-- Terms & Policy Dialogs -->
+    <!-- Hộp thoại điều khoản & chính sách -->
     <string name="auth_dialog_terms_title">Điều khoản dịch vụ</string>
     <string name="auth_dialog_terms_body">Chào mừng bạn đến với TravelMate! Ứng dụng cung cấp các tính năng khám phá điểm đến, lưu địa điểm và lập kế hoạch du lịch cá nhân. Dữ liệu chuyến đi và thông tin tài khoản được lưu trữ cục bộ trên thiết bị của bạn. Ứng dụng hiện chưa hỗ trợ đặt dịch vụ trực tiếp hay liên kết thanh toán.</string>
     <string name="auth_dialog_privacy_title">Chính sách bảo mật</string>
     <string name="auth_dialog_privacy_body">TravelMate tôn trọng quyền riêng tư của bạn. Mật khẩu và thông tin tài khoản được lưu trữ cục bộ trên thiết bị của bạn. Không có dữ liệu cá nhân nào được gửi đến bên thứ ba hoặc lưu trữ trên máy chủ ngoài.</string>
     <string name="auth_dialog_close">Đã hiểu</string>
 
-    <!-- Social Auth Dialog -->
+    <!-- Hộp thoại đăng nhập mạng xã hội -->
     <string name="auth_social_dialog_title">Đăng nhập mạng xã hội</string>
     <string name="auth_social_dialog_body">Tính năng đăng nhập qua Google và Facebook hiện chưa được hỗ trợ. Vui lòng đăng nhập bằng tài khoản email hoặc tạo tài khoản mới trên thiết bị.</string>
 
-    <!-- Validation / Error messages -->
+    <!-- Thông báo kiểm tra hợp lệ / lỗi -->
     <string name="auth_err_email_invalid">Vui lòng nhập địa chỉ email hợp lệ</string>
     <string name="auth_err_email_empty">Vui lòng nhập email</string>
     <string name="auth_err_name_empty">Vui lòng nhập họ và tên</string>

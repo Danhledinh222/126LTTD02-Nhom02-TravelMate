@@ -11,7 +11,7 @@
         style="@style/auth_Subtitle"
         android:text="@string/auth_register_subtitle" />
 
-    <!-- Name Field -->
+    <!-- Trường nhập tên -->
     <TextView
         style="@style/auth_Label"
         android:text="@string/auth_label_name"
@@ -29,7 +29,7 @@
         android:id="@+id/auth_register_name_error"
         style="@style/auth_Error" />
 
-    <!-- Email Field -->
+    <!-- Trường nhập email -->
     <TextView
         style="@style/auth_Label"
         android:text="@string/auth_label_email"
@@ -47,7 +47,7 @@
         android:id="@+id/auth_register_email_error"
         style="@style/auth_Error" />
 
-    <!-- Password Field -->
+    <!-- Trường nhập mật khẩu -->
     <TextView
         style="@style/auth_Label"
         android:text="@string/auth_label_password"
@@ -83,7 +83,7 @@
         android:id="@+id/auth_register_password_error"
         style="@style/auth_Error" />
 
-    <!-- Confirm Password Field -->
+    <!-- Trường xác nhận mật khẩu -->
     <TextView
         style="@style/auth_Label"
         android:text="@string/auth_label_confirm_password"
@@ -112,7 +112,7 @@
         android:id="@+id/auth_register_confirm_password_error"
         style="@style/auth_Error" />
 
-    <!-- Terms Checkbox & Text -->
+    <!-- Ô chọn & văn bản điều khoản -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -143,18 +143,18 @@
         android:id="@+id/auth_register_terms_error"
         style="@style/auth_Error" />
 
-    <!-- Common Error -->
+    <!-- Lỗi chung -->
     <TextView
         android:id="@+id/auth_register_general_error"
         style="@style/auth_Error" />
 
-    <!-- Create Button -->
+    <!-- Nút tạo tài khoản -->
     <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/auth_register_submit"
         style="@style/auth_PrimaryButton"
         android:text="@string/auth_button_register" />
 
-    <!-- Footer Existing Login -->
+    <!-- Chân trang chuyển sang đăng nhập -->
     <TextView
         android:id="@+id/auth_register_to_login"
         style="@style/auth_Link"

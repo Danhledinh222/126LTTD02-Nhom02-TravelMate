@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
+        android:name=".TravelMateApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -15,16 +16,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TravelMate">
         <activity
-            android:name=".MainActivity"
+            android:name=".ui.MainActivity"
             android:theme="@style/Theme.TravelMate.HomeTransition"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".auth.ui.AuthActivity"
+            android:name=".ui.auth.AuthActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".onboarding.ui.OnboardingActivity"
+            android:name=".ui.onboarding.OnboardingActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -34,51 +35,51 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".explore.ui.DiscoveryActivity"
+            android:name=".ui.explore.DiscoveryActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".profile.ui.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".profile.ui.ProfileEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".profile.ui.ProfilePreferencesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".profile.ui.ProfileCollectionActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".trip.ui.ManualTripActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".trip.ui.TripDetailActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".trip.ui.TripHistoryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".trip.ui.TripSummaryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".trip.ui.TripRouteMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".trip.ui.AiTripPlannerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".map.ui.InteractiveMapActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.profile.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.profile.ProfileEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.profile.ProfilePreferencesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.profile.ProfileCollectionActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.trip.ManualTripActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.trip.TripDetailActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.trip.TripHistoryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.trip.TripSummaryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.trip.TripRouteMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.trip.AiTripPlannerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.map.InteractiveMapActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".review.ui.ReviewsActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".destination.ui.DestinationDetailActivity"
+            android:name=".ui.review.ReviewsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".journal.ui.MyJournalsActivity"
+            android:name=".ui.destination.DestinationDetailActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".journal.ui.TripJournalActivity"
+            android:name=".ui.journal.MyJournalsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".journal.ui.JournalEditActivity"
+            android:name=".ui.journal.TripJournalActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.journal.JournalEditActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- TravelMate Admin Module: internal-only demo screens -->
-        <activity android:name=".admin.dashboard.AdminDashboardActivity" android:exported="false" />
-        <activity android:name=".admin.destination.AdminDestinationListActivity" android:exported="false" />
-        <activity android:name=".admin.destination.AdminDestinationEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".admin.category.AdminCategoryListActivity" android:exported="false" />
-        <activity android:name=".admin.category.AdminCategoryEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".admin.user.AdminUserListActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".admin.user.AdminUserDetailActivity" android:exported="false" />
-        <activity android:name=".admin.user.AdminUserEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".admin.review.AdminReviewListActivity" android:exported="false" />
+        <!-- Phân hệ quản trị TravelMate: các màn hình minh họa nội bộ -->
+        <activity android:name=".ui.admin.AdminDashboardActivity" android:exported="false" />
+        <activity android:name=".ui.admin.destination.AdminDestinationListActivity" android:exported="false" />
+        <activity android:name=".ui.admin.destination.AdminDestinationEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.category.AdminCategoryListActivity" android:exported="false" />
+        <activity android:name=".ui.admin.category.AdminCategoryEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.user.AdminUserListActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.user.AdminUserDetailActivity" android:exported="false" />
+        <activity android:name=".ui.admin.user.AdminUserEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.review.AdminReviewListActivity" android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

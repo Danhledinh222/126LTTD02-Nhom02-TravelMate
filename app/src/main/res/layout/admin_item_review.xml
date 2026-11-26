@@ -8,7 +8,7 @@
     android:layout_marginBottom="12dp"
     android:padding="16dp">
 
-    <!-- Header: author, date, status -->
+    <!-- Phần đầu: tác giả, ngày, trạng thái -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -70,7 +70,7 @@
             android:paddingVertical="4dp" />
     </LinearLayout>
 
-    <!-- Location and rating -->
+    <!-- Địa điểm và đánh giá -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -97,7 +97,7 @@
             android:textColor="#F59E0B" />
     </LinearLayout>
 
-    <!-- Review content -->
+    <!-- Nội dung đánh giá -->
     <TextView
         android:id="@+id/tv_review_content"
         android:layout_width="match_parent"
@@ -108,7 +108,7 @@
         android:lineSpacingExtra="3dp"
         android:textColor="#0D2F35" />
 
-    <!-- Report reason (visible if reported) -->
+    <!-- Lý do báo cáo (hiển thị nếu bị báo cáo) -->
     <TextView
         android:id="@+id/tv_review_report_reason"
         android:layout_width="match_parent"
@@ -122,7 +122,7 @@
         android:paddingVertical="8dp"
         android:visibility="gone" />
 
-    <!-- Actions -->
+    <!-- Thao tác -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

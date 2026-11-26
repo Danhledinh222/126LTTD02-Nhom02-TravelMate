@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- Navigation / toolbar -->
+    <!-- Điều hướng / thanh công cụ -->
     <string name="detail_nav_back">Quay lại</string>
     <string name="detail_nav_home_tab">Trang chủ</string>
 
-    <!-- Favorite -->
+    <!-- Yêu thích -->
     <string name="detail_cd_favorite">Lưu Đà Nẵng vào yêu thích</string>
     <string name="detail_cd_unfavorite">Bỏ lưu Đà Nẵng khỏi yêu thích</string>
     <string name="detail_saved">Đã lưu Đà Nẵng vào danh sách yêu thích ❤️</string>
     <string name="detail_removed">Đã bỏ lưu Đà Nẵng</string>
 
-    <!-- Visited -->
+    <!-- Đã tham quan -->
     <string name="detail_visited_label">○ Đã tham quan</string>
     <string name="detail_visited_label_selected">● Đã tham quan</string>
     <string name="detail_visited_marked">Đã đánh dấu là đã ghé thăm ✓</string>
     <string name="detail_visited_unmarked">Đã bỏ đánh dấu ghé thăm</string>
 
-    <!-- Add to trip -->
+    <!-- Thêm vào chuyến đi -->
     <string name="detail_add_trip_title">Thêm vào chuyến đi</string>
     <string name="detail_add_trip_sample">Chuyến đi Đà Nẵng</string>
     <string name="detail_add_trip_confirm">Đã thêm Đà Nẵng vào "%1$s" (lưu cục bộ)</string>
     <string name="detail_add_trip_none_selected">Vui lòng chọn một chuyến đi</string>
     <string name="detail_add_trip_note">* Dữ liệu lưu trên máy, chưa đồng bộ máy chủ.</string>
 
-    <!-- All reviews -->
+    <!-- Tất cả đánh giá -->
     <string name="detail_reviews_title">Tất cả đánh giá</string>
     <string name="detail_reviews_no_own">Bạn chưa có đánh giá nào. Hãy chia sẻ cảm nhận sau chuyến đi!</string>
     <string name="detail_reviews_your_review">Đánh giá của bạn</string>
@@ -37,7 +37,7 @@
     <string name="detail_reviews_sample_2_rating">★★★★☆</string>
     <string name="detail_reviews_close">Đóng</string>
 
-    <!-- Write review -->
+    <!-- Viết đánh giá -->
     <string name="detail_write_review_title">Viết đánh giá</string>
     <string name="detail_write_review_stars_label">Chọn số sao (1–5):</string>
     <string name="detail_write_review_hint">Chia sẻ cảm nhận của bạn về Đà Nẵng…</string>
@@ -48,33 +48,33 @@
     <string name="detail_write_review_saved">Đánh giá đã được lưu (chỉ trên thiết bị này) ✓</string>
     <string name="detail_write_review_note">Đánh giá sẽ được lưu trên thiết bị này. Chúng tôi chưa gửi lên máy chủ.</string>
 
-    <!-- Map -->
+    <!-- Bản đồ -->
     <string name="detail_map_chooser">Mở bản đồ với</string>
     <string name="detail_map_unavailable">Không tìm thấy ứng dụng bản đồ. Vui lòng cài Google Maps hoặc ứng dụng bản đồ khác.</string>
 
-    <!-- Demo nav snackbar -->
+    <!-- Thanh thông báo điều hướng thử nghiệm -->
     <string name="detail_demo_action">%1$s — tính năng đang được phát triển.</string>
 
-    <!-- Experience cards: Beach -->
+    <!-- Thẻ trải nghiệm: Biển -->
     <string name="detail_card_beach_title">Biển Mỹ Khê</string>
     <string name="detail_card_beach_dialog_title">🏖️ Biển Mỹ Khê</string>
     <string name="detail_card_beach_body">Biển Mỹ Khê trải dài hơn 30 km với cát trắng mịn và sóng trong xanh — được tạp chí Forbes bình chọn là một trong những bãi biển đẹp nhất hành tinh.\n\nĐây là điểm lý tưởng để tắm biển, lướt sóng và thư giãn. Hàng quán ven biển phục vụ hải sản tươi sống cả ngày. Buổi sáng sớm hoặc chiều tà là thời điểm đẹp nhất để dạo bộ và ngắm hoàng hôn.</string>
 
-    <!-- Experience cards: Nature / Sơn Trà -->
+    <!-- Thẻ trải nghiệm: Thiên nhiên / Sơn Trà -->
     <string name="detail_card_nature_title">Bán đảo Sơn Trà</string>
     <string name="detail_card_nature_dialog_title">🌿 Bán đảo Sơn Trà</string>
     <string name="detail_card_nature_body">Bán đảo Sơn Trà là "lá phổi xanh" của Đà Nẵng — nơi rừng nguyên sinh và biển xanh gặp nhau chỉ cách trung tâm thành phố 10 km.\n\nDu khách có thể leo núi ngắm toàn cảnh thành phố, ghé thăm chùa Linh Ứng với tượng Phật bà cao 67 m, hoặc theo dõi đàn voọc chà vá chân nâu — loài linh trưởng quý hiếm chỉ có ở đây. Đường lên đỉnh Sơn Trà cũng là điểm săn bình minh tuyệt đẹp.</string>
 
-    <!-- Experience cards: Food -->
+    <!-- Thẻ trải nghiệm: Ẩm thực -->
     <string name="detail_card_food_title">Ẩm thực Đà Nẵng</string>
     <string name="detail_card_food_dialog_title">🍜 Ẩm thực Đà Nẵng</string>
     <string name="detail_card_food_body">Đà Nẵng là thiên đường ẩm thực miền Trung với những món ăn đậm đà, giá bình dân.\n\n• Mì Quảng: sợi mì vàng, nước dùng đậm vị, ăn kèm rau sống và bánh tráng\n• Bánh mì Đà Nẵng: giòn, đầy đặn với nhân phong phú\n• Bún chả cá: nước dùng cá thơm ngon, đặc sản buổi sáng\n• Hải sản tươi: ghẹ, tôm hùm, bào ngư ngay tại bãi biển\n• Bánh xèo: giòn rụm, ăn kèm rau và nước chấm chua ngọt\n\nChợ Hàn và khu phố Trần Phú là nơi lý tưởng để thưởng thức các món ăn vỉa hè về đêm.</string>
 
-    <!-- Shared dialog button -->
+    <!-- Nút hộp thoại dùng chung -->
     <string name="detail_dialog_close">Đóng</string>
     <string name="detail_dialog_ok">OK</string>
 
-    <!-- Location label (used by layout; referenced here so layout uses detail file) -->
+    <!-- Nhãn vị trí (được layout sử dụng; tham chiếu tại đây để layout dùng tệp chi tiết) -->
     <string name="detail_location_value">Hải Châu, Đà Nẵng, Việt Nam</string>
 
 </resources>
