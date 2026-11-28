@@ -75,6 +75,25 @@ class AuthActivity : AppCompatActivity() {
                 .commitNow()
         }
         configureInsets()
+        loginModel.state.observe(this) { state ->
+            if (!openingHome) {
+                if (state.busy) showLoading(false) else hideLoading()
+            }
+            state.demoResetSuccess?.let { ok ->
+                loginModel.consumeDemoResetResult()
+                if (ok) {
+                    resetDialog?.dismiss()
+                    loginFragment.setEmailAndClearPassword(resetEmail)
+                    navigate(Mode.LOGIN, getString(R.string.auth_success_password_reset))
+                } else {
+                    resetView?.findViewById<TextView>(R.id.auth_reset_error)?.apply {
+                        val message = getString(R.string.auth_err_reset_no_pending)
+                        if (text.toString() != message) text = message
+                        visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
         findViewById<View>(R.id.auth_back).setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -176,22 +195,21 @@ class AuthActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             restoredViews?.let { content.restoreHierarchyState(it) }
             val submit = {
-                val password = content.findViewById<EditText>(R.id.auth_reset_password).text.toString()
-                val confirmation = content.findViewById<EditText>(R.id.auth_reset_confirm).text.toString()
-                val error = when {
-                    !AuthValidation.validPassword(password) -> getString(R.string.auth_err_password_rule)
-                    password != confirmation -> getString(R.string.auth_err_password_mismatch)
-                    !authRepository.resetPassword(password) -> getString(R.string.auth_err_reset_no_pending)
-                    else -> ""
-                }
-                content.findViewById<TextView>(R.id.auth_reset_error).apply {
-                    if (text.toString() != error) text = error
-                    visibility = if (error.isEmpty()) View.GONE else View.VISIBLE
-                }
-                if (error.isEmpty()) {
-                    dialog.dismiss()
-                    loginFragment.setEmailAndClearPassword(resetEmail)
-                    navigate(Mode.LOGIN, getString(R.string.auth_success_password_reset))
+                if (loginModel.state.value?.busy != true) {
+                    val password = content.findViewById<EditText>(R.id.auth_reset_password).text.toString()
+                    val confirmation = content.findViewById<EditText>(R.id.auth_reset_confirm).text.toString()
+                    val error = when {
+                        !AuthValidation.validPassword(password) -> getString(R.string.auth_err_password_rule)
+                        password != confirmation -> getString(R.string.auth_err_password_mismatch)
+                        else -> ""
+                    }
+                    content.findViewById<TextView>(R.id.auth_reset_error).apply {
+                        if (text.toString() != error) text = error
+                        visibility = if (error.isEmpty()) View.GONE else View.VISIBLE
+                    }
+                    if (error.isEmpty()) {
+                        loginModel.resetDemoPassword(password)
+                    }
                 }
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }

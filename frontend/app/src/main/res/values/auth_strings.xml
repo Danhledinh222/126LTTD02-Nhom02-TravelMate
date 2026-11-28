@@ -45,19 +45,20 @@
 
     <!-- Màn hình quên mật khẩu -->
     <string name="auth_forgot_title">Quên mật khẩu?</string>
-    <string name="auth_forgot_subtitle">Nhập email của tài khoản đã đăng ký trên thiết bị này để đặt lại mật khẩu. Ứng dụng không gửi email khôi phục.</string>
-    <string name="auth_button_send_reset">Tiếp tục khôi phục</string>
-    <string name="auth_forgot_helper">Yêu cầu khôi phục chỉ áp dụng cho tài khoản được lưu trên thiết bị này.</string>
+    <string name="auth_forgot_subtitle">Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu qua email (tài khoản demo khôi phục trực tiếp trên thiết bị).</string>
+    <string name="auth_button_send_reset">Gửi yêu cầu khôi phục</string>
+    <string name="auth_forgot_helper">Hệ thống sẽ gửi hướng dẫn đặt lại mật khẩu tới email bạn đã đăng ký.</string>
     <string name="auth_security_box_title">Bảo mật thông tin</string>
-    <string name="auth_security_box_desc">Tài khoản được lưu cục bộ trên thiết bị và không gửi email khôi phục. Để an toàn, không nên sử dụng mật khẩu của dịch vụ quan trọng khác.</string>
+    <string name="auth_security_box_desc">Yêu cầu khôi phục mật khẩu được xử lý bảo mật qua Firebase Authentication. Không chia sẻ liên kết đặt lại mật khẩu với người khác.</string>
     <string name="auth_back_to_login">Quay lại Đăng nhập</string>
 
     <!-- Màn hình kiểm tra email -->
-    <string name="auth_check_title">Khôi phục tài khoản</string>
-    <string name="auth_check_message">Nếu địa chỉ %1$s khớp với tài khoản hợp lệ trên thiết bị, bạn có thể tạo mật khẩu mới trực tiếp. Ứng dụng không gửi email.</string>
+    <string name="auth_check_title">Kiểm tra email</string>
+    <string name="auth_check_message">Nếu địa chỉ %1$s khớp với tài khoản demo trên thiết bị, bạn có thể tạo mật khẩu mới trực tiếp ngay bên dưới.</string>
+    <string name="auth_check_message_firebase">Chúng tôi đã gửi email hướng dẫn đặt lại mật khẩu tới %1$s (nếu địa chỉ này đã đăng ký). Vui lòng kiểm tra hộp thư đến hoặc thư mục Spam.</string>
     <string name="auth_button_try_other_email">Thử email khác</string>
-    <string name="auth_check_not_received_title">Đặt lại mật khẩu tại đây</string>
-    <string name="auth_check_not_received_desc">Do ứng dụng lưu trữ cục bộ và không gửi email qua mạng, bạn có thể chọn tùy chọn bên dưới để tạo mật khẩu mới ngay lập tức.</string>
+    <string name="auth_check_not_received_title">Đặt lại mật khẩu tài khoản demo</string>
+    <string name="auth_check_not_received_desc">Tài khoản demo hoạt động ngoại tuyến trên thiết bị nên bạn có thể đặt lại mật khẩu trực tiếp tại đây.</string>
     <string name="auth_action_open_demo_link">Đặt lại mật khẩu trực tiếp</string>
 
     <!-- Trợ năng mật khẩu -->
@@ -79,8 +80,8 @@
     <string name="auth_dialog_close">Đã hiểu</string>
 
     <!-- Hộp thoại đăng nhập mạng xã hội -->
-    <string name="auth_social_dialog_title">Đăng nhập mạng xã hội</string>
-    <string name="auth_social_dialog_body">Tính năng đăng nhập qua Google và Facebook hiện chưa được hỗ trợ. Vui lòng đăng nhập bằng tài khoản email hoặc tạo tài khoản mới trên thiết bị.</string>
+    <string name="auth_social_dialog_title">Đăng nhập Facebook</string>
+    <string name="auth_social_dialog_body">Tính năng đăng nhập qua Facebook hiện chưa được hỗ trợ. Vui lòng đăng nhập bằng Google, tài khoản email hoặc tạo tài khoản mới.</string>
 
     <!-- Thông báo kiểm tra hợp lệ / lỗi -->
     <string name="auth_err_email_invalid">Vui lòng nhập địa chỉ email hợp lệ</string>
@@ -94,6 +95,9 @@
     <string name="auth_err_register_email_exists">Email này đã được đăng ký. Vui lòng sử dụng email khác hoặc đăng nhập.</string>
     <string name="auth_err_reset_not_found">Không tìm thấy tài khoản với email này trên thiết bị</string>
     <string name="auth_err_reset_no_pending">Không có yêu cầu khôi phục hợp lệ nào đang chờ xử lý</string>
+    <string name="auth_err_google_not_configured">Chưa cấu hình Google Web Client ID để đăng nhập bằng Google.</string>
+    <string name="auth_err_google_no_credential">Không tìm thấy tài khoản Google khả dụng trên thiết bị.</string>
+    <string name="auth_err_google_failed">Đăng nhập bằng Google thất bại. Vui lòng thử lại.</string>
     <string name="auth_success_registered">Đăng ký thành công! Vui lòng đăng nhập với thông tin vừa tạo.</string>
     <string name="auth_success_password_reset">Đặt lại mật khẩu thành công! Vui lòng đăng nhập với mật khẩu mới.</string>
 </resources>

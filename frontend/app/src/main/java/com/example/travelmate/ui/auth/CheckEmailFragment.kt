@@ -3,8 +3,9 @@ package com.example.travelmate.ui.auth
 import android.os.Bundle
 import android.view.View
 import com.example.travelmate.R
+import com.example.travelmate.data.repository.AuthRepository
 
-/** Giải thích rằng việc khôi phục được thực hiện trên thiết bị này, không qua email. */
+/** Thông báo đã gửi email khôi phục Firebase hoặc cho phép đặt lại trực tiếp đối với tài khoản demo. */
 class CheckEmailFragment : AuthFormFragment(R.layout.auth_check_email) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -18,6 +19,13 @@ class CheckEmailFragment : AuthFormFragment(R.layout.auth_check_email) {
     }
 
     fun updateEmail() {
-        if (view != null) text(R.id.auth_check_message_text).text = getString(R.string.auth_check_message, host.resetEmail)
+        val root = view ?: return
+        val isDemo = host.resetEmail.trim().equals(AuthRepository.DEMO_EMAIL, ignoreCase = true)
+        text(R.id.auth_check_message_text).text = getString(
+            if (isDemo) R.string.auth_check_message else R.string.auth_check_message_firebase,
+            host.resetEmail
+        )
+        root.findViewById<View>(R.id.auth_check_demo_card).visibility =
+            if (isDemo) View.VISIBLE else View.GONE
     }
 }
