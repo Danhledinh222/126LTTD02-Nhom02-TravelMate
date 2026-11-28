@@ -50,7 +50,8 @@ object RoomMappers {
         day = stop.day,
         time = stop.time,
         description = stop.description,
-        placeId = stop.placeId?.takeIf { it.isNotBlank() && it != "null" } ?: TripCatalog.placeId(stop.title)
+        placeId = stop.placeId?.takeIf { it.isNotBlank() && it != "null" } ?: TripCatalog.placeId(stop.title),
+        imageName = stop.imageName?.takeIf { it.isNotBlank() && it != "null" }
     )
 
     fun toEntity(
@@ -83,7 +84,7 @@ object RoomMappers {
                 title = stop.title,
                 category = stop.category,
                 imageRes = stop.image,
-                imageName = drawableEntryName(context, stop.image),
+                imageName = stop.imageName?.takeIf { it.isNotBlank() } ?: drawableEntryName(context, stop.image),
                 cost = stop.cost,
                 day = stop.day,
                 time = stop.time,

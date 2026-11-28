@@ -14,7 +14,11 @@ import com.example.travelmate.data.mapper.RoomMappers
 import org.json.JSONArray
 
 /** Nhập từng nhóm dữ liệu khi chuyển nhóm đó sang Room. Không sửa hay xóa SharedPreferences cũ. */
-class LegacyPreferencesImporter(context: Context, private val database: TravelMateDatabase) {
+class LegacyPreferencesImporter(
+    context: Context,
+    private val database: TravelMateDatabase,
+    private val importLegacySharedPrefs: Boolean = true
+) {
     private val appContext = context.applicationContext
 
     enum class Source(internal val key: String) {
@@ -40,35 +44,40 @@ class LegacyPreferencesImporter(context: Context, private val database: TravelMa
             for (source in sources) {
                 if (isImported(source)) continue
                 val now = System.currentTimeMillis()
-                val journalReadOnly = when (source) {
-                    Source.TRIPS -> {
-                        importTrips(now)
-                        false
-                    }
-                    Source.TRIP_HISTORY -> importTripHistory()
-                    Source.LOCAL_PLACES -> {
-                        importLocalPlaces()
-                        false
-                    }
-                    Source.DESTINATION_STATE -> {
-                        importDestinationState(now)
-                        false
-                    }
-                    Source.DESTINATION_REVIEWS -> {
-                        importDestinationReviews()
-                        false
-                    }
-                    Source.WEATHER_CACHE -> {
-                        importWeatherCache(now)
-                        false
-                    }
-                    Source.AUTH -> {
-                        importAuth(appContext, database)
-                        false
-                    }
-                    Source.PROFILE -> {
-                        importProfiles(now)
-                        false
+                val journalReadOnly = if (!importLegacySharedPrefs) {
+                    // Tài khoản mới/tách biệt không tự gán dữ liệu SharedPreferences cũ của thiết bị.
+                    false
+                } else {
+                    when (source) {
+                        Source.TRIPS -> {
+                            importTrips(now)
+                            false
+                        }
+                        Source.TRIP_HISTORY -> importTripHistory()
+                        Source.LOCAL_PLACES -> {
+                            importLocalPlaces()
+                            false
+                        }
+                        Source.DESTINATION_STATE -> {
+                            importDestinationState(now)
+                            false
+                        }
+                        Source.DESTINATION_REVIEWS -> {
+                            importDestinationReviews()
+                            false
+                        }
+                        Source.WEATHER_CACHE -> {
+                            importWeatherCache(now)
+                            false
+                        }
+                        Source.AUTH -> {
+                            importAuth(appContext, database)
+                            false
+                        }
+                        Source.PROFILE -> {
+                            importProfiles(now)
+                            false
+                        }
                     }
                 }
                 database.legacyImportDao().upsert(LegacyImportEntity(source.key, now, journalReadOnly))

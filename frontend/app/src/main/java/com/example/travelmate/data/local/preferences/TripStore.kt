@@ -38,6 +38,7 @@ class TripStore(context: Context) {
             put("startDate", trip.startDate)
             put("endDate", trip.endDate)
             trip.endedOn?.let { put("endedOn", it) }
+            trip.coverImageUrl?.let { put("coverImageUrl", it) }
             put("budget", trip.budget)
             put("people", trip.people)
             put("travelType", trip.travelType)
@@ -54,6 +55,8 @@ class TripStore(context: Context) {
                     put("time", stop.time)
                     put("description", stop.description)
                     stop.placeId?.let { put("placeId", it) }
+                    stop.imageName?.let { put("imageName", it) }
+                    stop.imageUrl?.let { put("imageUrl", it) }
                 })
             } })
         }.toString()
@@ -107,6 +110,8 @@ class TripStore(context: Context) {
                             val stopTitle = stop.getString("title")
                             if (skipInvalidStops && stopTitle.isBlank()) return@runCatching null
                             val persistedPlaceId = stop.optString("placeId").takeIf { it.isNotBlank() && it != "null" }
+                            val persistedImageName = stop.optString("imageName").takeIf { it.isNotBlank() && it != "null" }
+                            val persistedImageUrl = stop.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" }
                             TripStop(
                                 id = stop.optString("id").takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString(),
                                 title = stopTitle,
@@ -116,7 +121,9 @@ class TripStore(context: Context) {
                                 day = safeDay,
                                 time = safeTime,
                                 description = stop.optString("description", ""),
-                                placeId = persistedPlaceId ?: TripCatalog.placeId(stopTitle)
+                                placeId = persistedPlaceId ?: TripCatalog.placeId(stopTitle),
+                                imageName = persistedImageName,
+                                imageUrl = persistedImageUrl
                             )
                         }.getOrElse { error ->
                             if (skipInvalidStops) null else throw error
@@ -137,7 +144,8 @@ class TripStore(context: Context) {
                     interests = interests,
                     pace = obj.optString("pace", ""),
                     stops = stops,
-                    endedOn = obj.optString("endedOn").takeIf { TripDates.parse(it) != null }
+                    endedOn = obj.optString("endedOn").takeIf { TripDates.parse(it) != null },
+                    coverImageUrl = obj.optString("coverImageUrl").takeIf { it.isNotBlank() && it != "null" }
                 )
             } catch (_: Exception) {
                 null
@@ -158,6 +166,10 @@ class TripStore(context: Context) {
             }
             if (trip.budget <= 0) return "Ngân sách phải lớn hơn 0."
             if (trip.people !in 1..20) return "Số người phải từ 1 đến 20."
+            trip.coverImageUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { url ->
+                if (!url.startsWith("https://", ignoreCase = true) || url.length > 500)
+                    return "Đường dẫn ảnh bìa phải là URL HTTPS hợp lệ (tối đa 500 ký tự)."
+            }
             if (trip.stops.isEmpty()) return "Vui lòng thêm ít nhất một điểm dừng."
             val tripDays = TripDates.days(trip.startDate, trip.endDate)
             for (stop in trip.stops) {
@@ -165,6 +177,10 @@ class TripStore(context: Context) {
                     return "Điểm dừng \"${stop.title}\" có ngày không hợp lệ (ngày ${stop.day + 1} / tổng $tripDays ngày)."
                 if (!TripDates.validTime(stop.time))
                     return "Điểm dừng \"${stop.title}\" có giờ không hợp lệ: \"${stop.time}\"."
+                stop.imageUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { url ->
+                    if (!url.startsWith("https://", ignoreCase = true) || url.length > 500)
+                        return "Đường dẫn ảnh điểm dừng \"${stop.title}\" phải là URL HTTPS hợp lệ (tối đa 500 ký tự)."
+                }
             }
             return null
         }

@@ -87,6 +87,8 @@ abstract class TravelMateDatabase : RoomDatabase() {
         @Volatile
         private var instance: TravelMateDatabase? = null
 
+        private val scopedInstances = mutableMapOf<String, TravelMateDatabase>()
+
         fun getInstance(context: Context): TravelMateDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -95,5 +97,17 @@ abstract class TravelMateDatabase : RoomDatabase() {
                     DATABASE_NAME
                 ).build().also { instance = it }
             }
+
+        /** Trả về kho Room riêng biệt cho từng phạm vi danh tính (UID Firebase, demo hoặc khách). */
+        internal fun forDatabaseName(context: Context, dbName: String): TravelMateDatabase {
+            if (dbName == DATABASE_NAME) return getInstance(context)
+            return synchronized(scopedInstances) {
+                scopedInstances[dbName] ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    TravelMateDatabase::class.java,
+                    dbName
+                ).build().also { scopedInstances[dbName] = it }
+            }
+        }
     }
 }
