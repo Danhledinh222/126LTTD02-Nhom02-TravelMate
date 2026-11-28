@@ -38,9 +38,10 @@ import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.data.repository.TripHistoryData
 import com.example.travelmate.domain.validation.TripLifecycle
-import com.example.travelmate.data.local.seed.TripSamples
 import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.model.TripStop
+import com.example.travelmate.ui.trip.TripImages
+import com.example.travelmate.ui.trip.TripScreenRefresh
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.OnMapReadyCallback
@@ -79,6 +80,8 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
     private var systemTop = 0
     private var systemBottom = 0
     private var restoredCamera = false
+    private val tripRefresher = TripScreenRefresh()
+    private var mapDrawGeneration = 0
 
     companion object {
         const val EXTRA_AREA_ID = "area_id"
@@ -132,7 +135,24 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
 
     override fun onResume() {
         super.onResume()
-        if (::bottomCard.isInitialized) refreshData(fitCamera = false)
+        if (::bottomCard.isInitialized) {
+            val hadTripBefore = trip != null
+            refreshData(fitCamera = false)
+            val id = tripId
+            if (id != null) {
+                tripRefresher.refresh(this, id) {
+                    if (!isFinishing && !isDestroyed) refreshData(fitCamera = !hadTripBefore)
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        tripRefresher.invalidate()
+        mapDrawGeneration++
+        markers.clear()
+        pinCache.clear()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -298,6 +318,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         val rating: String,
         val price: String,
         val image: Int,
+        val imageUrl: String? = null,
         val latLng: LatLng?,
         val routeStop: TripMapData.Stop? = null,
         val order: Int? = null,
@@ -312,25 +333,51 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         val currentTrip = trip
         items = when {
             currentTrip != null -> TripMapData.stops(this, currentTrip, visitedOnly, selectedDay).mapIndexed { index, entry ->
-                PlaceMarkerData(entry.stop.id, entry.spec.id, "${index + 1}. ${entry.stop.title}",
-                    "Ngày ${entry.day + 1} · ${entry.stop.time} · ${if (entry.visited) "Đã tham quan" else "Kế hoạch"}",
-                    entry.spec.rating, if (entry.stop.cost == 0L) "Miễn phí" else TripDates.money(entry.stop.cost),
-                    entry.stop.image.takeIf { it != 0 } ?: entry.spec.image.takeIf { it != 0 } ?: TripSamples.cover(currentTrip),
-                    coordinates(entry.spec.latitude, entry.spec.longitude), entry, index + 1,
-                    "${entry.stop.title}, ${entry.spec.locationArea}")
+                PlaceMarkerData(
+                    key = entry.stop.id,
+                    id = entry.spec.id,
+                    name = "${index + 1}. ${entry.stop.title}",
+                    category = "Ngày ${entry.day + 1} · ${entry.stop.time} · ${if (entry.visited) "Đã tham quan" else "Kế hoạch"}",
+                    rating = entry.spec.rating,
+                    price = if (entry.stop.cost == 0L) "Miễn phí" else TripDates.money(entry.stop.cost),
+                    image = entry.stop.image.takeIf { it != 0 } ?: entry.spec.image.takeIf { it != 0 } ?: TripImages.coverFallback(currentTrip),
+                    imageUrl = entry.stop.imageUrl?.takeIf { it.isNotBlank() } ?: currentTrip.coverImageUrl,
+                    latLng = coordinates(entry.spec.latitude, entry.spec.longitude),
+                    routeStop = entry,
+                    order = index + 1,
+                    locationQuery = "${entry.stop.title}, ${entry.spec.locationArea}"
+                )
             }
             tripId != null -> emptyList()
             singlePlaceId != null -> listOfNotNull(singlePlaceId?.let { DestinationRepository.from(this).getDestination(it) }?.let { spec ->
-                PlaceMarkerData(spec.id, spec.id, spec.name, spec.category, spec.rating, spec.budget, spec.image,
-                    coordinates(spec.latitude, spec.longitude),
-                    locationQuery = "${spec.locationTitle.ifBlank { spec.name }}, ${spec.locationArea}")
+                PlaceMarkerData(
+                    key = spec.id,
+                    id = spec.id,
+                    name = spec.name,
+                    category = spec.category,
+                    rating = spec.rating,
+                    price = spec.budget,
+                    image = spec.image,
+                    imageUrl = null,
+                    latLng = coordinates(spec.latitude, spec.longitude),
+                    locationQuery = "${spec.locationTitle.ifBlank { spec.name }}, ${spec.locationArea}"
+                )
             })
             else -> {
                 val area = intent.getStringExtra(EXTRA_AREA_ID) ?: "da_nang"
                 DestinationRepository.from(this).mapDestinations(area, selectedFilter).map { spec ->
-                    PlaceMarkerData(spec.id, spec.id, spec.name, spec.highlights, spec.rating, spec.budget, spec.image,
-                        coordinates(spec.latitude, spec.longitude),
-                        locationQuery = "${spec.locationTitle.ifBlank { spec.name }}, ${spec.locationArea}")
+                    PlaceMarkerData(
+                        key = spec.id,
+                        id = spec.id,
+                        name = spec.name,
+                        category = spec.highlights,
+                        rating = spec.rating,
+                        price = spec.budget,
+                        image = spec.image,
+                        imageUrl = null,
+                        latLng = coordinates(spec.latitude, spec.longitude),
+                        locationQuery = "${spec.locationTitle.ifBlank { spec.name }}, ${spec.locationArea}"
+                    )
                 }
             }
         }
@@ -361,7 +408,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 }
             }
             pill.addView(ImageView(this).apply {
-                setImageResource(item.image)
+                TripImages.load(this, item.imageUrl, item.image, 160)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = ui.rounded(Color.WHITE, 13)
                 clipToOutline = true
@@ -392,7 +439,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         bottomCard.removeAllViews()
         val row = ui.row().apply { gravity = Gravity.TOP }
         row.addView(ImageView(this).apply {
-            setImageResource(data.image)
+            TripImages.load(this, data.imageUrl, data.image, 220)
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = ui.rounded(Color.WHITE, 14)
             clipToOutline = true
@@ -468,12 +515,16 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
 
     private fun showEmptyCard() {
         bottomCard.removeAllViews()
+        tripRefresher.showStatus(ui, bottomCard) {
+            val id = tripId ?: return@showStatus
+            tripRefresher.refresh(this, id) { if (!isFinishing && !isDestroyed) refreshData(fitCamera = true) }
+        }
         val message = when {
-            tripId != null && trip == null -> "Không tìm thấy chuyến đi."
+            tripId != null && trip == null -> if (tripRefresher.isLoading || tripRefresher.error != null) "" else "Không tìm thấy chuyến đi."
             visitedOnly -> "Chưa ghi nhận địa điểm tham quan${if (selectedDay >= 0) " trong Ngày ${selectedDay + 1}" else ""}."
             else -> "Không có địa điểm trong lựa chọn này."
         }
-        bottomCard.addView(ui.text(message, 13f, color = ProfileUi.MUTED))
+        if (message.isNotEmpty()) bottomCard.addView(ui.text(message, 13f, color = ProfileUi.MUTED))
         cardScroll.visibility = View.VISIBLE
     }
 
@@ -506,6 +557,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
 
     private fun drawMap(fitCamera: Boolean) {
         val map = googleMap ?: return
+        val drawGen = ++mapDrawGeneration
         map.clear()
         markers.clear()
         items.forEach { item ->
@@ -517,9 +569,28 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
             }
             val cacheKey = "${item.image}:$color:${item.order}"
             val icon = pinCache.getOrPut(cacheKey) { MapPinRenderer.createPhotoPin(this, item.image, color, item.order, 48f) }
-            map.addMarker(MarkerOptions().position(pos).title(item.name).snippet(item.category).icon(icon).anchor(.5f, 1f))?.let {
+            val marker = map.addMarker(MarkerOptions().position(pos).title(item.name).snippet(item.category).icon(icon).anchor(.5f, 1f))?.also {
                 it.tag = item
                 markers[item.key] = it
+            }
+            val url = item.imageUrl?.takeIf { it.isNotBlank() }
+            if (marker != null && url != null) {
+                val urlKey = "url:$url:$color:${item.order}"
+                val cached = pinCache[urlKey]
+                if (cached != null) {
+                    marker.setIcon(cached)
+                } else {
+                    TripImages.fetchBitmapAsync(url, 160) { bitmap ->
+                        if (bitmap != null && drawGen == mapDrawGeneration && !isFinishing && !isDestroyed && googleMap === map && markers[item.key] === marker) {
+                            val pin = MapPinRenderer.createPhotoPin(this, bitmap, item.image, color, item.order, 48f)
+                            pinCache[urlKey] = pin
+                            try {
+                                marker.setIcon(pin)
+                            } catch (_: IllegalArgumentException) {
+                            }
+                        }
+                    }
+                }
             }
         }
         if (trip != null) {

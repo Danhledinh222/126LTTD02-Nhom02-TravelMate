@@ -30,6 +30,7 @@ class MyJournalsActivity : AppCompatActivity() {
     private var scroll: ScrollView? = null
     private var scrollY = 0
     private var activeSheet: BottomSheetDialog? = null
+    private val tripRefresher = TripScreenRefresh()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +44,9 @@ class MyJournalsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         scrollY = scroll?.scrollY ?: scrollY
-        render()
+        tripRefresher.refresh(this) {
+            if (!isFinishing && !isDestroyed) render()
+        }
     }
 
     override fun onPause() {
@@ -58,6 +61,7 @@ class MyJournalsActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        tripRefresher.invalidate()
         activeSheet?.dismiss()
         super.onDestroy()
     }
@@ -106,6 +110,9 @@ class MyJournalsActivity : AppCompatActivity() {
         ui.addGap(body, 18)
 
         val list = ui.column().apply { id = R.id.journal_browse_trip_list }
+        tripRefresher.showStatus(ui, list) {
+            tripRefresher.refresh(this) { if (!isFinishing && !isDestroyed) render() }
+        }
         if (shown.isEmpty()) {
             list.addView(emptyCollection(collection.isEmpty()))
         } else {
@@ -196,7 +203,7 @@ class MyJournalsActivity : AppCompatActivity() {
             addView(ui.row().apply {
                 gravity = Gravity.TOP
                 addView(ImageView(this@MyJournalsActivity).apply {
-                    setImageResource(TripSamples.cover(trip))
+                    TripImages.loadCover(this, trip, 240)
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(JournalUi.MINT, 14)
                     clipToOutline = true
@@ -310,7 +317,7 @@ class MyJournalsActivity : AppCompatActivity() {
                     tag = "journal_trip_choice:${trip.id}"
                     addView(ui.row().apply {
                         addView(ImageView(this@MyJournalsActivity).apply {
-                            setImageResource(TripSamples.cover(trip))
+                            TripImages.loadCover(this, trip, 200)
                             scaleType = ImageView.ScaleType.CENTER_CROP
                             background = ui.rounded(JournalUi.MINT, 12)
                             clipToOutline = true

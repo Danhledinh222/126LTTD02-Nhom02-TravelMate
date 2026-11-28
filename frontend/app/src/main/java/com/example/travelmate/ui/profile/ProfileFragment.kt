@@ -23,7 +23,10 @@ import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
+import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.ui.trip.ManualTripActivity
+import com.example.travelmate.ui.trip.TripImages
+import com.example.travelmate.ui.trip.TripScreenRefresh
 
 /** Bảng điều khiển cá nhân do NavHost của MainActivity chứa. */
 class ProfileFragment : Fragment() {
@@ -32,6 +35,7 @@ class ProfileFragment : Fragment() {
     private val ui: ProfileUi get() = checkNotNull(profileUi) { "Profile view is not available" }
     private var content: LinearLayout? = null
     private var scroll: NestedScrollView? = null
+    private val tripRefresher = TripScreenRefresh()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,7 +86,13 @@ class ProfileFragment : Fragment() {
         val scroll = scroll ?: return
         val y = if (scroll.scrollY > 0) scroll.scrollY else viewModel.scrollY
         viewModel.refresh()
-        render()
+        tripRefresher.refresh(requireContext()) {
+            if (!isAdded || view == null || this.scroll == null) return@refresh
+            viewModel.refresh()
+            val currentY = this.scroll?.scrollY ?: 0
+            render()
+            this.scroll?.post { this.scroll?.scrollTo(0, currentY) }
+        }
         scroll.post {
             if (this.scroll === scroll) {
                 scroll.scrollTo(0, y)
@@ -98,6 +108,7 @@ class ProfileFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        tripRefresher.invalidate()
         viewModel.setScrollY(scroll?.scrollY ?: viewModel.scrollY)
         scroll = null
         content = null
@@ -214,12 +225,11 @@ class ProfileFragment : Fragment() {
         val upcomingTrips = dashboard.upcoming
         val nextTrip = upcomingTrips.firstOrNull()
         if (nextTrip != null) {
-            val coverRes = com.example.travelmate.data.local.seed.TripSamples.cover(nextTrip)
             content.addView(ui.card(12).apply {
                 background = ui.rounded(Color.WHITE, 18, 0xFFDFECEA.toInt())
                 val row = ui.row()
                 row.addView(ImageView(requireContext()).apply {
-                    setImageResource(coverRes)
+                    com.example.travelmate.ui.trip.TripImages.loadCover(this, nextTrip, 250)
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(ProfileUi.PALE, 14)
                     clipToOutline = true
@@ -267,8 +277,23 @@ class ProfileFragment : Fragment() {
         }
         ui.addGap(content, 12)
         content.addView(ui.action("Tạo chuyến đi mới") { startActivity(ManualTripActivity.intent(requireContext())) })
-        ui.addGap(content, 16)
-        content.addView(ui.text("Dữ liệu hành trình được lưu trên thiết bị này.", 11f, color = ProfileUi.MUTED))
+        if (TripRepository.from(requireContext()).isFirebaseSessionActive()) {
+            if (tripRefresher.error != null || tripRefresher.isLoading) {
+                ui.addGap(content, 10)
+                tripRefresher.showStatus(ui, content) {
+                    tripRefresher.refresh(requireContext()) {
+                        if (!isAdded || view == null || scroll == null) return@refresh
+                        viewModel.refresh()
+                        val currentY = scroll?.scrollY ?: 0
+                        render()
+                        scroll?.post { scroll?.scrollTo(0, currentY) }
+                    }
+                }
+            }
+        } else {
+            ui.addGap(content, 16)
+            content.addView(ui.text("Dữ liệu hành trình được lưu trên thiết bị này.", 11f, color = ProfileUi.MUTED))
+        }
     }
 
     private fun dashboard() {

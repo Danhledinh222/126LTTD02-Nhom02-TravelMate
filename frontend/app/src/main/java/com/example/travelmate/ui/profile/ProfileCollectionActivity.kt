@@ -22,6 +22,8 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import com.example.travelmate.ui.trip.ManualTripActivity
+import com.example.travelmate.ui.trip.TripImages
+import com.example.travelmate.ui.trip.TripScreenRefresh
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.data.local.seed.TripCatalog
 import com.example.travelmate.core.util.TripDates
@@ -31,15 +33,21 @@ class ProfileCollectionActivity : AppCompatActivity() {
     private lateinit var ui: ProfileUi
     private lateinit var destinationRepository: DestinationRepository
     private lateinit var reviewRepository: ReviewRepository
-    private lateinit var tripRepository: TripRepository
+    private val tripRepository: TripRepository get() = TripRepository.from(this)
+    private var boundScopeKey: String? = null
     private var page = PAGE_SAVED
+    private val tripRefresher = TripScreenRefresh()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
         destinationRepository = DestinationRepository.from(this)
         reviewRepository = ReviewRepository.from(this)
-        tripRepository = TripRepository.from(this)
+        boundScopeKey = savedInstanceState?.getString("bound_scope_key") ?: tripRepository.storageScopeKey
+        if (savedInstanceState != null && (!tripRepository.isScopeCurrent() || boundScopeKey != tripRepository.storageScopeKey)) {
+            finish()
+            return
+        }
         page = (savedInstanceState?.getString(KEY_PAGE) ?: intent.getStringExtra(EXTRA_PAGE))
             ?.takeIf { it in PAGES } ?: PAGE_SAVED
         attachReviewCallback()
@@ -48,12 +56,28 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!tripRepository.isScopeCurrent() || boundScopeKey != tripRepository.storageScopeKey) {
+            finish()
+            return
+        }
         // Mục yêu thích, lượt ghé thăm và đánh giá có thể đã thay đổi trên màn hình địa điểm.
-        render()
+        if (page == PAGE_TRIPS) {
+            tripRefresher.refresh(this) {
+                if (!isFinishing && !isDestroyed) render()
+            }
+        } else {
+            render()
+        }
         attachReviewCallback()
     }
 
+    override fun onDestroy() {
+        tripRefresher.invalidate()
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("bound_scope_key", boundScopeKey)
         outState.putString(KEY_PAGE, page)
         super.onSaveInstanceState(outState)
     }
@@ -203,11 +227,19 @@ class ProfileCollectionActivity : AppCompatActivity() {
     }
 
     private fun showTrips(content: LinearLayout) {
-        subtitle(content, "Những chuyến đi đã lưu trên thiết bị")
+        val signedIn = tripRepository.isFirebaseSessionActive()
+        subtitle(content, if (signedIn) "Những chuyến đi được đồng bộ trên tài khoản của bạn" else "Những chuyến đi đã lưu trên thiết bị")
+        tripRefresher.showStatus(ui, content) {
+            tripRefresher.refresh(this) { if (!isFinishing && !isDestroyed) render() }
+        }
         val trips = tripRepository.allTrips()
         val manualNames = trips.map { it.name.trim().lowercase(Locale.ROOT) }.toSet()
-        val legacyNames = destinationRepository.legacyTripNames()
-            .filterNot { it.lowercase(Locale.ROOT) in manualNames }.sorted()
+        val legacyNames = if (signedIn) {
+            emptyList()
+        } else {
+            destinationRepository.legacyTripNames()
+                .filterNot { it.lowercase(Locale.ROOT) in manualNames }.sorted()
+        }
         section(content, "Chuyến đi của bạn", trips.size + legacyNames.size)
         if (trips.isEmpty() && legacyNames.isEmpty()) {
             emptyState(content, "Chưa có chuyến đi được lưu", "Tạo chuyến đi thủ công, chọn ngày đi và điểm dừng rồi lưu lịch trình của bạn.", showExplore = false)
@@ -215,12 +247,16 @@ class ProfileCollectionActivity : AppCompatActivity() {
             // Mỗi lịch trình tạo thủ công có định danh riêng, ngay cả khi hai chuyến đi trùng tên.
             trips.forEach { trip ->
                 val card = ui.card(12)
-                val image = trip.stops.firstOrNull()?.image
-                    ?: destinationRepository.places().firstOrNull { it.id == trip.destinationId }?.image
-                if (image != null) {
-                    card.addView(thumbnail(image, 16), LinearLayout.LayoutParams(-1, ui.dp(168)))
-                    ui.addGap(card, 12)
-                }
+                val fallback = trip.stops.firstOrNull()?.image?.takeIf { it != 0 }
+                    ?: destinationRepository.places().firstOrNull { it.id == trip.destinationId }?.image?.takeIf { it != 0 }
+                    ?: TripImages.coverFallback(trip)
+                card.addView(ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = ui.rounded(SURFACE, 16)
+                    clipToOutline = true
+                    TripImages.load(this, trip.coverImageUrl, fallback, 600)
+                }, LinearLayout.LayoutParams(-1, ui.dp(168)))
+                ui.addGap(card, 12)
                 card.addView(ui.text(trip.name, 18f, true), fullWidth())
                 ui.addGap(card, 5)
                 card.addView(ui.text(trip.destinationName, 13f, color = MUTED), fullWidth())
@@ -263,7 +299,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
         content.addView(ui.action("Tạo chuyến đi mới") { createTrip() }, fullWidth())
         ui.addGap(content, 12)
         content.addView(ui.text("Lưu lịch trình không tự đánh dấu địa điểm là đã ghé hoặc chuyến đi là đã hoàn thành.", 12f, color = MUTED), fullWidth())
-        localNote(content)
+        if (!signedIn) localNote(content)
     }
 
     private fun tripDate(value: String): String = try {

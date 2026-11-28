@@ -3,6 +3,8 @@ import com.example.travelmate.domain.model.DestinationSpec
 
 import com.example.travelmate.data.local.seed.DiscoveryCatalog
 import com.example.travelmate.data.repository.TripMapData
+import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.ui.trip.TripImages
 import com.example.travelmate.ui.map.MapPinRenderer
 import com.example.travelmate.ui.profile.ProfileUi
 import android.content.Context
@@ -33,6 +35,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
     private var started = false
     private var resumed = false
     private var hasMapContent = true
+    private var renderGeneration = 0
     private var render: (GoogleMap) -> Unit = ::renderArea
     private val message = TextView(context).apply {
         textSize = 11f
@@ -89,6 +92,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
     }
 
     private fun releaseMap() {
+        renderGeneration++
         observer?.let { owner?.lifecycle?.removeObserver(it) }
         observer = null
         owner = null
@@ -112,9 +116,10 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
     // Để thẻ native chứa bản đồ xử lý lượt nhấn và vùng cuộn bên ngoài xử lý thao tác kéo.
     override fun onInterceptTouchEvent(ev: MotionEvent?) = true
 
-    fun showAreaPlaces() { render = ::renderArea; googleMap?.let(render) }
+    fun showAreaPlaces() { renderGeneration++; render = ::renderArea; googleMap?.let(render) }
 
     fun showSinglePlace(spec: DestinationSpec) {
+        renderGeneration++
         val pos = coordinates(spec.latitude, spec.longitude)
         fun showAvailability() {
             showMap(pos != null)
@@ -136,6 +141,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
     }
 
     fun showTripRoute(trip: ManualTrip, selectedDay: Int = -1, visitedOnly: Boolean = false) {
+        val generation = ++renderGeneration
         render = { map ->
             map.clear()
             val entries = TripMapData.stops(context, trip, visitedOnly, selectedDay)
@@ -149,9 +155,24 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
                 if (previousDay != entry.day || segments.isEmpty()) segments.add(mutableListOf())
                 segments.last().add(pos)
                 previousDay = entry.day
-                map.addMarker(MarkerOptions().position(pos).title("${index + 1}. ${entry.stop.title}")
-                    .icon(MapPinRenderer.createPhotoPin(context, entry.stop.image.takeIf { it != 0 } ?: entry.spec.image.takeIf { it != 0 } ?: com.example.travelmate.data.local.seed.TripSamples.cover(trip),
-                        when { index == 0 -> 0xFFC04B22.toInt(); entry.visited -> 0xFF2B7A3E.toInt(); else -> ProfileUi.TEAL }, badgeNumber = index + 1, sizeDp = 40f)))
+                val borderColor = when {
+                    index == 0 -> 0xFFC04B22.toInt()
+                    entry.visited -> 0xFF2B7A3E.toInt()
+                    else -> ProfileUi.TEAL
+                }
+                val fallbackRes = entry.stop.image.takeIf { it != 0 }
+                    ?: entry.spec.image.takeIf { it != 0 }
+                    ?: TripImages.coverFallback(trip)
+                val marker = map.addMarker(MarkerOptions().position(pos).title("${index + 1}. ${entry.stop.title}")
+                    .icon(MapPinRenderer.createPhotoPin(context, fallbackRes, borderColor, badgeNumber = index + 1, sizeDp = 40f)))
+                val imageUrl = entry.stop.imageUrl?.takeIf { it.isNotBlank() } ?: trip.coverImageUrl
+                if (marker != null && !imageUrl.isNullOrBlank()) {
+                    TripImages.fetchBitmapAsync(imageUrl, 160) { bitmap ->
+                        if (bitmap != null && generation == renderGeneration && isAttachedToWindow && googleMap === map) {
+                            marker.setIcon(MapPinRenderer.createPhotoPin(context, bitmap, fallbackRes, borderColor, badgeNumber = index + 1, sizeDp = 40f))
+                        }
+                    }
+                }
             }
             segments.filter { it.size >= 2 }.forEach {
                 map.addPolyline(PolylineOptions().addAll(it).width(3 * resources.displayMetrics.density).color(ProfileUi.TEAL))

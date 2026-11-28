@@ -43,6 +43,12 @@ class JournalEditActivity : AppCompatActivity() {
 
     private lateinit var ui: ProfileUi
     private lateinit var journalRepository: JournalRepository
+    private lateinit var tripRepository: TripRepository
+    private var boundScopeKey: String? = null
+    private var restoredTitle: String? = null
+    private var restoredBody: String? = null
+    private var tripLoadGeneration = 0
+    private var editorBuilt = false
 
     private var tripId: String = ""
     private var entryId: String? = null
@@ -83,29 +89,31 @@ class JournalEditActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
+        tripRepository = TripRepository.from(this)
+        boundScopeKey = if (savedInstanceState?.containsKey(KEY_TRIP_SCOPE) == true) {
+            savedInstanceState.getString(KEY_TRIP_SCOPE)
+        } else tripRepository.storageScopeKey
+        if (!isBoundToCurrentTripScope()) {
+            finish()
+            return
+        }
         journalRepository = JournalRepository.from(this)
 
         tripId = savedInstanceState?.getString(KEY_TRIP_ID)
             ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
         entryId = savedInstanceState?.getString(KEY_ENTRY_ID)
             ?: intent.getStringExtra(EXTRA_ENTRY_ID)
-
-        trip = TripRepository.from(this).resolveTrip(tripId)
-        if (trip == null) {
-            Toast.makeText(this, "Không tìm thấy chuyến đi.", Toast.LENGTH_SHORT).show()
-            finish()
-            return
-        }
-
         returnToTrip = savedInstanceState?.getBoolean(KEY_RETURN_TO_TRIP, false)
             ?: intent.getBooleanExtra(EXTRA_RETURN_TO_TRIP, false)
+        restoredTitle = savedInstanceState?.getString(KEY_TITLE)
+        restoredBody = savedInstanceState?.getString(KEY_BODY)
 
         importer = ViewModelProvider(this)[JournalPhotoImports::class.java]
         importer.result.observe(this) { result ->
             if (result != null) {
                 if (result.photos.isNotEmpty()) {
                     photos.addAll(result.photos)
-                    renderPhotos()
+                    if (::photosContainer.isInitialized) renderPhotos()
                 }
                 if (result.failed > 0) {
                     Toast.makeText(this, "Không thể tải ${result.failed} ảnh. Vui lòng thử lại.", Toast.LENGTH_SHORT).show()
@@ -128,16 +136,9 @@ class JournalEditActivity : AppCompatActivity() {
             }
         }
 
-        // Khi sửa bài đã có, không gán lại liên kết từ dữ liệu điền sẵn của bên gọi (kể cả nhật ký cũ
-        // chưa liên kết). Chỉ bài mới nhận định danh điểm dừng được truyền vào rõ ràng.
         stopId = if (originalEntry != null) originalEntry?.stopId
             else if (savedInstanceState?.containsKey(KEY_STOP_ID) == true) savedInstanceState.getString(KEY_STOP_ID)
             else intent.getStringExtra(EXTRA_STOP_ID)
-        if (originalEntry == null && stopId != null && trip?.stops?.none { it.id == stopId } == true) {
-            Toast.makeText(this, "Điểm dừng không còn trong lịch trình. Vui lòng chọn lại điểm dừng.", Toast.LENGTH_SHORT).show()
-            finish()
-            return
-        }
 
         if (savedInstanceState != null) {
             experienceDate = savedInstanceState.getString(KEY_DATE, "")
@@ -167,28 +168,153 @@ class JournalEditActivity : AppCompatActivity() {
             }
         })
 
-        buildLayout(savedInstanceState)
+        val localTrip = tripRepository.resolveTrip(tripId)
+        if (localTrip != null) {
+            if (!initializeWithTrip(localTrip)) return
+            if (tripRepository.isFirebaseSessionActive()) {
+                val request = ++tripLoadGeneration
+                tripRepository.loadTripDetailAsync(tripId) { result ->
+                    if (request != tripLoadGeneration || isFinishing || isDestroyed || !isBoundToCurrentTripScope()) {
+                        return@loadTripDetailAsync
+                    }
+                    if (result is TripRepository.RemoteOpResult.Success) {
+                        trip = result.data.trip
+                    }
+                }
+            }
+        } else if (tripRepository.isFirebaseSessionActive() && tripId.isNotBlank()) {
+            loadMissingTripAsync()
+        } else {
+            Toast.makeText(this, "Không tìm thấy chuyến đi.", Toast.LENGTH_SHORT).show()
+            finish()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isBoundToCurrentTripScope()) {
+            finish()
+        }
+    }
+
+    override fun onDestroy() {
+        tripLoadGeneration++
+        super.onDestroy()
+    }
+
+    private fun isBoundToCurrentTripScope(): Boolean =
+        tripRepository.isScopeCurrent() && boundScopeKey == tripRepository.storageScopeKey
+
+    private fun initializeWithTrip(loadedTrip: ManualTrip): Boolean {
+        trip = loadedTrip
+        // Khi sửa bài đã có, không gán lại liên kết từ dữ liệu điền sẵn của bên gọi (kể cả nhật ký cũ
+        // chưa liên kết). Chỉ bài mới nhận định danh điểm dừng được truyền vào rõ ràng.
+        if (originalEntry == null && stopId != null && loadedTrip.stops.none { it.id == stopId }) {
+            Toast.makeText(this, "Điểm dừng không còn trong lịch trình. Vui lòng chọn lại điểm dừng.", Toast.LENGTH_SHORT).show()
+            finish()
+            return false
+        }
+        editorBuilt = true
+        buildLayout()
+        return true
+    }
+
+    private fun loadMissingTripAsync() {
+        val request = ++tripLoadGeneration
+        showTripLoadState(loading = true, message = "Đang tải thông tin chuyến đi...")
+        tripRepository.loadTripDetailAsync(tripId) { result ->
+            if (request != tripLoadGeneration || isFinishing || isDestroyed) return@loadTripDetailAsync
+            if (!isBoundToCurrentTripScope()) {
+                finish()
+                return@loadTripDetailAsync
+            }
+            when (result) {
+                is TripRepository.RemoteOpResult.Success -> {
+                    initializeWithTrip(result.data.trip)
+                }
+                is TripRepository.RemoteOpResult.Error -> {
+                    if (result.isNotFound) {
+                        Toast.makeText(this, "Không tìm thấy chuyến đi.", Toast.LENGTH_SHORT).show()
+                        finish()
+                    } else {
+                        showTripLoadState(loading = false, message = result.message)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showTripLoadState(loading: Boolean, message: String) {
+        val root = ui.column().apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(ProfileUi.PALE)
+        }
+        val topBar = ui.row().apply {
+            setBackgroundColor(Color.WHITE)
+            minimumHeight = ui.dp(64)
+            setPadding(ui.dp(16), ui.dp(8), ui.dp(20), ui.dp(8))
+            addView(FrameLayout(this@JournalEditActivity).apply {
+                id = R.id.journal_back
+                layoutParams = LinearLayout.LayoutParams(ui.dp(48), ui.dp(48))
+                contentDescription = "Quay lại"
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                isFocusable = true
+                background = ui.rounded(0xFFF5FAF8.toInt(), 14)
+                setOnClickListener { finish() }
+                addView(ui.icon(R.drawable.ic_arrow_back, 21),
+                    FrameLayout.LayoutParams(ui.dp(21), ui.dp(21), Gravity.CENTER))
+            })
+            addView(ui.text(if (originalEntry != null) "Chỉnh sửa nhật ký" else "Viết nhật ký", 20f, true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(8) }
+            })
+        }
+        root.addView(topBar)
+        val body = ui.column().apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(24))
+        }
+        if (loading) {
+            body.addView(android.widget.ProgressBar(this))
+            ui.addGap(body, 14)
+        }
+        body.addView(ui.text(message, 14.5f, !loading, if (loading) ProfileUi.MUTED else ProfileUi.INK).apply {
+            gravity = Gravity.CENTER
+        })
+        if (!loading) {
+            ui.addGap(body, 16)
+            body.addView(ui.action("Thử lại") { loadMissingTripAsync() })
+            ui.addGap(body, 10)
+            body.addView(ui.text("Quay lại", 14f, true, ProfileUi.TEAL).apply {
+                gravity = Gravity.CENTER
+                minHeight = ui.dp(44)
+                isFocusable = true
+                setOnClickListener { finish() }
+            })
+        }
+        root.addView(body)
+        setContentView(root)
+        ui.insets(root)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(KEY_TRIP_SCOPE, boundScopeKey)
         outState.putString(KEY_TRIP_ID, tripId)
         outState.putString(KEY_ENTRY_ID, entryId)
         outState.putString(KEY_STOP_ID, stopId)
         outState.putBoolean(KEY_RETURN_TO_TRIP, returnToTrip)
         outState.putString(KEY_DATE, experienceDate)
         outState.putString(KEY_EMOTION, selectedEmotion)
-        if (::titleInput.isInitialized) {
-            outState.putString(KEY_TITLE, titleInput.text.toString())
-        }
-        if (::bodyInput.isInitialized) {
-            outState.putString(KEY_BODY, bodyInput.text.toString())
-        }
+        val titleToSave = if (::titleInput.isInitialized) titleInput.text.toString() else restoredTitle
+        if (titleToSave != null) outState.putString(KEY_TITLE, titleToSave)
+        val bodyToSave = if (::bodyInput.isInitialized) bodyInput.text.toString() else restoredBody
+        if (bodyToSave != null) outState.putString(KEY_BODY, bodyToSave)
         outState.putStringArrayList(KEY_PHOTOS, ArrayList(photos))
         pendingCameraUri?.let { outState.putString(KEY_PENDING_CAMERA_URI, it.toString()) }
     }
 
-    private fun buildLayout(savedInstanceState: Bundle?) {
+    private fun buildLayout() {
         val root = ui.column().apply {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(ProfileUi.PALE)
@@ -309,7 +435,7 @@ class JournalEditActivity : AppCompatActivity() {
         content.addView(ui.text("Tiêu đề", 14f, true))
         ui.addGap(content, 6)
 
-        val initialTitle = savedInstanceState?.getString(KEY_TITLE)
+        val initialTitle = restoredTitle
             ?: originalEntry?.title
             ?: intent.getStringExtra(EXTRA_INITIAL_TITLE).orEmpty()
         titleInput = EditText(this).apply {
@@ -332,7 +458,7 @@ class JournalEditActivity : AppCompatActivity() {
         content.addView(ui.text("Nội dung nhật ký", 14f, true))
         ui.addGap(content, 6)
 
-        val initialBody = savedInstanceState?.getString(KEY_BODY)
+        val initialBody = restoredBody
             ?: originalEntry?.body ?: ""
         bodyInput = EditText(this).apply {
             id = R.id.journal_body_input
@@ -759,6 +885,10 @@ class JournalEditActivity : AppCompatActivity() {
     }
 
     private fun checkUnsavedAndExit() {
+        if (!editorBuilt) {
+            finish()
+            return
+        }
         if (importer.busy.value == true) {
             Toast.makeText(this, "Đang xử lý ảnh, vui lòng đợi trong giây lát...", Toast.LENGTH_SHORT).show()
             return
@@ -784,6 +914,7 @@ class JournalEditActivity : AppCompatActivity() {
         const val EXTRA_INITIAL_DATE = "extra_initial_date"
         const val EXTRA_INITIAL_TITLE = "extra_initial_title"
 
+        private const val KEY_TRIP_SCOPE = "key_trip_scope"
         private const val KEY_RETURN_TO_TRIP = "key_return_to_trip"
         private const val KEY_TRIP_ID = "key_trip_id"
         private const val KEY_ENTRY_ID = "key_entry_id"

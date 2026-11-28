@@ -31,6 +31,7 @@ import com.example.travelmate.domain.model.DestinationReview
 import com.example.travelmate.ui.review.ReviewsActivity
 import com.example.travelmate.ui.review.WriteReviewSheet
 import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.ui.trip.ManualTripActivity
 import com.example.travelmate.core.util.TripDates
@@ -46,6 +47,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     private val hostIntent: Intent get() = requireActivity().intent
     private val editorMode: Boolean get() = hostIntent.getBooleanExtra(DestinationDetailActivity.EXTRA_EDITOR, false)
     private var crossRegionDialog: androidx.appcompat.app.AlertDialog? = null
+    private var loadingTripPicker = false
     private val relatedDetail = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (editorMode && result.resultCode == Activity.RESULT_OK) {
             requireActivity().setResult(Activity.RESULT_OK, result.data)
@@ -99,6 +101,14 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         updateVisitedUi()
         updateReviewUi()
         updateAddUi()
+        if (model.isFirebaseSession && !editorMode) {
+            val contextTripId = hostIntent.getStringExtra(DestinationDetailActivity.EXTRA_CONTEXT_TRIP)
+            if (contextTripId != null) {
+                model.loadTripDetailAsync(contextTripId) {
+                    if (isBindingAvailable) updateAddUi()
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -295,8 +305,34 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             requireActivity().finish()
             return
         }
+        if (loadingTripPicker || model.isMutatingTrip) {
+            showMessage("Đang cập nhật lịch trình, vui lòng đợi.")
+            return
+        }
         val contextTripId = hostIntent.getStringExtra(DestinationDetailActivity.EXTRA_CONTEXT_TRIP)
         if (contextTripId != null && !pickAnotherTrip) {
+            if (model.isFirebaseSession) {
+                loadingTripPicker = true
+                model.loadTripDetailAsync(contextTripId) { result ->
+                    loadingTripPicker = false
+                    if (!isBindingAvailable) return@loadTripDetailAsync
+                    when (result) {
+                        is TripRepository.RemoteOpResult.Success -> {
+                            updateAddUi()
+                            selectTrip(result.data.trip)
+                        }
+                        is TripRepository.RemoteOpResult.Error -> {
+                            val cached = model.findTrip(contextTripId)
+                            if (cached != null && !result.isNotFound) {
+                                selectTrip(cached)
+                            } else {
+                                showMessage(result.message)
+                            }
+                        }
+                    }
+                }
+                return
+            }
             val trip = model.findContextTrip(contextTripId)
             if (trip == null) {
                 showMessage("Chuyến đi mẫu hoặc đã xóa không thể chỉnh sửa. Hãy tạo bản sao từ màn chuyến đi.")
@@ -311,6 +347,27 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             }
             return
         }
+        if (model.isFirebaseSession) {
+            loadingTripPicker = true
+            model.refreshTripsAsync { result ->
+                loadingTripPicker = false
+                if (!isBindingAvailable) return@refreshTripsAsync
+                if (result is TripRepository.RemoteOpResult.Error) {
+                    val cached = model.availableTrips()
+                    if (cached.isEmpty()) {
+                        showMessage(result.message)
+                        return@refreshTripsAsync
+                    }
+                    showMessage(result.message)
+                }
+                presentTripChooser()
+            }
+            return
+        }
+        presentTripChooser()
+    }
+
+    private fun presentTripChooser() {
         val generation = model.beginTripChoice(STEP_CHOOSE_TRIP)
         val trips = model.availableTrips()
         val placeArea = spec.areaId?.takeIf { it.isNotBlank() }
@@ -368,15 +425,22 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
                 title = "Ngày ${day + 1}", subtitle = "$dayDate · Hiện có $currentDayStops điểm đến",
                 icon = R.drawable.ic_calendar
             ) {
-                val result = model.addSpecToTrip(trip.id, day)
-                showMessage(when (result) {
-                    PlaceTripActions.Result.ADDED -> "Đã thêm ${spec.name} vào ${trip.name}, ngày ${day + 1}"
-                    PlaceTripActions.Result.DUPLICATE -> "Địa điểm đã có trong chuyến đi"
-                    PlaceTripActions.Result.PAST -> "Không thể thêm địa điểm vào chuyến đi đã kết thúc"
-                    PlaceTripActions.Result.MISSING -> "Chuyến đi không còn tồn tại"
-                    PlaceTripActions.Result.INVALID -> "Chưa thể lưu thay đổi. Vui lòng thử lại."
-                })
-                updateAddUi()
+                if (model.isMutatingTrip) {
+                    showMessage("Đang thêm địa điểm vào lịch trình...")
+                    return@Choice
+                }
+                val targetName = spec.name
+                model.addSpecToTripAsync(trip.id, day) { outcome ->
+                    if (!isBindingAvailable) return@addSpecToTripAsync
+                    showMessage(when (outcome.result) {
+                        PlaceTripActions.Result.ADDED -> "Đã thêm $targetName vào ${trip.name}, ngày ${day + 1}"
+                        PlaceTripActions.Result.DUPLICATE -> "Địa điểm đã có trong chuyến đi"
+                        PlaceTripActions.Result.PAST -> "Không thể thêm địa điểm vào chuyến đi đã kết thúc"
+                        PlaceTripActions.Result.MISSING -> outcome.message ?: "Chuyến đi không còn tồn tại"
+                        PlaceTripActions.Result.INVALID -> outcome.message ?: "Chưa thể lưu thay đổi. Vui lòng thử lại."
+                    })
+                    updateAddUi()
+                }
             }
         }
         AppChoiceSheet.show(

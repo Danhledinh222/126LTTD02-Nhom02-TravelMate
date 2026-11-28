@@ -15,9 +15,9 @@ import java.util.Calendar
 
 /** Trạng thái chi tiết được lưu và dữ liệu điểm đến không phụ thuộc vào vòng đời view của fragment. */
 class DestinationDetailViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = DestinationRepository.from(application)
-    private val reviewRepository = ReviewRepository.from(application)
-    private val tripRepository = TripRepository.from(application)
+    private val repository: DestinationRepository get() = DestinationRepository.from(getApplication())
+    private val reviewRepository: ReviewRepository get() = ReviewRepository.from(getApplication())
+    private val tripRepository: TripRepository get() = TripRepository.from(getApplication())
     private val placeTripActions = PlaceTripActions(application)
 
     var spec: DestinationSpec? = null
@@ -28,6 +28,9 @@ class DestinationDetailViewModel(application: Application) : AndroidViewModel(ap
         private set
     var tripChoiceStep: String? = null
     var pendingTripId: String? = null
+    var isMutatingTrip = false
+        private set
+    val isFirebaseSession: Boolean get() = tripRepository.isFirebaseSessionActive()
     private var tripChoiceGeneration = 0
 
     fun load(id: String): DestinationSpec? {
@@ -70,9 +73,32 @@ class DestinationDetailViewModel(application: Application) : AndroidViewModel(ap
     fun tripContainsSpec(trip: ManualTrip): Boolean =
         spec?.let { placeTripActions.contains(trip, it) } ?: false
 
-    fun addSpecToTrip(tripId: String, day: Int): PlaceTripActions.Result {
-        val current = spec ?: return PlaceTripActions.Result.INVALID
-        return placeTripActions.add(tripId, current, day)
+    fun refreshTripsAsync(onResult: (TripRepository.RemoteOpResult<List<ManualTrip>>) -> Unit) {
+        tripRepository.refreshTripsAsync(onResult)
+    }
+
+    fun loadTripDetailAsync(
+        tripId: String,
+        onResult: (TripRepository.RemoteOpResult<TripRepository.TripDetailSnapshot>) -> Unit
+    ) {
+        tripRepository.loadTripDetailAsync(tripId, onResult)
+    }
+
+    fun addSpecToTripAsync(
+        tripId: String,
+        day: Int,
+        onResult: (PlaceTripActions.Outcome) -> Unit
+    ) {
+        val current = spec ?: run {
+            onResult(PlaceTripActions.Outcome(PlaceTripActions.Result.INVALID))
+            return
+        }
+        if (isMutatingTrip) return
+        isMutatingTrip = true
+        placeTripActions.addAsync(tripId, current, day) { outcome ->
+            isMutatingTrip = false
+            onResult(outcome)
+        }
     }
 
     fun beginTripChoice(step: String, tripId: String? = null): Int {

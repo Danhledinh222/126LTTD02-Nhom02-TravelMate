@@ -34,9 +34,30 @@ object MapPinRenderer {
         return BitmapDescriptorFactory.fromBitmap(createPhotoBitmap(context, imageRes, borderColor, badgeNumber, sizeDp))
     }
 
+    fun createPhotoPin(
+        context: Context,
+        bitmap: Bitmap?,
+        fallbackRes: Int,
+        borderColor: Int = ProfileUi.TEAL,
+        badgeNumber: Int? = null,
+        sizeDp: Float = 46f
+    ): BitmapDescriptor {
+        val rendered = createPhotoBitmap(context, bitmap, fallbackRes, borderColor, badgeNumber, sizeDp)
+        return BitmapDescriptorFactory.fromBitmap(rendered)
+    }
+
     /** Tách khỏi descriptor của SDK để kiểm tra việc cắt ảnh mà không cần bản đồ đang hoạt động. */
     fun createPhotoBitmap(
         context: Context,
+        imageRes: Int,
+        borderColor: Int = ProfileUi.TEAL,
+        badgeNumber: Int? = null,
+        sizeDp: Float = 46f
+    ): Bitmap = createPhotoBitmap(context, null, imageRes, borderColor, badgeNumber, sizeDp)
+
+    fun createPhotoBitmap(
+        context: Context,
+        sourceOverride: Bitmap?,
         imageRes: Int,
         borderColor: Int = ProfileUi.TEAL,
         badgeNumber: Int? = null,
@@ -96,7 +117,8 @@ object MapPinRenderer {
         canvas.drawCircle(cx, cy, outerRadius - whiteRingWidth, paint)
 
         // 4. Ảnh tròn được cắt ở giữa
-        val sourceBitmap = loadSampledBitmap(context, imageRes, (imageRadius * 2).toInt().coerceAtLeast(32))
+        val sourceBitmap = sourceOverride?.takeIf { !it.isRecycled }
+            ?: loadSampledBitmap(context, imageRes, (imageRadius * 2).toInt().coerceAtLeast(32))
         if (sourceBitmap != null) {
             val shader = BitmapShader(sourceBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             val matrix = Matrix()

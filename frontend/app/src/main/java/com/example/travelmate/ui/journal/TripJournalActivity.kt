@@ -39,6 +39,7 @@ class TripJournalActivity : AppCompatActivity() {
     private var scroll: ScrollView? = null
     private var scrollY = 0
     private var deleteDialog: AlertDialog? = null
+    private val tripRefresher = TripScreenRefresh()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +57,9 @@ class TripJournalActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         scrollY = scroll?.scrollY ?: scrollY
-        render()
+        tripRefresher.refresh(this, tripId) {
+            if (!isFinishing && !isDestroyed) render()
+        }
     }
 
     override fun onPause() {
@@ -74,6 +77,7 @@ class TripJournalActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        tripRefresher.invalidate()
         deleteDialog?.dismiss()
         super.onDestroy()
     }
@@ -96,15 +100,20 @@ class TripJournalActivity : AppCompatActivity() {
         scroll = scrollView
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
         val trip = TripRepository.from(this).resolveTrip(tripId)
+        tripRefresher.showStatus(ui, body) {
+            tripRefresher.refresh(this, tripId) { if (!isFinishing && !isDestroyed) render() }
+        }
         if (trip == null) {
-            body.addView(components.card(24).apply {
-                id = R.id.journal_browse_empty
-                addView(ui.text("Không tìm thấy chuyến đi", 18f, true))
-                ui.addGap(this, 8)
-                addView(ui.text("Chuyến đi này không còn khả dụng. Bạn có thể quay lại để chọn một hành trình khác.", 14f, color = ProfileUi.MUTED))
-                ui.addGap(this, 20)
-                addView(components.action("Quay lại") { finish() })
-            })
+            if (!tripRefresher.isLoading && tripRefresher.error == null) {
+                body.addView(components.card(24).apply {
+                    id = R.id.journal_browse_empty
+                    addView(ui.text("Không tìm thấy chuyến đi", 18f, true))
+                    ui.addGap(this, 8)
+                    addView(ui.text("Chuyến đi này không còn khả dụng. Bạn có thể quay lại để chọn một hành trình khác.", 14f, color = ProfileUi.MUTED))
+                    ui.addGap(this, 20)
+                    addView(components.action("Quay lại") { finish() })
+                })
+            }
         } else {
             val entries = journalRepository.forTrip(tripId).distinctBy { it.id }
             expandedEntryIds.retainAll(entries.filterNot { it.isDraft }.map { it.id }.toSet())
@@ -171,7 +180,7 @@ class TripJournalActivity : AppCompatActivity() {
         addView(FrameLayout(this@TripJournalActivity).apply {
             addView(ImageView(this@TripJournalActivity).apply {
                 id = R.id.journal_browse_trip_cover
-                setImageResource(TripSamples.cover(trip))
+                TripImages.loadCover(this, trip, 900)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = "Ảnh bìa ${trip.name}"
             }, FrameLayout.LayoutParams(-1, -1))
