@@ -1,0 +1,14 @@
+## File cấu hình cục bộ mẫu cho TravelMate
+# Copy file này thành local.properties và điền đường dẫn SDK cùng cấu hình công khai của bạn:
+sdk.dir=D:\\adrstudiosdk
+OPEN_WEATHER_API_KEY=your_openweather_api_key_here
+MAPS_API_KEY=your_google_maps_api_key_here
+
+# URL backend TravelMate (trình giả lập Android dùng 10.0.2.2 thay cho localhost)
+TRAVELMATE_API_BASE_URL=http://10.0.2.2:5118
+
+# Cấu hình công khai Firebase & Google Sign-In (tùy chọn nếu không đặt app/google-services.json)
+FIREBASE_PROJECT_ID=travelmate-5e48c
+FIREBASE_API_KEY=
+FIREBASE_APP_ID=
+GOOGLE_WEB_CLIENT_ID=

@@ -1,0 +1,378 @@
+package com.example.travelmate.data.remote
+
+import android.content.Context
+import android.os.Looper
+import com.example.travelmate.BuildConfig
+import com.example.travelmate.TravelMateApplication
+import org.json.JSONObject
+import java.io.BufferedOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * HTTP client dùng chung cho các API TravelMate có xác thực bằng Firebase ID token.
+ */
+class TravelMateApiClient internal constructor(
+    private val baseUrl: String,
+    private val transport: HttpTransport = UrlConnectionHttpTransport()
+) {
+    /** Kết quả thô trả về từ một lời gọi HTTP tới TravelMate API. */
+    data class ApiResponse(
+        val statusCode: Int,
+        val body: String
+    )
+
+    /** Thông tin người dùng khớp với UserResponse của backend. */
+    data class BackendUser(
+        val uid: String,
+        val email: String,
+        val name: String,
+        val role: String,
+        val avatarUrl: String?,
+        val isLocked: Boolean
+    )
+
+    /** Kết quả đồng bộ tài khoản qua POST /api/auth/login hoặc GET /api/auth/me. */
+    sealed interface AuthSyncResult {
+        data class Success(val user: BackendUser) : AuthSyncResult
+        data class Locked(val message: String) : AuthSyncResult
+        data class Unauthorized(val message: String) : AuthSyncResult
+        data class Error(val message: String, val statusCode: Int? = null) : AuthSyncResult
+    }
+
+    /** Tệp nhị phân được truyền theo luồng cho yêu cầu multipart/form-data. */
+    class MultipartFile(
+        val fieldName: String,
+        val fileName: String,
+        val contentType: String = "application/octet-stream",
+        val openStream: () -> InputStream
+    )
+
+    internal interface HttpTransport {
+        fun execute(method: String, url: String, idToken: String, body: String?): ApiResponse
+        fun executeMultipart(
+            method: String,
+            url: String,
+            idToken: String,
+            file: MultipartFile,
+            fields: Map<String, String>
+        ): ApiResponse
+    }
+
+    /**
+     * Gửi HTTP request đồng bộ tới backend với header Authorization: Bearer <idToken>.
+     * Không được gọi trên luồng giao diện (main thread).
+     */
+    @Throws(IOException::class)
+    fun request(
+        method: String,
+        path: String,
+        idToken: String,
+        body: JSONObject? = null
+    ): ApiResponse {
+        checkNotMainThread()
+        val normalizedMethod = method.trim().uppercase(Locale.ROOT)
+        require(normalizedMethod.isNotEmpty()) { "Phương thức HTTP không được để trống." }
+        val targetUrl = resolveUrl(path)
+        return transport.execute(
+            method = normalizedMethod,
+            url = targetUrl,
+            idToken = idToken,
+            body = body?.toString()
+        )
+    }
+
+    /**
+     * Gửi HTTP multipart/form-data theo luồng tới backend với header Authorization: Bearer <idToken>.
+     * Luồng đầu vào của [file] luôn được đóng sau khi ghi; không gọi trên luồng giao diện.
+     */
+    @Throws(IOException::class)
+    fun requestMultipart(
+        method: String = "POST",
+        path: String,
+        idToken: String,
+        file: MultipartFile,
+        fields: Map<String, String> = emptyMap()
+    ): ApiResponse {
+        checkNotMainThread()
+        val normalizedMethod = method.trim().uppercase(Locale.ROOT)
+        require(normalizedMethod == "POST" || normalizedMethod == "PUT" || normalizedMethod == "PATCH") {
+            "Phương thức multipart phải là POST, PUT hoặc PATCH."
+        }
+        require(file.fieldName.isNotBlank()) { "Tên trường tệp multipart không được để trống." }
+        val targetUrl = resolveUrl(path)
+        return transport.executeMultipart(
+            method = normalizedMethod,
+            url = targetUrl,
+            idToken = idToken,
+            file = file,
+            fields = fields
+        )
+    }
+
+    /** Đồng bộ hoặc tạo tài khoản trên backend bằng POST /api/auth/login. */
+    fun loginWithFirebaseToken(
+        idToken: String,
+        name: String? = null,
+        avatarUrl: String? = null
+    ): AuthSyncResult {
+        if (idToken.isBlank()) {
+            return AuthSyncResult.Unauthorized("Thiếu Firebase ID token.")
+        }
+        val payload = JSONObject()
+        name?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            payload.put("name", it.take(MAX_NAME_LENGTH))
+        }
+        avatarUrl?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) && it.length <= MAX_AVATAR_URL_LENGTH }
+            ?.let { payload.put("avatarUrl", it) }
+
+        return executeAuthRequest("POST", PATH_AUTH_LOGIN, idToken, payload)
+    }
+
+    /** Truy vấn thông tin người dùng hiện tại qua GET /api/auth/me. */
+    fun fetchCurrentUser(idToken: String): AuthSyncResult {
+        if (idToken.isBlank()) {
+            return AuthSyncResult.Unauthorized("Thiếu Firebase ID token.")
+        }
+        return executeAuthRequest("GET", PATH_AUTH_ME, idToken, null)
+    }
+
+    private fun executeAuthRequest(
+        method: String,
+        path: String,
+        idToken: String,
+        payload: JSONObject?
+    ): AuthSyncResult = try {
+        val response = request(method, path, idToken, payload)
+        parseAuthResponse(response)
+    } catch (_: IOException) {
+        AuthSyncResult.Error("Không thể kết nối máy chủ TravelMate. Vui lòng kiểm tra mạng hoặc URL API.")
+    } catch (e: IllegalStateException) {
+        AuthSyncResult.Error(e.message ?: "Chưa cấu hình địa chỉ máy chủ TravelMate.")
+    } catch (e: IllegalArgumentException) {
+        AuthSyncResult.Error(e.message ?: "Đường dẫn API không hợp lệ.")
+    } catch (_: Exception) {
+        AuthSyncResult.Error("Đã xảy ra lỗi khi đồng bộ tài khoản với máy chủ.")
+    }
+
+    private fun parseAuthResponse(response: ApiResponse): AuthSyncResult {
+        val status = response.statusCode
+        if (status in 200..299) {
+            val user = parseUserResponse(response.body)
+                ?: return AuthSyncResult.Error("Phản hồi tài khoản từ máy chủ không hợp lệ.", status)
+            if (user.isLocked) {
+                return AuthSyncResult.Locked("Tài khoản này đã bị quản trị viên khóa.")
+            }
+            return AuthSyncResult.Success(user)
+        }
+
+        val problemMessage = extractProblemMessage(response.body)
+        return when (status) {
+            403 -> AuthSyncResult.Locked(
+                problemMessage ?: "Tài khoản này đã bị quản trị viên khóa."
+            )
+            401 -> AuthSyncResult.Unauthorized(
+                problemMessage ?: "Phiên xác thực Firebase không hợp lệ hoặc đã hết hạn."
+            )
+            else -> AuthSyncResult.Error(
+                problemMessage ?: "Không thể xác thực với máy chủ TravelMate (mã lỗi $status).",
+                status
+            )
+        }
+    }
+
+    private fun parseUserResponse(rawBody: String): BackendUser? = runCatching {
+        val json = JSONObject(rawBody)
+        val uid = json.optString("uid", "").trim()
+        if (uid.isEmpty()) return null
+        val email = json.optString("email", "").trim()
+        val name = json.optString("name", "").trim()
+        val role = json.optString("role", "User").trim().ifEmpty { "User" }
+        val avatarUrl = if (json.isNull("avatarUrl")) {
+            null
+        } else {
+            json.optString("avatarUrl", "").trim().takeIf { it.isNotEmpty() }
+        }
+        val isLocked = json.optBoolean("isLocked", false)
+        BackendUser(
+            uid = uid,
+            email = email,
+            name = name,
+            role = role,
+            avatarUrl = avatarUrl,
+            isLocked = isLocked
+        )
+    }.getOrNull()
+
+    private fun extractProblemMessage(rawBody: String): String? = runCatching {
+        if (rawBody.isBlank()) return null
+        val json = JSONObject(rawBody)
+        val detail = if (json.isNull("detail")) "" else json.optString("detail", "").trim()
+        val title = if (json.isNull("title")) "" else json.optString("title", "").trim()
+        val message = if (json.isNull("message")) "" else json.optString("message", "").trim()
+        detail.ifEmpty { title }.ifEmpty { message }.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    private fun resolveUrl(path: String): String {
+        val trimmedPath = path.trim()
+        // Không chuyển Bearer token tới host khác, kể cả qua một đường dẫn tuyệt đối.
+        require(trimmedPath.isNotEmpty() && !trimmedPath.startsWith("//") &&
+            ':' !in trimmedPath.substringBefore('?') && '\\' !in trimmedPath && '#' !in trimmedPath) {
+            "Đường dẫn API phải tương đối với TRAVELMATE_API_BASE_URL."
+        }
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        val origin = runCatching { URL(cleanBase) }.getOrNull()
+        check(origin != null && origin.protocol in setOf("http", "https") &&
+            origin.host.isNotBlank() && origin.userInfo == null && origin.query == null && origin.ref == null) {
+            "TRAVELMATE_API_BASE_URL không hợp lệ."
+        }
+        check(origin.protocol == "https" || (BuildConfig.DEBUG && origin.host in LOCAL_HOSTS)) {
+            "Máy chủ TravelMate phải dùng HTTPS, trừ địa chỉ phát triển cục bộ trong bản debug."
+        }
+        val normalizedPath = if (trimmedPath.startsWith("/")) trimmedPath else "/$trimmedPath"
+        return "$cleanBase$normalizedPath"
+    }
+
+    private fun checkNotMainThread() {
+        val onMainThread = runCatching {
+            val mainLooper = Looper.getMainLooper()
+            mainLooper != null && Looper.myLooper() == mainLooper
+        }.getOrDefault(false)
+        check(!onMainThread) { "Không được gọi TravelMateApiClient.request trên luồng giao diện." }
+    }
+
+    private class UrlConnectionHttpTransport : HttpTransport {
+        override fun execute(method: String, url: String, idToken: String, body: String?): ApiResponse {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                instanceFollowRedirects = false
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                if (idToken.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                }
+                if (body != null) {
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    doOutput = true
+                } else if (method == "POST" || method == "PUT" || method == "PATCH") {
+                    doOutput = true
+                    setFixedLengthStreamingMode(0)
+                }
+            }
+            return try {
+                if (body != null) {
+                    connection.outputStream.use { out ->
+                        out.write(body.toByteArray(Charsets.UTF_8))
+                    }
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                ApiResponse(statusCode = code, body = responseBody)
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        override fun executeMultipart(
+            method: String,
+            url: String,
+            idToken: String,
+            file: MultipartFile,
+            fields: Map<String, String>
+        ): ApiResponse {
+            val boundary = "----TravelMateBoundary${UUID.randomUUID().toString().replace("-", "")}"
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                instanceFollowRedirects = false
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = MULTIPART_READ_TIMEOUT_MS
+                useCaches = false
+                doOutput = true
+                setChunkedStreamingMode(0)
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                if (idToken.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                }
+            }
+            return try {
+                file.openStream().use { input ->
+                    BufferedOutputStream(connection.outputStream).use { out ->
+                        for ((fieldKey, fieldValue) in fields) {
+                            if (fieldKey.isBlank()) continue
+                            val safeField = sanitizeQuotedParam(fieldKey)
+                            out.write("--$boundary\r\n".toByteArray(Charsets.UTF_8))
+                            out.write(
+                                "Content-Disposition: form-data; name=\"$safeField\"\r\n"
+                                    .toByteArray(Charsets.UTF_8)
+                            )
+                            out.write("Content-Type: text/plain; charset=UTF-8\r\n\r\n".toByteArray(Charsets.UTF_8))
+                            out.write(fieldValue.toByteArray(Charsets.UTF_8))
+                            out.write("\r\n".toByteArray(Charsets.UTF_8))
+                        }
+                        val safeName = sanitizeQuotedParam(file.fieldName)
+                        val safeFileName = sanitizeQuotedParam(file.fileName.ifBlank { "upload.bin" })
+                        val safeContentType = sanitizeHeaderValue(
+                            file.contentType.ifBlank { "application/octet-stream" }
+                        )
+                        out.write("--$boundary\r\n".toByteArray(Charsets.UTF_8))
+                        out.write(
+                            "Content-Disposition: form-data; name=\"$safeName\"; filename=\"$safeFileName\"\r\n"
+                                .toByteArray(Charsets.UTF_8)
+                        )
+                        out.write("Content-Type: $safeContentType\r\n\r\n".toByteArray(Charsets.UTF_8))
+                        input.copyTo(out, MULTIPART_BUFFER_BYTES)
+                        out.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    }
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                ApiResponse(statusCode = code, body = responseBody)
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        private fun sanitizeQuotedParam(value: String): String =
+            value.replace("\r", "").replace("\n", "").replace("\"", "_")
+
+        private fun sanitizeHeaderValue(value: String): String =
+            value.replace("\r", "").replace("\n", "").trim().ifEmpty { "application/octet-stream" }
+    }
+
+    companion object {
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 15_000
+        private const val MULTIPART_READ_TIMEOUT_MS = 60_000
+        private const val MULTIPART_BUFFER_BYTES = 8 * 1024
+        private const val MAX_NAME_LENGTH = 150
+        private const val MAX_AVATAR_URL_LENGTH = 500
+        const val PATH_AUTH_LOGIN = "/api/auth/login"
+        const val PATH_AUTH_ME = "/api/auth/me"
+        private val LOCAL_HOSTS = setOf("10.0.2.2", "10.0.3.2", "localhost", "127.0.0.1")
+
+        @Volatile
+        private var fallbackInstance: TravelMateApiClient? = null
+
+        fun from(context: Context): TravelMateApiClient {
+            val appContext = context.applicationContext
+            val app = appContext as? TravelMateApplication
+            if (app != null) return app.container.apiClient
+            return fallbackInstance ?: synchronized(this) {
+                fallbackInstance ?: TravelMateApiClient(BuildConfig.TRAVELMATE_API_BASE_URL).also {
+                    fallbackInstance = it
+                }
+            }
+        }
+    }
+}
