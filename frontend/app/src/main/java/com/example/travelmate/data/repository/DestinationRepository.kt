@@ -22,7 +22,9 @@ class DestinationRepository(
     context: Context,
     private val database: TravelMateDatabase,
     private val legacyImporter: LegacyPreferencesImporter,
-    private val tripRepository: TripRepository
+    private val tripRepository: TripRepository,
+    private val prefsScope: String? = null,
+    private val legacyPrefsEnabled: Boolean = true
 ) {
     constructor(context: Context) : this(
         context.applicationContext,
@@ -38,7 +40,8 @@ class DestinationRepository(
     private val localPlaceDao = database.localPlaceDao()
     private val stateDao = database.destinationStateDao()
     private val discoveryPrefs: SharedPreferences by lazy {
-        appContext.getSharedPreferences(PREFS_DISCOVERY, Context.MODE_PRIVATE)
+        val name = if (prefsScope.isNullOrBlank()) PREFS_DISCOVERY else "${PREFS_DISCOVERY}_$prefsScope"
+        appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
     }
     private val destPrefs: SharedPreferences by lazy {
         appContext.getSharedPreferences(PREFS_DESTINATIONS, Context.MODE_PRIVATE)
@@ -203,9 +206,12 @@ class DestinationRepository(
     fun categoryFor(query: String, selectedCategory: Int): Int =
         DiscoveryCatalog.inferCategory(query, selectedCategory)
 
-    fun legacyTripNames(): Set<String> = places().flatMap {
-        destPrefs.getStringSet("saved_trips_${it.id}", emptySet()).orEmpty().toSet()
-    }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    fun legacyTripNames(): Set<String> {
+        if (!legacyPrefsEnabled) return emptySet()
+        return places().flatMap {
+            destPrefs.getStringSet("saved_trips_${it.id}", emptySet()).orEmpty().toSet()
+        }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
 
     private fun placesInternal(): List<TravelPlace> {
         val categoryPlaces = DiscoveryCatalog.categories.flatMap { category ->

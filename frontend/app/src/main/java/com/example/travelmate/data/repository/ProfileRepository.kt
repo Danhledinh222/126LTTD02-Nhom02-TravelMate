@@ -191,7 +191,9 @@ class ProfileRepository(
             LegacyPreferencesImporter.Source.AUTH,
             LegacyPreferencesImporter.Source.PROFILE
         )
-        val accountKey = authRepository.currentEmail() ?: GUEST_ACCOUNT_KEY
+        val accountKey = authRepository.currentFirebaseUid()
+            ?: authRepository.currentEmail()
+            ?: GUEST_ACCOUNT_KEY
         block(accountKey)
     }
 

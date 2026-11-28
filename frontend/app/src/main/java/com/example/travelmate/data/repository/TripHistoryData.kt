@@ -25,7 +25,9 @@ object TripHistoryData {
 
     fun review(context: Context, trip: ManualTrip): TripReview {
         val tripRepository = TripRepository.from(context)
-        val hasDefaultFacts = TripSamples.find(trip.id) != null && tripRepository.findTrip(trip.id) == null
+        val hasDefaultFacts = !tripRepository.isFirebaseSessionActive() &&
+            TripSamples.find(trip.id) != null &&
+            tripRepository.findTrip(trip.id) == null
         val ids = if (hasDefaultFacts) sampleVisitedIds(trip.id) else tripRepository.visitedIds(trip.id)
         return TripReview(
             visitedStops = trip.stops.filter { it.id in ids }.distinctBy { it.id }
