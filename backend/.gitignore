@@ -1,0 +1,24 @@
+# .NET build artifacts
+bin/
+obj/
+*.user
+
+# Local Secret / Credentials — không commit
+**/firebase-service-account.json
+**/service-account*.json
+appsettings.Local.json
+appsettings.*.Local.json
+
+# EF Core local migration snapshots (giữ Migrations/ nhưng bỏ build output)
+*.dll
+*.pdb
+
+# IDE
+.vs/
+.vscode/settings.json
+*.suo
+
+# Database files tạm
+*.mdf
+*.ldf
+*.ndf
