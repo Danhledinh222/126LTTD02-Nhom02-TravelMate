@@ -10,7 +10,9 @@ data class TripStop(
     val day: Int = 0,
     val time: String = "09:00",
     val description: String = "",
-    val placeId: String? = null
+    val placeId: String? = null,
+    val imageName: String? = null,
+    val imageUrl: String? = null
 )
 
 data class ManualTrip(
@@ -26,7 +28,8 @@ data class ManualTrip(
     val interests: List<String>,
     val pace: String,
     val stops: List<TripStop> = emptyList(),
-    val endedOn: String? = null
+    val endedOn: String? = null,
+    val coverImageUrl: String? = null
 )
 
 data class TripDestination(val id: String, val name: String, val image: Int, val tags: String)
