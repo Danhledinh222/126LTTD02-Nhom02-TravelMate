@@ -89,6 +89,13 @@ class ManualTripActivity : AppCompatActivity() {
     private var stopCategory = ""
     private var savedTripId: String? = null
     private var draftId = UUID.randomUUID().toString()
+    private var coverImageUrl: String? = null
+    private var endedOn: String? = null
+    private var baseTrip: ManualTrip? = null
+    private var pendingUploadStopId: String? = null
+    private var initialLoading = false
+    private var initialLoadError: String? = null
+    private var boundScopeKey: String? = null
     private var dirty = false
 
     private var editingInfo = false
@@ -106,6 +113,17 @@ class ManualTripActivity : AppCompatActivity() {
             result.data?.getStringExtra(DestinationDetailActivity.EXTRA_SELECTED_PLACE)?.let(::addDetailSelection)
         }
     }
+    private val imagePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val targetStopId = pendingUploadStopId
+        pendingUploadStopId = null
+        if (uri == null) return@registerForActivityResult
+        if (viewModel.isBusy) {
+            toast("Đang xử lý yêu cầu khác, vui lòng đợi.")
+            return@registerForActivityResult
+        }
+        viewModel.upload(targetStopId, uri)
+        render()
+    }
 
     // Các trường của hộp thoại hoạt động tùy chỉnh
     private var customOpen = false
@@ -120,9 +138,17 @@ class ManualTripActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
+        boundScopeKey = savedInstanceState?.getString("boundScopeKey") ?: viewModel.scopeKey
+        if (savedInstanceState != null && (!viewModel.isScopeCurrent || boundScopeKey != viewModel.scopeKey)) {
+            finish()
+            return
+        }
 
         if (savedInstanceState != null) {
             restore(savedInstanceState)
+            if (initialLoading && savedTripId != null && !viewModel.isBusy && viewModel.result.value == null) {
+                viewModel.load(savedTripId!!)
+            }
         } else if (intent.hasExtra(EXTRA_DRAFT)) {
             val draft = intent.getStringExtra(EXTRA_DRAFT)?.let(TripStore::decode)
             if (draft == null) {
@@ -153,14 +179,31 @@ class ManualTripActivity : AppCompatActivity() {
         } else {
             intent.getStringExtra(EXTRA_TRIP_ID)?.let { id ->
                 val trip = viewModel.findTrip(id)
-                if (trip == null) {
+                if (trip != null) {
+                    load(trip)
+                    baseTrip = trip
+                    stage = 5
+                    if (viewModel.isFirebase) {
+                        viewModel.load(id)
+                    }
+                } else if (viewModel.isFirebase) {
+                    savedTripId = id
+                    draftId = id
+                    stage = 5
+                    initialLoading = true
+                    viewModel.load(id)
+                } else {
                     Toast.makeText(this, "Không tìm thấy chuyến đi", Toast.LENGTH_SHORT).show()
                     finish()
                     return
                 }
-                load(trip)
-                stage = 5
             }
+        }
+
+        viewModel.result.observe(this) { outcome ->
+            if (outcome == null) return@observe
+            viewModel.clearOutcome()
+            handleOutcome(outcome)
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -171,10 +214,79 @@ class ManualTripActivity : AppCompatActivity() {
         if (customOpen) openCustomActivityDialog(reset = false)
     }
 
+    private fun handleOutcome(outcome: ManualTripViewModel.Outcome) {
+        when (outcome) {
+            is ManualTripViewModel.Outcome.Loaded -> {
+                initialLoading = false
+                initialLoadError = null
+                if (!dirty || baseTrip == null) {
+                    load(outcome.trip)
+                    baseTrip = outcome.trip
+                    stage = 5
+                }
+                render()
+            }
+            is ManualTripViewModel.Outcome.Saved -> {
+                val saved = outcome.trip
+                load(saved)
+                baseTrip = saved
+                tripName = saved.name
+                savedTripId = saved.id
+                dirty = false
+                editingInfo = false
+                editingStops = false
+                stage = 6
+                render()
+            }
+            is ManualTripViewModel.Outcome.Image -> {
+                if (outcome.stopId == null) {
+                    coverImageUrl = outcome.url
+                } else {
+                    val idx = chosenStops.indexOfFirst { it.id == outcome.stopId }
+                    if (idx >= 0) {
+                        chosenStops[idx] = chosenStops[idx].copy(imageUrl = outcome.url)
+                    }
+                }
+                dirty = true
+                toast("Đã tải ảnh lên")
+                render()
+            }
+            is ManualTripViewModel.Outcome.Deleted -> {
+                dirty = false
+                openTrips()
+            }
+            is ManualTripViewModel.Outcome.Failed -> {
+                if (initialLoading) {
+                    initialLoading = false
+                    initialLoadError = outcome.message
+                } else {
+                    if (outcome.isNotFound && !dirty) {
+                        baseTrip = null
+                        initialLoadError = outcome.message
+                    }
+                    toast(outcome.message)
+                }
+                render()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!viewModel.isScopeCurrent || boundScopeKey != viewModel.scopeKey) {
+            finish()
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("boundScopeKey", boundScopeKey)
         outState.putString("draft", TripStore.encode(currentTrip(tripName)))
+        baseTrip?.let { outState.putString("baseTrip", TripStore.encode(it)) }
         outState.putString("savedId", savedTripId)
         outState.putString("draftId", draftId)
+        outState.putString("pendingUploadStopId", pendingUploadStopId)
+        outState.putBoolean("initialLoading", initialLoading)
+        outState.putString("initialLoadError", initialLoadError)
         outState.putString("destId", selectedDestination?.id.orEmpty())
         outState.putInt("stage", stage)
         outState.putString("budgetText", budgetText)
@@ -203,6 +315,10 @@ class ManualTripActivity : AppCompatActivity() {
     private fun restore(b: Bundle) {
         draftId = b.getString("draftId", draftId)
         savedTripId = b.getString("savedId")
+        baseTrip = b.getString("baseTrip")?.let(TripStore::decode)
+        pendingUploadStopId = b.getString("pendingUploadStopId")
+        initialLoading = b.getBoolean("initialLoading", false)
+        initialLoadError = b.getString("initialLoadError")
         b.getString("draft")?.let(TripStore::decode)?.let(::load)
         savedTripId = b.getString("savedId")
         val destId = b.getString("destId").orEmpty()
@@ -244,6 +360,8 @@ class ManualTripActivity : AppCompatActivity() {
         pace = t.pace
         chosenStops.clear(); chosenStops.addAll(t.stops)
         tripName = t.name
+        coverImageUrl = t.coverImageUrl
+        endedOn = t.endedOn
         savedTripId = t.id
         draftId = t.id
     }
@@ -257,7 +375,8 @@ class ManualTripActivity : AppCompatActivity() {
         budget = budget, people = people,
         travelType = travelType, interests = interests.toList(),
         pace = pace, stops = chosenStops.toList(),
-        endedOn = savedTripId?.let { viewModel.findTrip(it)?.endedOn }
+        endedOn = endedOn ?: baseTrip?.endedOn,
+        coverImageUrl = coverImageUrl
     )
 
     private fun isStopSelected(stop: TripStop): Boolean =
@@ -397,7 +516,31 @@ class ManualTripActivity : AppCompatActivity() {
         activeScroll = scrollView
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        if (isGenerating) generationPage(body) else when (stage) {
+        if (initialLoading) {
+            body.addView(android.widget.ProgressBar(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = ui.dp(32)
+                }
+            })
+            ui.addGap(body, 12)
+            body.addView(ui.text("Đang tải lịch trình...", 15f, true, ProfileUi.INK).apply {
+                gravity = Gravity.CENTER
+            })
+        } else if (initialLoadError != null && baseTrip == null) {
+            body.addView(ui.text(initialLoadError ?: "Không tìm thấy chuyến đi.", 15f, true, ProfileUi.INK))
+            ui.addGap(body, 12)
+            savedTripId?.let { id ->
+                body.addView(ui.action("Thử lại") {
+                    initialLoading = true
+                    initialLoadError = null
+                    viewModel.load(id)
+                    render()
+                })
+                ui.addGap(body, 10)
+            }
+            body.addView(ui.action("Quay lại") { finish() })
+        } else if (isGenerating) generationPage(body) else when (stage) {
             0 -> destinationPage(body)
             1 -> datesPage(body)
             2 -> budgetPage(body)
@@ -408,13 +551,13 @@ class ManualTripActivity : AppCompatActivity() {
         }
 
         // Thanh nút hành động cố định phía dưới (trừ lúc bước 5 đang tạo hoặc bước 6 đã có các nút riêng trong vùng cuộn)
-        if (stage < 6 && !isGenerating) {
+        if (!initialLoading && !(initialLoadError != null && baseTrip == null) && stage < 6 && !isGenerating) {
             renderBottomBar(root)
         }
 
         setContentView(root)
         ui.insets(root)
-        if (stage < 6 && !isGenerating) {
+        if (!initialLoading && !(initialLoadError != null && baseTrip == null) && stage < 6 && !isGenerating) {
             val footer = root.getChildAt(root.childCount - 1)
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
                 val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
@@ -495,7 +638,9 @@ class ManualTripActivity : AppCompatActivity() {
     }
 
     private fun renderBottomBar(root: LinearLayout) {
+        val busy = viewModel.isBusy
         val ctaLabel = when {
+            stage == 5 && busy -> "Đang xử lý..."
             stage == 5 -> if (savedTripId == null) "Lưu chuyến đi" else "Lưu thay đổi"
             stage == 4 && editingStops -> "Trở về lịch trình"
             stage == 4 -> "Tạo lịch trình"
@@ -512,7 +657,7 @@ class ManualTripActivity : AppCompatActivity() {
 
         val actionBtn = ui.action(ctaLabel) { continueStage() }.apply {
             contentDescription = ctaLabel
-            isEnabled = stage != 0 || selectedDestination != null
+            isEnabled = !busy && (stage != 0 || selectedDestination != null)
             alpha = if (isEnabled) 1f else .45f
         }
         if (stage == 4) {
@@ -1433,8 +1578,8 @@ class ManualTripActivity : AppCompatActivity() {
         body.setPadding(0, 0, 0, ui.dp(24))
         val hero = FrameLayout(this)
         hero.addView(ImageView(this).apply {
-            setImageResource(selectedDestination?.image?.takeIf { it != 0 } ?: R.drawable.img_da_lat)
             scaleType = ImageView.ScaleType.CENTER_CROP
+            TripImages.loadCover(this, currentTrip(displayTripName), 900)
         }, FrameLayout.LayoutParams(-1, -1))
         hero.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1444,9 +1589,17 @@ class ManualTripActivity : AppCompatActivity() {
             setPadding(ui.dp(20), ui.dp(14), ui.dp(20), ui.dp(16))
         }
 
-        // Hàng trên cùng của vùng nổi bật: nút chỉnh sửa ở bên phải
-        val heroTop = ui.row()
+        // Hàng trên cùng của vùng nổi bật: nút đổi ảnh bìa và nút chỉnh sửa ở bên phải
+        val heroTop = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
         heroTop.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val coverBtn = ui.text(if (viewModel.isBusy) "Đang tải..." else "Đổi ảnh bìa", 12f, true, Color.WHITE).apply {
+            background = ui.rounded(Color.parseColor("#4D000000"), 16)
+            setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
+            isFocusable = true
+            isEnabled = !viewModel.isBusy
+            setOnClickListener { pickImage(null) }
+        }
+        heroTop.addView(coverBtn, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(8) })
         val editPencil = FrameLayout(this).apply {
             background = ui.rounded(Color.parseColor("#33FFFFFF"), 16)
             val icon = ui.icon(R.drawable.settings_ic_edit, 16, Color.WHITE)
@@ -1578,14 +1731,20 @@ class ManualTripActivity : AppCompatActivity() {
                     setOnClickListener { openStopDetail(stop) }
                 }
 
-                if (stop.image != 0) {
+                val hasPhoto = stop.image != 0 || !stop.imageUrl.isNullOrBlank()
+                if (hasPhoto) {
                     val imgView = ImageView(this).apply {
-                        setImageResource(stop.image)
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         background = ui.rounded(Color.TRANSPARENT, 10)
                         clipToOutline = true
                         isFocusable = true
                         contentDescription = stop.title
+                        TripImages.loadStop(
+                            this,
+                            stop,
+                            selectedDestination?.image?.takeIf { it != 0 } ?: R.drawable.img_da_nang,
+                            240
+                        )
                         setOnClickListener { openStopDetail(stop) }
                     }
                     card.addView(imgView, LinearLayout.LayoutParams(ui.dp(70), ui.dp(86)))
@@ -1713,10 +1872,10 @@ class ManualTripActivity : AppCompatActivity() {
         val preview = ui.row()
         chosenStops.take(4).forEach { stop ->
             preview.addView(ImageView(this).apply {
-                if (stop.image != 0) setImageResource(stop.image) else setImageResource(R.drawable.ic_map_pin)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = ui.rounded(SELECTED_BG, 10); clipToOutline = true
                 contentDescription = stop.title
+                TripImages.loadStop(this, stop, R.drawable.ic_map_pin, 200)
                 setOnClickListener { activeDay = stop.day; render() }
             }, LinearLayout.LayoutParams(0, ui.dp(54), 1f).apply { rightMargin = ui.dp(6) })
         }
@@ -1809,14 +1968,28 @@ class ManualTripActivity : AppCompatActivity() {
             }.show()
     }
 
+    private fun pickImage(stopId: String?) {
+        if (!viewModel.isFirebase) {
+            toast("Vui lòng đăng nhập bằng tài khoản để tải ảnh lên.")
+            return
+        }
+        if (viewModel.isBusy) {
+            toast("Đang xử lý yêu cầu khác, vui lòng đợi.")
+            return
+        }
+        pendingUploadStopId = stopId
+        imagePickerLauncher.launch("image/*")
+    }
+
     private fun showTripOptions() {
         AlertDialog.Builder(this)
-            .setItems(arrayOf("Đổi tên chuyến đi", "Chỉnh sửa thông tin", "Chọn thêm địa điểm", "Xóa chuyến đi")) { _, which ->
+            .setItems(arrayOf("Đổi tên chuyến đi", "Đổi ảnh bìa", "Chỉnh sửa thông tin", "Chọn thêm địa điểm", "Xóa chuyến đi")) { _, which ->
                 when (which) {
                     0 -> openRenameDialog()
-                    1 -> { editingInfo = true; stage = 0; render() }
-                    2 -> { editingStops = true; stage = 4; render() }
-                    3 -> confirmDelete()
+                    1 -> pickImage(null)
+                    2 -> { editingInfo = true; stage = 0; render() }
+                    3 -> { editingStops = true; stage = 4; render() }
+                    4 -> confirmDelete()
                 }
             }.show()
     }
@@ -1826,6 +1999,7 @@ class ManualTripActivity : AppCompatActivity() {
             .setItems(arrayOf(
                 "Đổi giờ (${stop.time})",
                 "Chuyển sang ngày khác (hiện: Ngày ${stop.day + 1})",
+                "Đổi ảnh địa điểm",
                 "Xóa hoạt động"
             )) { _, which ->
                 when (which) {
@@ -1841,7 +2015,8 @@ class ManualTripActivity : AppCompatActivity() {
                             activeDay = day
                             updateStop(stop) { it.copy(day = day) }
                         }.setNegativeButton("Hủy", null).show()
-                    2 -> AlertDialog.Builder(this).setTitle("Xóa hoạt động?").setMessage(stop.title)
+                    2 -> pickImage(stop.id)
+                    3 -> AlertDialog.Builder(this).setTitle("Xóa hoạt động?").setMessage(stop.title)
                         .setNegativeButton("Hủy", null)
                         .setPositiveButton("Xóa") { _, _ -> chosenStops.removeAll { it.id == stop.id }; dirty = true; render() }
                         .show()
@@ -1940,33 +2115,32 @@ class ManualTripActivity : AppCompatActivity() {
     }
 
     private fun saveTrip() {
+        if (!viewModel.isScopeCurrent || boundScopeKey != viewModel.scopeKey) { finish(); return }
         if (!validateDates() || !validateBudget()) return
+        if (viewModel.isBusy) { toast("Đang xử lý yêu cầu, vui lòng đợi."); return }
         val name = tripName.trim().ifBlank { "Chuyến đi ${selectedDestination?.name ?: "mới"}" }
         val trip = currentTrip(name)
         val error = viewModel.validationError(trip)
         if (error != null) { toast(error); return }
-        if (!viewModel.saveTrip(trip)) { toast("Không thể lưu chuyến đi. Vui lòng thử lại."); return }
-        tripName = name
-        savedTripId = trip.id
-        dirty = false
-        editingInfo = false
-        editingStops = false
-        stage = 6
+        val isNew = savedTripId == null
+        if (!isNew && viewModel.isFirebase && baseTrip?.id != trip.id) {
+            toast("Thiếu bản gốc của chuyến đi. Vui lòng tải lại.")
+            return
+        }
+        viewModel.save(trip, isNew = isNew, base = baseTrip)
         render()
     }
 
     private fun confirmDelete() {
+        if (!viewModel.isScopeCurrent || boundScopeKey != viewModel.scopeKey) { finish(); return }
         val id = savedTripId ?: return
+        if (viewModel.isBusy) { toast("Đang xử lý yêu cầu, vui lòng đợi."); return }
         AlertDialog.Builder(this).setTitle("Xóa chuyến đi?")
-            .setMessage("Chuyến đi và toàn bộ lịch trình sẽ bị xóa khỏi thiết bị.")
+            .setMessage("Chuyến đi và toàn bộ lịch trình sẽ bị xóa.")
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Xóa") { _, _ ->
-                if (viewModel.deleteTrip(id)) {
-                    dirty = false
-                    openTrips()
-                } else {
-                    toast("Không thể xóa. Vui lòng thử lại.")
-                }
+                viewModel.delete(id)
+                render()
             }.show()
     }
     // endregion
@@ -2005,12 +2179,10 @@ class ManualTripActivity : AppCompatActivity() {
         }
 
         // Ảnh nổi bật bo tròn góc trên
-        val destImg = selectedDestination?.image ?: R.drawable.img_da_nang
         val heroHeader = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(-1, ui.dp(140))
         }
         val heroIv = ImageView(this).apply {
-            setImageResource(destImg)
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 cornerRadii = floatArrayOf(
@@ -2020,6 +2192,7 @@ class ManualTripActivity : AppCompatActivity() {
                 )
             }
             clipToOutline = true
+            TripImages.loadCover(this, currentTrip(tripName), 900)
         }
         heroHeader.addView(heroIv, FrameLayout.LayoutParams(-1, -1))
 
@@ -2243,7 +2416,7 @@ class ManualTripActivity : AppCompatActivity() {
 
     private fun openTrips() {
         val tripId = savedTripId
-        if (tripId != null && viewModel.findTrip(tripId) != null) {
+        if (tripId != null && (viewModel.findTrip(tripId) != null || baseTrip?.id == tripId)) {
             // Xóa các màn hình lập kế hoạch đã hoàn tất (kể cả quy trình AI) khỏi ngăn xếp lịch sử.
             // Màn hình chi tiết giờ nằm ngay trên Trang chủ, không nằm trên màn hình lưu.
             startActivities(arrayOf(

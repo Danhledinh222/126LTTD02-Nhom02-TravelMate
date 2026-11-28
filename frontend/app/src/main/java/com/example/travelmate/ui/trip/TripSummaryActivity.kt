@@ -31,6 +31,7 @@ class TripSummaryActivity : AppCompatActivity() {
     private var tripId = ""
     private var scroll: ScrollView? = null
     private var scrollY = 0
+    private val refresher = TripScreenRefresh()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,7 +47,18 @@ class TripSummaryActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         scrollY = scroll?.scrollY ?: scrollY
-        render()
+        refreshTrip()
+    }
+
+    private fun refreshTrip() {
+        refresher.refresh(this, tripId) {
+            if (!isFinishing && !isDestroyed) render()
+        }
+    }
+
+    override fun onDestroy() {
+        refresher.invalidate()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -74,12 +86,15 @@ class TripSummaryActivity : AppCompatActivity() {
         scroll = scrollView
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
         val trip = TripHistoryData.find(this, tripId)
+        refresher.showStatus(ui, body) { refreshTrip() }
         if (trip == null) {
-            body.addView(ui.text("Không tìm thấy chuyến đi đã kết thúc.", 16f, true))
-            ui.addGap(body, 10)
-            body.addView(ui.text("Chuyến có thể đã bị xóa hoặc chưa kết thúc. Hãy quay lại danh sách để kiểm tra.", 13f, color = ProfileUi.MUTED))
-            ui.addGap(body, 20)
-            body.addView(components.action("Quay lại", onClick = ::navigateBack))
+            if (!refresher.isLoading && refresher.error == null) {
+                body.addView(ui.text("Không tìm thấy chuyến đi đã kết thúc.", 16f, true))
+                ui.addGap(body, 10)
+                body.addView(ui.text("Chuyến có thể đã bị xóa hoặc chưa kết thúc. Hãy quay lại danh sách để kiểm tra.", 13f, color = ProfileUi.MUTED))
+                ui.addGap(body, 20)
+                body.addView(components.action("Quay lại", onClick = ::navigateBack))
+            }
         } else {
             val review = TripHistoryData.review(this, trip)
             body.addView(hero(trip))
@@ -143,7 +158,7 @@ class TripSummaryActivity : AppCompatActivity() {
         background = ui.rounded(ProfileUi.TEAL, 20)
         clipToOutline = true
         addView(ImageView(this@TripSummaryActivity).apply {
-            setImageResource(TripSamples.cover(trip))
+            TripImages.loadCover(this, trip, 900)
             scaleType = ImageView.ScaleType.CENTER_CROP
         }, FrameLayout.LayoutParams(-1, -1))
         addView(View(this@TripSummaryActivity).apply {
@@ -241,7 +256,7 @@ class TripSummaryActivity : AppCompatActivity() {
                     contentDescription = stop.title
                     setOnClickListener { stopAction() }
                     addView(ImageView(this@TripSummaryActivity).apply {
-                        setImageResource(stop.image.takeIf { it != 0 } ?: TripSamples.cover(trip))
+                        TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 180)
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         background = ui.rounded(TripHistoryUi.MINT, 10)
                         clipToOutline = true

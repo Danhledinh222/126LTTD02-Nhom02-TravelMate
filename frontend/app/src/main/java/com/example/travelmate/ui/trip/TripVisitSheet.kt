@@ -43,7 +43,13 @@ class TripVisitSheet : BottomSheetDialogFragment() {
     private lateinit var note: EditText
     private lateinit var error: TextView
     private var selectedDateIso: String = ""
+    private var boundScopeKey: String? = null
     private var saved = false
+    private var saving = false
+    private var saveButton: View? = null
+    private var freeButton: View? = null
+    private var laterButton: View? = null
+    private var unmarkButton: View? = null
 
     companion object {
         const val TAG = "trip_visit_sheet"
@@ -63,7 +69,8 @@ class TripVisitSheet : BottomSheetDialogFragment() {
         val tripId = requireArguments().getString("trip_id").orEmpty()
         val stopId = requireArguments().getString("stop_id").orEmpty()
         val tripRepository = TripRepository.from(context)
-        val trip = tripRepository.findTrip(tripId)
+        boundScopeKey = state?.getString("bound_scope_key") ?: tripRepository.storageScopeKey
+        val trip = tripRepository.resolveTrip(tripId)
         val stop = trip?.stops?.find { it.id == stopId }
         val existing = tripRepository.expenseForStop(tripId, stopId)
         val visited = stopId in tripRepository.visitedIds(tripId)
@@ -72,9 +79,9 @@ class TripVisitSheet : BottomSheetDialogFragment() {
         // Khởi tạo ngày ghé thăm: trạng thái đã lưu > ngày chi phí hiện có > ngày ghé thăm đã ghi nhận > hôm nay
         selectedDateIso = state?.getString("selected_date_iso")
             ?: existing?.date?.let { raw ->
-                // Nếu ngày của khoản chi hiện có ở dạng dd/MM/yyyy, chuyển sang yyyy-MM-dd
                 val parts = raw.split("/")
-                if (parts.size == 3) "${parts[2]}-${parts[1]}-${parts[0]}" else null
+                if (parts.size == 3) "${parts[2]}-${parts[1]}-${parts[0]}"
+                else raw.takeIf { TripDates.parse(it) != null }
             }
             ?: recordedVisitDate
             ?: TripHistoryData.today()
@@ -117,16 +124,20 @@ class TripVisitSheet : BottomSheetDialogFragment() {
             setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
         }
         val spec = if (trip != null && stop != null) DestinationCatalog.resolveStop(trip, stop) else null
-        val imgRes = stop?.image?.takeIf { it != 0 }
+        val fallbackRes = stop?.image?.takeIf { it != 0 }
             ?: spec?.image?.takeIf { it != 0 }
             ?: R.drawable.img_da_nang
 
         val thumb = ImageView(context).apply {
-            setImageResource(imgRes)
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = ui.rounded(Color.TRANSPARENT, 12)
             clipToOutline = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (stop != null) {
+                TripImages.loadStop(this, stop, fallbackRes, 200)
+            } else {
+                setImageResource(fallbackRes)
+            }
         }
         stopCard.addView(thumb, LinearLayout.LayoutParams(ui.dp(56), ui.dp(56)))
         ui.addGap(stopCard, 12)
@@ -330,13 +341,15 @@ class TripVisitSheet : BottomSheetDialogFragment() {
         ui.addGap(body, 18)
 
         // --- 5. Nút hành động trực quan ---
-        body.addView(ui.action(if (visited) "Lưu thay đổi" else "Xác nhận & lưu chi phí") { persist(false, false) }.apply {
+        val saveAction = ui.action(if (visited) "Lưu thay đổi" else "Xác nhận & lưu chi phí") { persist(false, false) }.apply {
             id = R.id.trip_visit_save
-        })
+        }
+        saveButton = saveAction
+        body.addView(saveAction)
 
-        fun secondary(idValue: Int, label: String, action: () -> Unit) {
+        fun secondary(idValue: Int, label: String, action: () -> Unit): TextView {
             ui.addGap(body, 8)
-            body.addView(ui.text(label, 14f, true, ProfileUi.TEAL).apply {
+            val view = ui.text(label, 14f, true, ProfileUi.TEAL).apply {
                 id = idValue
                 gravity = Gravity.CENTER
                 minimumHeight = ui.dp(48)
@@ -344,22 +357,43 @@ class TripVisitSheet : BottomSheetDialogFragment() {
                 background = ui.rounded(ProfileUi.PALE, 12)
                 isFocusable = true
                 setOnClickListener { action() }
-            })
+            }
+            body.addView(view)
+            return view
         }
 
-        secondary(R.id.trip_visit_free, "Không tốn phí (0 ₫)") { persist(true, false) }
-        if (existing == null) secondary(R.id.trip_visit_later, "Đã tham quan, nhập chi phí sau") { persist(false, true) }
+        freeButton = secondary(R.id.trip_visit_free, "Không tốn phí (0 ₫)") { persist(true, false) }
+        laterButton = if (existing == null) {
+            secondary(R.id.trip_visit_later, "Đã tham quan, nhập chi phí sau") { persist(false, true) }
+        } else null
         if (visited && trip != null && isOngoing(trip)) {
-            secondary(R.id.trip_visit_unmark, "Bỏ đánh dấu đã tham quan") {
+            unmarkButton = secondary(R.id.trip_visit_unmark, "Bỏ đánh dấu đã tham quan") {
+                if (saved || saving) return@secondary
                 androidx.appcompat.app.AlertDialog.Builder(context)
                     .setTitle("Bỏ đánh dấu đã tham quan?")
                     .setMessage("Chi phí đã ghi nhận vẫn được giữ lại. Bạn có thể sửa hoặc xóa riêng trong tab Ngân sách.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Bỏ đánh dấu") { _, _ ->
-                        if (tripRepository.findTrip(tripId)?.stops?.any { it.id == stopId } == true) {
-                            tripRepository.markVisited(tripId, stopId, false, null)
-                            finishSave("Đã bỏ đánh dấu · Chi phí vẫn được giữ lại")
-                        } else showError("Địa điểm không còn trong lịch trình.")
+                        if (saved || saving) return@setPositiveButton
+                        setActionsEnabled(false)
+                        saving = true
+                        tripRepository.setVisitedAsync(tripId, stopId, false, null) { result ->
+                            saving = false
+                            if (!isAdded || activity?.isFinishing == true || activity?.isDestroyed == true) return@setVisitedAsync
+                            val currentRepo = TripRepository.from(requireContext())
+                            if (!currentRepo.isScopeCurrent() || boundScopeKey != currentRepo.storageScopeKey) {
+                                dismissAllowingStateLoss()
+                                return@setVisitedAsync
+                            }
+                            when (result) {
+                                is TripRepository.RemoteOpResult.Success ->
+                                    finishSave("Đã bỏ đánh dấu · Chi phí vẫn được giữ lại")
+                                is TripRepository.RemoteOpResult.Error -> {
+                                    setActionsEnabled(true)
+                                    showError(result.message)
+                                }
+                            }
+                        }
                     }.show()
             }
         }
@@ -369,6 +403,11 @@ class TripVisitSheet : BottomSheetDialogFragment() {
 
     override fun onStart() {
         super.onStart()
+        val repo = TripRepository.from(requireContext())
+        if (!repo.isScopeCurrent() || (boundScopeKey != null && boundScopeKey != repo.storageScopeKey)) {
+            dismissAllowingStateLoss()
+            return
+        }
         val sheet = dialog as? BottomSheetDialog ?: return
         sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.background = ColorDrawable(Color.TRANSPARENT)
@@ -394,6 +433,7 @@ class TripVisitSheet : BottomSheetDialogFragment() {
         if (::amount.isInitialized) outState.putString("amount", amount.text.toString())
         if (::note.isInitialized) outState.putString("note", note.text.toString())
         outState.putString("selected_date_iso", selectedDateIso)
+        outState.putString("bound_scope_key", boundScopeKey)
         super.onSaveInstanceState(outState)
     }
 
@@ -401,12 +441,12 @@ class TripVisitSheet : BottomSheetDialogFragment() {
         trip.endedOn == null && TripHistoryData.today() in trip.startDate..trip.endDate
 
     private fun persist(free: Boolean, later: Boolean) {
-        if (saved) return
+        if (saved || saving) return
         val context = requireContext()
         val tripId = requireArguments().getString("trip_id").orEmpty()
         val stopId = requireArguments().getString("stop_id").orEmpty()
         val tripRepository = TripRepository.from(context)
-        val trip = tripRepository.findTrip(tripId)
+        val trip = tripRepository.resolveTrip(tripId)
         val stop = trip?.stops?.find { it.id == stopId }
         val visited = stopId in tripRepository.visitedIds(tripId)
         if (trip == null || stop == null) {
@@ -427,16 +467,65 @@ class TripVisitSheet : BottomSheetDialogFragment() {
                 amount.requestFocus()
                 return
             }
-            tripRepository.recordVisit(
+            setActionsEnabled(false)
+            saving = true
+            tripRepository.recordVisitAsync(
                 tripId = tripId,
                 stopId = stopId,
                 visitDate = selectedDateIso,
                 expense = ExpenseItem(stop.title, value, finalDateFormatted, stopId = stopId, note = note.text.toString().trim())
-            )
+            ) { result ->
+                saving = false
+                if (!isAdded || activity?.isFinishing == true || activity?.isDestroyed == true) return@recordVisitAsync
+                val currentRepo = TripRepository.from(requireContext())
+                if (!currentRepo.isScopeCurrent() || boundScopeKey != currentRepo.storageScopeKey) {
+                    dismissAllowingStateLoss()
+                    return@recordVisitAsync
+                }
+                when (result) {
+                    is TripRepository.RemoteOpResult.Success -> {
+                        finishSave("Đã lưu · Chi tiêu thực tế đã cập nhật")
+                    }
+                    is TripRepository.RemoteOpResult.Error -> {
+                        setActionsEnabled(true)
+                        showError(result.message)
+                    }
+                }
+            }
         } else {
-            tripRepository.markVisited(tripId, stopId, true, selectedDateIso)
+            setActionsEnabled(false)
+            saving = true
+            tripRepository.setVisitedAsync(tripId, stopId, true, selectedDateIso) { result ->
+                saving = false
+                if (!isAdded || activity?.isFinishing == true || activity?.isDestroyed == true) return@setVisitedAsync
+                val currentRepo = TripRepository.from(requireContext())
+                if (!currentRepo.isScopeCurrent() || boundScopeKey != currentRepo.storageScopeKey) {
+                    dismissAllowingStateLoss()
+                    return@setVisitedAsync
+                }
+                when (result) {
+                    is TripRepository.RemoteOpResult.Success -> {
+                        finishSave("Đã tham quan · Bạn có thể bổ sung chi phí sau")
+                    }
+                    is TripRepository.RemoteOpResult.Error -> {
+                        setActionsEnabled(true)
+                        showError(result.message)
+                    }
+                }
+            }
         }
-        finishSave(if (later) "Đã tham quan · Bạn có thể bổ sung chi phí sau" else "Đã lưu · Chi tiêu thực tế đã cập nhật")
+    }
+
+    private fun setActionsEnabled(enabled: Boolean) {
+        saveButton?.isEnabled = enabled
+        freeButton?.isEnabled = enabled
+        laterButton?.isEnabled = enabled
+        unmarkButton?.isEnabled = enabled
+        val alpha = if (enabled) 1f else 0.55f
+        saveButton?.alpha = alpha
+        freeButton?.alpha = alpha
+        laterButton?.alpha = alpha
+        unmarkButton?.alpha = alpha
     }
 
     private fun showError(message: String) {

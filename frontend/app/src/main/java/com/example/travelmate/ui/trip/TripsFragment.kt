@@ -33,7 +33,6 @@ import com.example.travelmate.R
 import com.example.travelmate.ui.common.TabNav
 import com.example.travelmate.ui.profile.ProfileCollectionActivity
 import com.example.travelmate.ui.profile.ProfileUi
-import com.example.travelmate.data.local.seed.TripSamples
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.domain.validation.TripLifecycle
@@ -99,8 +98,17 @@ class TripsFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (dashboardRoot != null) {
-            val resetScroll = viewModel.refresh()
+            val resetScroll = viewModel.refreshFromCache()
             render(resetScroll)
+            triggerRefresh()
+        }
+    }
+
+    private fun triggerRefresh() {
+        viewModel.refreshAsync { resetScroll ->
+            if (isAdded && dashboardRoot != null) {
+                render(resetScroll)
+            }
         }
     }
 
@@ -164,8 +172,17 @@ class TripsFragment : Fragment() {
         val pastTrips = dashboard.past
         val inPlanningTrips = dashboard.planning
 
+        val errorMsg = viewModel.errorMessage
+        if (errorMsg != null && allTrips.isNotEmpty()) {
+            body.addView(buildErrorBanner(errorMsg), marginBottom())
+        }
+
         if (allTrips.isEmpty()) {
-            body.addView(buildEmptyState("Chưa có chuyến đi nào", "Lên kế hoạch đầu tiên để lưu lại hành trình của bạn."))
+            when {
+                viewModel.isLoading -> body.addView(buildLoadingState())
+                errorMsg != null -> body.addView(buildErrorState(errorMsg))
+                else -> body.addView(buildEmptyState("Chưa có chuyến đi nào", "Lên kế hoạch đầu tiên để lưu lại hành trình của bạn."))
+            }
             ui.addGap(body, 24)
             renderPastSection(body, pastTrips)
             ui.addGap(body, 24)
@@ -539,8 +556,8 @@ class TripsFragment : Fragment() {
 
         val hero = FrameLayout(requireContext())
         val img = ImageView(requireContext()).apply {
-            setImageResource(cover(trip))
             scaleType = ImageView.ScaleType.CENTER_CROP
+            TripImages.loadCover(this, trip, 900)
         }
         hero.addView(img, FrameLayout.LayoutParams(-1, ui.dp(170)))
 
@@ -665,8 +682,8 @@ class TripsFragment : Fragment() {
         }
 
         val img = ImageView(requireContext()).apply {
-            setImageResource(cover(trip))
             scaleType = ImageView.ScaleType.CENTER_CROP
+            TripImages.loadCover(this, trip, 480)
         }
         card.addView(img, LinearLayout.LayoutParams(-1, ui.dp(105)))
 
@@ -703,10 +720,10 @@ class TripsFragment : Fragment() {
         }
 
         val thumb = ImageView(requireContext()).apply {
-            setImageResource(cover(trip))
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = ui.rounded(CHIP_BG, 12)
             clipToOutline = true
+            TripImages.loadCover(this, trip, 320)
         }
         row.addView(thumb, LinearLayout.LayoutParams(ui.dp(78), ui.dp(78)))
         horizontalGap(row, 12)
@@ -769,6 +786,60 @@ class TripsFragment : Fragment() {
         }
     }
 
+    private fun buildLoadingState(): View {
+        return ui.column().apply {
+            layoutParams = marginBottom()
+            background = ui.rounded(Color.WHITE, 18, BORDER)
+            setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(24))
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(android.widget.ProgressBar(requireContext()), LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)))
+            ui.addGap(this, 10)
+            addView(ui.text("Đang đồng bộ chuyến đi...", 14f, true, ProfileUi.INK).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-2, -2))
+        }
+    }
+
+    private fun buildErrorState(message: String): View {
+        return ui.column().apply {
+            layoutParams = marginBottom()
+            background = ui.rounded(Color.WHITE, 18, BORDER)
+            setPadding(ui.dp(20), ui.dp(22), ui.dp(20), ui.dp(22))
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(ui.text("Không thể tải chuyến đi", 15f, true, ProfileUi.INK).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-2, -2))
+            ui.addGap(this, 6)
+            addView(ui.text(message, 12f, false, ProfileUi.MUTED).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-2, -2))
+            ui.addGap(this, 12)
+            addView(ui.action("Thử lại") {
+                triggerRefresh()
+                render()
+            }, LinearLayout.LayoutParams(-1, ui.dp(46)))
+        }
+    }
+
+    private fun buildErrorBanner(message: String): View {
+        return ui.row().apply {
+            background = ui.rounded(0xFFFFF3F0.toInt(), 14, 0xFFF3C6BD.toInt())
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ui.text(message, 12f, false, 0xFF8C2F23.toInt()), LinearLayout.LayoutParams(0, -2, 1f))
+            horizontalGap(this, 8)
+            addView(ui.text("Thử lại", 12f, true, ProfileUi.TEAL).apply {
+                setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
+                background = ui.rounded(Color.WHITE, 10, BORDER)
+                isFocusable = true
+                setOnClickListener {
+                    triggerRefresh()
+                    render()
+                }
+            })
+        }
+    }
+
     private fun openDetail(trip: ManualTrip) {
         if (TripLifecycle.isPast(trip, today)) {
             startActivity(TripSummaryActivity.intent(requireContext(), trip.id))
@@ -777,7 +848,7 @@ class TripsFragment : Fragment() {
         }
     }
 
-    private fun cover(trip: ManualTrip): Int = TripSamples.cover(trip)
+    private fun cover(trip: ManualTrip): Int = TripImages.coverFallback(trip)
 
     private fun horizontalGap(parent: LinearLayout, size: Int) {
         parent.addView(View(requireContext()), LinearLayout.LayoutParams(ui.dp(size), 1))

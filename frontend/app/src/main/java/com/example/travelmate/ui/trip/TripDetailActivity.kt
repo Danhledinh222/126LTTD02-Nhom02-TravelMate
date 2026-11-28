@@ -1,14 +1,12 @@
 package com.example.travelmate.ui.trip
 import com.example.travelmate.data.repository.TripHistoryData
 import com.example.travelmate.data.repository.TripRepository
-import com.example.travelmate.data.local.seed.TripCatalog
 import com.example.travelmate.domain.model.ExpenseItem
 import com.example.travelmate.domain.validation.TripLifecycle
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.domain.model.TripStop
 import com.example.travelmate.data.local.preferences.MAX_AMOUNT
-import com.example.travelmate.data.local.seed.TripSamples
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -26,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -41,8 +40,6 @@ import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import com.google.android.material.snackbar.Snackbar
-import org.json.JSONArray
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -55,6 +52,13 @@ class TripDetailActivity : AppCompatActivity() {
     private val viewModel: TripDetailViewModel by viewModels()
     private var tripId: String = ""
     private var currentTrip: ManualTrip? = null
+    private var currentExpenses: List<ExpenseItem> = emptyList()
+    private var isLoadingDetail = false
+    private var hasFreshDetail = false
+    private var loadErrorMessage: String? = null
+    private var isMutating = false
+    private var detailRequestToken = 0
+    private var boundScopeKey: String? = null
     private var activeTab: Int = 0 // 0: Tổng quan, 1: Lịch trình, 2: Ngân sách, 3: Khám phá
     private var selectedDay: Int = 0
     private var scroll: ScrollView? = null
@@ -68,7 +72,6 @@ class TripDetailActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_TRIP_ID = "extra_trip_id"
         private const val EXTRA_INITIAL_TAB = "extra_initial_tab"
-        private const val PREFS_EXPENSES = "travelmate_trip_expenses"
         private val BORDER = 0xFFD8E5E3.toInt()
         private val CHIP_BG = 0xFFDEF2EF.toInt()
         // Màu nhấn cho chữ: giữ nhãn nhỏ và số tiền âm dễ đọc trên thẻ nền trắng.
@@ -85,6 +88,11 @@ class TripDetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
+        boundScopeKey = savedInstanceState?.getString("bound_scope_key") ?: viewModel.storageScopeKey
+        if (savedInstanceState != null && (!viewModel.isScopeCurrent || boundScopeKey != viewModel.storageScopeKey)) {
+            finish()
+            return
+        }
         tripId = savedInstanceState?.getString("trip_id") ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
         activeTab = savedInstanceState?.getInt("active_tab")
             ?: intent.getIntExtra(EXTRA_INITIAL_TAB, 0).coerceIn(0, 3)
@@ -92,7 +100,7 @@ class TripDetailActivity : AppCompatActivity() {
         scrollY = savedInstanceState?.getInt("scroll_y") ?: 0
         dialogDraft = TripDialogDraft.fromBundle(savedInstanceState?.getBundle("active_dialog_draft"))
         renderedTab = activeTab
-        loadTrip()
+        loadLocalTrip()
         supportFragmentManager.setFragmentResultListener(TripVisitSheet.RESULT, this) { _, result ->
             loadTrip()
             render()
@@ -116,6 +124,10 @@ class TripDetailActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!viewModel.isScopeCurrent || boundScopeKey != viewModel.storageScopeKey) {
+            finish()
+            return
+        }
         scrollY = scroll?.scrollY ?: scrollY
         loadTrip()
         render()
@@ -123,6 +135,7 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("bound_scope_key", boundScopeKey)
         outState.putString("trip_id", tripId)
         outState.putInt("active_tab", activeTab)
         outState.putInt("selected_day", selectedDay)
@@ -148,9 +161,10 @@ class TripDetailActivity : AppCompatActivity() {
     private fun restoreActiveDialog() {
         if (activeDialog != null) return
         val draft = dialogDraft ?: return
+        if (viewModel.isFirebase && !hasFreshDetail && isLoadingDetail) return
         val trip = currentTrip
-        if (trip == null || viewModel.findTrip(trip.id) == null) {
-            dialogDraft = null
+        if (trip == null || (viewModel.findTrip(trip.id) == null && !viewModel.isFirebase)) {
+            if (!isLoadingDetail) dialogDraft = null
             return
         }
         when (draft.type) {
@@ -190,8 +204,54 @@ class TripDetailActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadLocalTrip() {
+        val local = viewModel.resolveLocalTrip(tripId)
+        if (local != null) {
+            currentTrip = local
+            currentExpenses = viewModel.expenses(tripId)
+        } else {
+            currentTrip = null
+            currentExpenses = emptyList()
+        }
+    }
+
     private fun loadTrip() {
-        currentTrip = viewModel.loadTrip(tripId)
+        loadLocalTrip()
+        refreshDetailAsync()
+    }
+
+    private fun refreshDetailAsync() {
+        val token = ++detailRequestToken
+        isLoadingDetail = true
+        loadErrorMessage = null
+        viewModel.loadTripDetailAsync(tripId) { result ->
+            if (isFinishing || isDestroyed || token != detailRequestToken) return@loadTripDetailAsync
+            if (!viewModel.isScopeCurrent || boundScopeKey != viewModel.storageScopeKey) {
+                finish()
+                return@loadTripDetailAsync
+            }
+            isLoadingDetail = false
+            when (result) {
+                is TripRepository.RemoteOpResult.Success -> {
+                    hasFreshDetail = true
+                    currentTrip = result.data.trip
+                    currentExpenses = result.data.expenses
+                    loadErrorMessage = null
+                    render()
+                    restoreActiveDialog()
+                }
+                is TripRepository.RemoteOpResult.Error -> {
+                    if (result.isNotFound) {
+                        currentTrip = null
+                        currentExpenses = emptyList()
+                        dialogDraft = null
+                    }
+                    loadErrorMessage = result.message
+                    render()
+                    restoreActiveDialog()
+                }
+            }
+        }
     }
 
     private fun render() {
@@ -202,9 +262,23 @@ class TripDetailActivity : AppCompatActivity() {
                 setPadding(ui.dp(24), ui.dp(32), ui.dp(24), ui.dp(24))
             }
             root.addView(ui.titleBar("Chi tiết chuyến đi"))
-            root.addView(ui.text("Không tìm thấy chuyến đi.", 16f, true))
-            gap(root, 12)
-            root.addView(ui.action("Về danh sách chuyến đi") { finish() })
+            if (isLoadingDetail) {
+                gap(root, 20)
+                root.addView(ProgressBar(this), LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)))
+                gap(root, 12)
+                root.addView(ui.text("Đang tải chi tiết chuyến đi...", 15f, true))
+            } else {
+                root.addView(ui.text(loadErrorMessage ?: "Không tìm thấy chuyến đi.", 16f, true))
+                gap(root, 12)
+                if (loadErrorMessage != null) {
+                    root.addView(ui.action("Thử lại") {
+                        loadTrip()
+                        render()
+                    })
+                    gap(root, 10)
+                }
+                root.addView(ui.action("Về danh sách chuyến đi") { finish() })
+            }
             setContentView(root)
             ui.insets(root)
             return
@@ -248,6 +322,32 @@ class TripDetailActivity : AppCompatActivity() {
             setPadding(ui.dp(20), ui.dp(16), ui.dp(20), 0)
         }
         body.addView(content)
+
+        val err = loadErrorMessage
+        if (err != null) {
+            val banner = ui.row().apply {
+                background = ui.rounded(0xFFFDF0ED.toInt(), 12, 0xFFE8B4A8.toInt())
+                setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            banner.addView(ui.text(err, 12f, false, NEGATIVE_TEXT), LinearLayout.LayoutParams(0, -2, 1f))
+            gap(banner, 8)
+            banner.addView(ui.text("Thử lại", 12f, true, ProfileUi.TEAL).apply {
+                setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
+                background = ui.rounded(Color.WHITE, 10, BORDER)
+                isFocusable = true
+                setOnClickListener {
+                    loadTrip()
+                    render()
+                }
+            })
+            content.addView(banner)
+            gap(content, 12)
+        } else if (isLoadingDetail && viewModel.isFirebase) {
+            val syncNote = ui.text("Đang cập nhật dữ liệu mới nhất…", 12f, false, ProfileUi.MUTED)
+            content.addView(syncNote)
+            gap(content, 10)
+        }
 
         if (TripLifecycle.isPast(trip, TripDates.iso(java.util.Calendar.getInstance()))) {
             val pastBanner = ui.text("Chuyến đi đã kết thúc · Xem tổng kết chuyến đi →", 12f, true, ProfileUi.TEAL).apply {
@@ -350,14 +450,11 @@ class TripDetailActivity : AppCompatActivity() {
     private fun buildHeroHeader(trip: ManualTrip): View {
         val header = ui.column().apply { setBackgroundColor(ProfileUi.INK) }
         val hero = FrameLayout(this)
-        val coverRes = TripCatalog.destination(trip.destinationId)?.image
-            ?: trip.stops.firstOrNull { it.image != 0 }?.image
-            ?: R.drawable.img_da_nang
 
         // Ảnh bìa
         val img = ImageView(this).apply {
-            setImageResource(coverRes)
             scaleType = ImageView.ScaleType.CENTER_CROP
+            TripImages.loadCover(this, trip, 900)
         }
         hero.addView(img, FrameLayout.LayoutParams(-1, ui.dp(160)))
 
@@ -704,8 +801,8 @@ class TripDetailActivity : AppCompatActivity() {
                 }
             }
             pCard.addView(ImageView(this).apply {
-                if (stop.image != 0) setImageResource(stop.image) else setImageResource(R.drawable.img_da_nang)
                 scaleType = ImageView.ScaleType.CENTER_CROP
+                TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 360)
             }, LinearLayout.LayoutParams(ui.dp(140), ui.dp(95)))
 
             val pInfo = ui.column().apply { setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(10)) }
@@ -997,10 +1094,10 @@ class TripDetailActivity : AppCompatActivity() {
                 val topRow = ui.row().apply { gravity = Gravity.TOP }
                 // Ảnh thu nhỏ
                 val thumb = ImageView(this).apply {
-                    if (stop.image != 0) setImageResource(stop.image) else setImageResource(R.drawable.img_da_nang)
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(CHIP_BG, 12)
                     clipToOutline = true
+                    TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 200)
                 }
                 topRow.addView(thumb, LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)))
                 gap(topRow, 14)
@@ -1142,10 +1239,10 @@ class TripDetailActivity : AppCompatActivity() {
                 }
             }
             val img = ImageView(this).apply {
-                if (stop.image != 0) setImageResource(stop.image) else setImageResource(R.drawable.img_da_nang)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = ui.rounded(CHIP_BG, 12)
                 clipToOutline = true
+                TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 200)
             }
             sCard.addView(img, LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)))
             gap(sCard, 14)
@@ -1267,8 +1364,8 @@ class TripDetailActivity : AppCompatActivity() {
                 }
             }
             card.addView(ImageView(this).apply {
-                setImageResource(if (stop.image != 0) stop.image else R.drawable.img_da_nang)
                 scaleType = ImageView.ScaleType.CENTER_CROP
+                TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 640)
             }, LinearLayout.LayoutParams(-1, ui.dp(150)))
             val info = ui.column().apply {
                 setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(16))
@@ -1415,8 +1512,8 @@ class TripDetailActivity : AppCompatActivity() {
         activeSnackbar = null
         if (supportFragmentManager.findFragmentByTag(TripVisitSheet.TAG) != null ||
             supportFragmentManager.isStateSaved) return
-        val savedTrip = viewModel.findTrip(trip.id) ?: return
-        val visited = stop.id in TripRepository.from(this).visitedIds(trip.id)
+        val savedTrip = viewModel.findTrip(trip.id) ?: currentTrip ?: return
+        val visited = stop.id in viewModel.visitedIds(trip.id)
         if (savedTrip.stops.none { it.id == stop.id }) return
         val today = TripHistoryData.today()
         if (today < savedTrip.startDate || (!visited && TripLifecycle.isPast(savedTrip, today))) {
@@ -1469,7 +1566,8 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun confirmEndTrip() {
-        val trip = viewModel.findTrip(tripId) ?: return
+        if (isMutating) return
+        val trip = viewModel.findTrip(tripId) ?: currentTrip ?: return
         val error = TripLifecycle.completionError(trip, TripDates.iso(Calendar.getInstance()))
         if (error != null) {
             Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
@@ -1482,12 +1580,22 @@ class TripDetailActivity : AppCompatActivity() {
             .setMessage("Chuyến đi sẽ được chuyển vào Chuyến đi đã qua. Lịch trình và chi tiêu vẫn được giữ nguyên.")
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Kết thúc") { _, _ ->
-                // Kiểm tra lại theo chuyến đi đã lưu và ngày hiện tại tại thời điểm xác nhận.
-                val saved = viewModel.endEarly(tripId)
-                Toast.makeText(this, if (saved) "Đã kết thúc chuyến đi" else
-                    "Không thể kết thúc chuyến đi. Vui lòng kiểm tra ngày và thử lại.", Toast.LENGTH_SHORT).show()
-                loadTrip()
-                render()
+                if (isMutating) return@setPositiveButton
+                isMutating = true
+                viewModel.endEarlyAsync(tripId) { result ->
+                    isMutating = false
+                    if (isFinishing || isDestroyed) return@endEarlyAsync
+                    when (result) {
+                        is TripRepository.RemoteOpResult.Success -> {
+                            currentTrip = result.data
+                            Toast.makeText(this, "Đã kết thúc chuyến đi", Toast.LENGTH_SHORT).show()
+                            render()
+                        }
+                        is TripRepository.RemoteOpResult.Error -> {
+                            Toast.makeText(this, result.message, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
             }
             .show()
     }
@@ -1523,7 +1631,7 @@ class TripDetailActivity : AppCompatActivity() {
     private fun addMoreStops() = editTrip()
 
     private fun promptRenameTrip(trip: ManualTrip) {
-        viewModel.requirePersonalTrip(trip.id)
+        if (!viewModel.isFirebase) viewModel.requirePersonalTrip(trip.id)
         if (activeDialog != null) return
         val draft = dialogDraft?.takeIf { it.type == TripDialogDraft.Type.RENAME }
             ?: TripDialogDraft(TripDialogDraft.Type.RENAME, trip.name)
@@ -1542,18 +1650,32 @@ class TripDetailActivity : AppCompatActivity() {
             .setNegativeButton("Hủy", null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val saveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveBtn.setOnClickListener {
+                if (isMutating) return@setOnClickListener
                 val newName = input.text.toString().trim()
                 if (newName.isBlank()) {
                     input.error = "Vui lòng nhập tên chuyến đi."
                     input.requestFocus()
                     return@setOnClickListener
                 }
-                val latest = viewModel.findTrip(trip.id) ?: return@setOnClickListener
-                if (viewModel.saveTrip(latest.copy(name = newName))) {
-                    dialog.dismiss()
-                    loadTrip()
-                    render()
+                isMutating = true
+                saveBtn.isEnabled = false
+                viewModel.renameTripAsync(trip.id, newName) { result ->
+                    isMutating = false
+                    if (isFinishing || isDestroyed) return@renameTripAsync
+                    when (result) {
+                        is TripRepository.RemoteOpResult.Success -> {
+                            currentTrip = result.data
+                            if (dialog.isShowing) dialog.dismiss()
+                            render()
+                        }
+                        is TripRepository.RemoteOpResult.Error -> {
+                            saveBtn.isEnabled = true
+                            input.error = result.message
+                            input.requestFocus()
+                        }
+                    }
                 }
             }
         }
@@ -1561,15 +1683,25 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteTrip(trip: ManualTrip) {
+        if (isMutating) return
         AlertDialog.Builder(this)
             .setTitle("Xóa chuyến đi?")
             .setMessage("Bạn có chắc muốn xóa “${trip.name}”? Hành động này không thể hoàn tác.")
             .setPositiveButton("Xóa") { _, _ ->
-                if (viewModel.deleteTrip(trip.id)) {
-                    Toast.makeText(this, "Đã xóa chuyến đi", Toast.LENGTH_SHORT).show()
-                    finish()
-                } else {
-                    Toast.makeText(this, "Không thể xóa chuyến đi. Vui lòng thử lại.", Toast.LENGTH_SHORT).show()
+                if (isMutating) return@setPositiveButton
+                isMutating = true
+                viewModel.deleteTripAsync(trip.id) { result ->
+                    isMutating = false
+                    if (isFinishing || isDestroyed) return@deleteTripAsync
+                    when (result) {
+                        is TripRepository.RemoteOpResult.Success -> {
+                            Toast.makeText(this, "Đã xóa chuyến đi", Toast.LENGTH_SHORT).show()
+                            finish()
+                        }
+                        is TripRepository.RemoteOpResult.Error -> {
+                            Toast.makeText(this, result.message, Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             }
             .setNegativeButton("Hủy", null)
@@ -1577,7 +1709,7 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun promptAdjustBudget(trip: ManualTrip) {
-        if (!requirePersonalTrip()) return
+        if (!viewModel.isFirebase && !requirePersonalTrip()) return
         if (activeDialog != null) return
         val draft = dialogDraft?.takeIf { it.type == TripDialogDraft.Type.BUDGET }
             ?: TripDialogDraft(TripDialogDraft.Type.BUDGET, trip.budget.toString())
@@ -1597,18 +1729,32 @@ class TripDetailActivity : AppCompatActivity() {
             .setNegativeButton("Hủy", null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val saveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveBtn.setOnClickListener {
+                if (isMutating) return@setOnClickListener
                 val newBudget = input.text.toString().trim().toLongOrNull()
                 if (newBudget == null || newBudget <= 0) {
                     input.error = "Vui lòng nhập ngân sách lớn hơn 0."
                     input.requestFocus()
                     return@setOnClickListener
                 }
-                val latest = viewModel.findTrip(trip.id) ?: return@setOnClickListener
-                if (viewModel.saveTrip(latest.copy(budget = newBudget))) {
-                    dialog.dismiss()
-                    loadTrip()
-                    render()
+                isMutating = true
+                saveBtn.isEnabled = false
+                viewModel.updateBudgetAsync(trip.id, newBudget) { result ->
+                    isMutating = false
+                    if (isFinishing || isDestroyed) return@updateBudgetAsync
+                    when (result) {
+                        is TripRepository.RemoteOpResult.Success -> {
+                            currentTrip = result.data
+                            if (dialog.isShowing) dialog.dismiss()
+                            render()
+                        }
+                        is TripRepository.RemoteOpResult.Error -> {
+                            saveBtn.isEnabled = true
+                            input.error = result.message
+                            input.requestFocus()
+                        }
+                    }
                 }
             }
         }
@@ -1616,7 +1762,7 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun promptAddExpense(existing: ExpenseItem? = null) {
-        if (!requirePersonalTrip() || activeDialog != null) return
+        if ((!viewModel.isFirebase && !requirePersonalTrip()) || activeDialog != null) return
         val editingTripId = tripId
         val draft = dialogDraft?.takeIf { it.type == TripDialogDraft.Type.EXPENSE }
             ?: TripDialogDraft(TripDialogDraft.Type.EXPENSE, existing?.title.orEmpty(),
@@ -1662,35 +1808,74 @@ class TripDetailActivity : AppCompatActivity() {
         if (existing != null) builder.setNeutralButton("Xóa", null)
         val dialog = builder.create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val saveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val deleteBtn = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            saveBtn.setOnClickListener {
+                if (isMutating) return@setOnClickListener
                 val amt = amtInput.text.toString().trim().toLongOrNull()
                 if (amt == null || amt !in 0L..MAX_AMOUNT) {
                     amtInput.error = "Vui lòng nhập số tiền hợp lệ (0đ nếu không phát sinh)."
                     amtInput.requestFocus()
                     return@setOnClickListener
                 }
-                if (viewModel.findTrip(editingTripId) == null) {
+                if (currentTrip == null && viewModel.findTrip(editingTripId) == null) {
                     Toast.makeText(this, "Chuyến đi không còn tồn tại.", Toast.LENGTH_SHORT).show()
                     dialog.dismiss()
                     return@setOnClickListener
                 }
                 val title = titleInput.text.toString().trim().ifBlank { "Khoản chi" }
                 val date = existing?.date ?: SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())
-                saveExpense(editingTripId, existing?.copy(title = title, amount = amt)
-                    ?: ExpenseItem(title, amt, date, id = draft.newExpenseId))
-                dialog.dismiss()
-                render()
+                val item = existing?.copy(title = title, amount = amt)
+                    ?: ExpenseItem(title, amt, date, id = draft.newExpenseId)
+                isMutating = true
+                saveBtn.isEnabled = false
+                deleteBtn?.isEnabled = false
+                viewModel.saveExpenseAsync(editingTripId, item) { result ->
+                    isMutating = false
+                    if (isFinishing || isDestroyed) return@saveExpenseAsync
+                    when (result) {
+                        is TripRepository.RemoteOpResult.Success -> {
+                            currentExpenses = result.data
+                            if (dialog.isShowing) dialog.dismiss()
+                            render()
+                        }
+                        is TripRepository.RemoteOpResult.Error -> {
+                            saveBtn.isEnabled = true
+                            deleteBtn?.isEnabled = true
+                            amtInput.error = result.message
+                            amtInput.requestFocus()
+                        }
+                    }
+                }
             }
-            if (existing != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            if (existing != null) deleteBtn?.setOnClickListener {
+                if (isMutating) return@setOnClickListener
                 expenseDeleteDialog?.dismiss()
                 expenseDeleteDialog = AlertDialog.Builder(this)
                     .setTitle("Xóa khoản chi?")
                     .setMessage("Chỉ xóa khoản chi này. Trạng thái đã tham quan và dự toán vẫn được giữ nguyên.")
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Xóa") { _, _ ->
-                        TripRepository.from(this).removeExpense(editingTripId, existing.id)
-                        dialog.dismiss()
-                        render()
+                        if (isMutating) return@setPositiveButton
+                        isMutating = true
+                        saveBtn.isEnabled = false
+                        deleteBtn.isEnabled = false
+                        viewModel.removeExpenseAsync(editingTripId, existing.id) { result ->
+                            isMutating = false
+                            if (isFinishing || isDestroyed) return@removeExpenseAsync
+                            when (result) {
+                                is TripRepository.RemoteOpResult.Success -> {
+                                    currentExpenses = result.data
+                                    if (dialog.isShowing) dialog.dismiss()
+                                    render()
+                                }
+                                is TripRepository.RemoteOpResult.Error -> {
+                                    saveBtn.isEnabled = true
+                                    deleteBtn.isEnabled = true
+                                    Toast.makeText(this, result.message, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
                     }.show()
             }
         }
@@ -1732,7 +1917,7 @@ class TripDetailActivity : AppCompatActivity() {
 
     // ─── Lưu chi phí ─────────────────────────────────────────────────
 
-    private fun loadExpenses(id: String): List<ExpenseItem> = TripRepository.from(this).expenses(id)
-
-    private fun saveExpense(id: String, item: ExpenseItem) = TripRepository.from(this).saveExpense(id, item)
+    private fun loadExpenses(id: String): List<ExpenseItem> =
+        if (id == tripId && (currentTrip != null || currentExpenses.isNotEmpty())) currentExpenses
+        else viewModel.expenses(id)
 }

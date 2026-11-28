@@ -34,6 +34,7 @@ class TripRouteMapActivity : AppCompatActivity() {
     private var selectedDay = -1
     private var scroll: ScrollView? = null
     private var scrollY = 0
+    private val refresher = TripScreenRefresh()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,7 +51,14 @@ class TripRouteMapActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         scrollY = scroll?.scrollY ?: scrollY
-        render()
+        refresher.refresh(this, tripId) {
+            if (!isFinishing && !isDestroyed) render()
+        }
+    }
+
+    override fun onDestroy() {
+        refresher.invalidate()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -80,10 +88,15 @@ class TripRouteMapActivity : AppCompatActivity() {
         scroll = scrollView
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        refresher.showStatus(ui, body) {
+            refresher.refresh(this, tripId) { if (!isFinishing && !isDestroyed) render() }
+        }
         if (trip == null) {
-            body.addView(ui.text("Không tìm thấy chuyến đi đã kết thúc.", 16f, true))
-            ui.addGap(body, 16)
-            body.addView(components.action("Quay lại", onClick = ::navigateBack))
+            if (!refresher.isLoading && refresher.error == null) {
+                body.addView(ui.text("Không tìm thấy chuyến đi đã kết thúc.", 16f, true))
+                ui.addGap(body, 16)
+                body.addView(components.action("Quay lại", onClick = ::navigateBack))
+            }
         } else {
             val review = TripHistoryData.review(this, trip)
 
@@ -219,7 +232,7 @@ class TripRouteMapActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
             ui.addGap(row, 10)
             row.addView(ImageView(this@TripRouteMapActivity).apply {
-                setImageResource(stop.image.takeIf { it != 0 } ?: TripSamples.cover(trip))
+                TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 200)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = ui.rounded(TripHistoryUi.MINT, 10)
                 clipToOutline = true

@@ -25,6 +25,7 @@ class TripHistoryActivity : AppCompatActivity() {
     private lateinit var ui: ProfileUi
     private var scroll: ScrollView? = null
     private var scrollY = 0
+    private val refresher = TripScreenRefresh()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,7 +40,14 @@ class TripHistoryActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         scrollY = scroll?.scrollY ?: scrollY
-        render()
+        refresher.refresh(this) {
+            if (!isFinishing && !isDestroyed) render()
+        }
+    }
+
+    override fun onDestroy() {
+        refresher.invalidate()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -67,6 +75,9 @@ class TripHistoryActivity : AppCompatActivity() {
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val trips = TripHistoryData.list(this)
+        refresher.showStatus(ui, body) {
+            refresher.refresh(this) { if (!isFinishing && !isDestroyed) render() }
+        }
         body.addView(ui.text("${trips.size} chuyến đi đã kết thúc", 15f, true))
         ui.addGap(body, 3)
         body.addView(ui.text("Hành trình của bạn · Mới nhất trước", 12f, color = ProfileUi.MUTED))
@@ -101,7 +112,7 @@ class TripHistoryActivity : AppCompatActivity() {
 
         val hero = FrameLayout(this).apply {
             addView(ImageView(this@TripHistoryActivity).apply {
-                setImageResource(TripSamples.cover(trip))
+                TripImages.loadCover(this, trip, 600)
                 scaleType = ImageView.ScaleType.CENTER_CROP
             }, FrameLayout.LayoutParams(-1, ui.dp(150)))
             addView(components.pill(TripHistoryData.status(trip), fill = Color.WHITE),
