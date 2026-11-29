@@ -29,7 +29,9 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(u => u.Name).HasMaxLength(150).IsRequired();
             entity.Property(u => u.Role).HasMaxLength(32).HasDefaultValue("user");
             entity.Property(u => u.IsLocked).HasDefaultValue(false);
+            entity.Property(u => u.Location).HasMaxLength(200);
             entity.Property(u => u.AvatarUrl).HasMaxLength(500);
+            entity.Property(u => u.UpdatedAt).IsConcurrencyToken();
             entity.HasIndex(u => u.Email);
         });
 
@@ -50,8 +52,11 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(t => t.EndedOn).HasMaxLength(20);
             entity.Property(t => t.CoverImageUrl).HasMaxLength(500);
             entity.Property(t => t.TravelType).HasMaxLength(80).IsRequired();
-            entity.Property(t => t.InterestsJson).HasColumnType("nvarchar(max)").HasDefaultValue("[]");
+            var interestsProperty = entity.Property(t => t.InterestsJson).HasDefaultValue("[]");
+            if (Database.IsSqlServer())
+                interestsProperty.HasColumnType("nvarchar(max)");
             entity.Property(t => t.Pace).HasMaxLength(60).IsRequired();
+            entity.Property(t => t.UpdatedAt).IsConcurrencyToken();
 
             entity.HasIndex(t => new { t.OwnerUid, t.UpdatedAt });
 

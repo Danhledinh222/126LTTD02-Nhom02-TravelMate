@@ -10,7 +10,9 @@ using TravelMate.Api.Validation;
 namespace TravelMate.Api.Services;
 
 /// <summary>Nghiệp vụ CRUD chuyến đi theo từng người dùng.</summary>
-public sealed class TripService(TravelMateDbContext db) : ITripService
+public sealed class TripService(
+    TravelMateDbContext db,
+    IMediaCleanupService mediaCleanupService) : ITripService
 {
     private const int MaxFirebaseUidLength = 128;
 
@@ -75,7 +77,10 @@ public sealed class TripService(TravelMateDbContext db) : ITripService
         };
 
         db.Trips.Add(trip);
-        await db.SaveChangesAsync(cancellationToken);
+        await mediaCleanupService.ExecuteWithAssetLocksAsync(
+            CollectTripImageUrls(trip),
+            () => db.SaveChangesAsync(cancellationToken),
+            cancellationToken);
 
         return TripMapper.ToResponse(trip);
     }
@@ -91,6 +96,8 @@ public sealed class TripService(TravelMateDbContext db) : ITripService
             .FirstOrDefaultAsync(t => t.Id == tripId && t.OwnerUid == ownerUid, cancellationToken)
             ?? throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy chuyến đi.");
 
+        var previousUrls = CollectTripImageUrls(trip);
+
         trip.Name            = request.Name.Trim();
         trip.DestinationId   = request.DestinationId.Trim();
         trip.DestinationName = request.DestinationName.Trim();
@@ -103,12 +110,34 @@ public sealed class TripService(TravelMateDbContext db) : ITripService
         trip.TravelType      = request.TravelType.Trim();
         trip.InterestsJson   = TripMapper.SerializeInterests(request.Interests);
         trip.Pace            = request.Pace.Trim();
-        trip.UpdatedAt       = DateTime.UtcNow;
+        trip.UpdatedAt       = NextUpdatedAt(trip.UpdatedAt);
 
         var stopIdMap = ReconcileStops(trip, request.Stops);
         ReconcileExpenses(trip, request.Expenses, stopIdMap);
 
-        await db.SaveChangesAsync(cancellationToken);
+        var currentUrls = CollectTripImageUrls(trip);
+        try
+        {
+            await mediaCleanupService.ExecuteWithAssetLocksAsync(
+                currentUrls,
+                () => db.SaveChangesAsync(cancellationToken),
+                cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            var exists = await db.Trips.AsNoTracking().AnyAsync(t => t.Id == tripId && t.OwnerUid == ownerUid, CancellationToken.None);
+            if (!exists)
+                throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy chuyến đi.");
+            throw new AppServiceException(StatusCodes.Status409Conflict, "Xung đột cập nhật", "Chuyến đi vừa được cập nhật đồng thời, vui lòng thử lại.");
+        }
+
+        var currentUrlSet = currentUrls.ToHashSet(StringComparer.Ordinal);
+        var removedUrls = previousUrls
+            .Where(url => !currentUrlSet.Contains(url))
+            .ToList();
+        if (removedUrls.Count > 0)
+            await mediaCleanupService.CleanupUnreferencedAssetsAsync(ownerUid, removedUrls);
+
         return TripMapper.ToResponse(trip);
     }
 
@@ -117,11 +146,39 @@ public sealed class TripService(TravelMateDbContext db) : ITripService
         ownerUid = ValidateOwnerUid(ownerUid);
 
         var trip = await db.Trips
+            .Include(t => t.Stops)
             .FirstOrDefaultAsync(t => t.Id == tripId && t.OwnerUid == ownerUid, cancellationToken)
             ?? throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy chuyến đi.");
 
+        var imageUrls = CollectTripImageUrls(trip);
+
         db.Trips.Remove(trip);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy chuyến đi.");
+        }
+
+        if (imageUrls.Count > 0)
+            await mediaCleanupService.CleanupUnreferencedAssetsAsync(ownerUid, imageUrls);
+    }
+
+    private static List<string> CollectTripImageUrls(Trip trip)
+    {
+        var urls = new List<string>();
+        if (!string.IsNullOrWhiteSpace(trip.CoverImageUrl))
+            urls.Add(trip.CoverImageUrl.Trim());
+
+        foreach (var stop in trip.Stops)
+        {
+            if (!string.IsNullOrWhiteSpace(stop.ImageUrl))
+                urls.Add(stop.ImageUrl.Trim());
+        }
+
+        return urls;
     }
 
     private static string ValidateOwnerUid(string ownerUid)
@@ -149,6 +206,12 @@ public sealed class TripService(TravelMateDbContext db) : ITripService
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static DateTime NextUpdatedAt(DateTime previous)
+    {
+        var now = DateTime.UtcNow;
+        return now > previous ? now : previous.AddTicks(1);
+    }
 
     private static string NormalizeTime(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "09:00" : value.Trim();

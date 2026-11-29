@@ -14,4 +14,6 @@ public interface IAuthService
         CancellationToken cancellationToken = default);
 
     Task<UserResponse> GetMeAsync(string uid, CancellationToken cancellationToken = default);
+
+    Task<UserResponse> UpdateProfileAsync(string uid, UpdateProfileRequest request, CancellationToken cancellationToken = default);
 }

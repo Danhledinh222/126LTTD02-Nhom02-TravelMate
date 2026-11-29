@@ -15,6 +15,9 @@ public class AppUser
     /// <summary>Trạng thái khóa tài khoản bởi quản trị viên.</summary>
     public bool IsLocked { get; set; }
 
+    /// <summary>Vị trí / địa điểm hiển thị trên hồ sơ người dùng.</summary>
+    public string? Location { get; set; }
+
     /// <summary>Ảnh đại diện (URL Cloudinary nếu có).</summary>
     public string? AvatarUrl { get; set; }
 
