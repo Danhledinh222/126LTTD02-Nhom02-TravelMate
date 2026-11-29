@@ -68,42 +68,119 @@
 - **Build System:** Gradle 9.5 (Kotlin DSL `build.gradle.kts` + Version Catalogs `libs.versions.toml`)
 - **SDK Targets:** `minSdk = 24` (Android 7.0 Nougat), `targetSdk = 37`, `compileSdk = 37`
 - **UI Architecture:** Programmatic UI & Material Design Tokens (ViewBinding, Kotlin DSL Layout Builder thuần túy, không phụ thuộc thư viện layout bên ngoài cồng kềnh, tối ưu hiệu năng render mượt mà).
-- **Lưu trữ dữ liệu (Persistence):** SharedPreferences & Local JSON Storage với các kho lưu trữ chuyên biệt:
-  - `AuthStore`, `TripStore`, `TripExpenses`, `TripVisited`, `JournalStore`, `ReviewStore`, `ProfileStore`, `WeatherCache`.
+- **Lưu trữ & đồng bộ dữ liệu:**
+  - **Local (Android):** Room (`TravelMateDatabase` phân tách theo phạm vi UID Firebase / `demo` / `guest`) và bộ nhớ đệm/tài nguyên cục bộ.
+  - **Backend & Database:** ASP.NET Core 10 Web API tổ chức theo lớp (`Controllers`, `Services`, `Data`, `Entities`, `DTOs`, `Middleware`, `Validation`, `Helpers`), Entity Framework Core 10, SQL Server LocalDB (`TravelMateDb`).
+- **Xác thực & Lưu trữ ảnh:**
+  - Firebase Authentication (Email/Password & Google Sign-In qua Credential Manager), xác thực JWT Bearer bằng khóa công khai Google JWKS cho project `travelmate-5e48c`.
+  - Cloudinary (`POST /api/media/images`, `DELETE /api/media/images`) lưu tệp ảnh thực tế; SQL Server chỉ lưu URL HTTPS (`CoverImageUrl`, `TripStops.ImageUrl`).
 - **Dịch vụ mạng & API bên thứ ba:**
   - Google Play Services Maps (`com.google.android.gms:play-services-maps:19.0.0`)
   - OpenWeatherMap Current & Forecast 2.5 REST API qua kết nối an toàn.
 - **Testing Frameworks:**
-  - JUnit 4, AndroidX Test Core & Ext JUnit, Espresso Core.
+  - JUnit 4, AndroidX Test Core & Ext JUnit, Espresso Core, Room Testing.
+
+---
+
+## 📂 Cấu Trúc Monorepo
+
+- `frontend/` — Ứng dụng Android (Kotlin + Room + ViewBinding + Firebase Auth)
+- `backend/` — ASP.NET Core 10 Web API + EF Core 10 + SQL Server LocalDB + Swagger + Cloudinary
 
 ---
 
 ## 💻 Hướng Dẫn Cài Đặt & Chạy Ứng Dụng
 
-### 1. Yêu cầu môi trường
-- **Android Studio:** Phiên bản Android Studio Ladybug / 2024.x trở lên
-- **JDK:** Java 17 hoặc Java 21/25 (được cấu hình qua Android Studio JBR)
-- **Thiết bị:** Máy ảo Android Emulator (Pixel / Medium Phone API 30–35) hoặc thiết bị thật chạy Android 7.0+.
+### Phần 1: Backend API (`backend/`)
 
-### 2. Cấu hình API Keys
-Tạo tệp `local.properties` tại thư mục gốc của dự án (cùng cấp với `settings.gradle.kts`) và thêm các khóa API:
+#### 1. Yêu cầu môi trường
+- **.NET SDK:** .NET 10.0+
+- **Database:** SQL Server LocalDB (`(localdb)\MSSQLLocalDB`)
+
+#### 2. Cấu hình cục bộ (không commit bí mật)
+- Mặc định `backend/src/TravelMate.Api/appsettings.json` kết nối LocalDB `TravelMateDb` và xác thực Firebase ID token cho `Firebase:ProjectId = "travelmate-5e48c"`.
+- Để dùng tính năng tải/xóa ảnh thật qua Cloudinary, cấu hình qua **User Secrets** hoặc biến môi trường (không đưa `ApiSecret` vào Git):
+```powershell
+dotnet user-secrets set "Cloudinary:CloudName" "<your-cloud-name>" --project backend/src/TravelMate.Api
+dotnet user-secrets set "Cloudinary:ApiKey" "<your-api-key>" --project backend/src/TravelMate.Api
+dotnet user-secrets set "Cloudinary:ApiSecret" "<your-api-secret>" --project backend/src/TravelMate.Api
+```
+Các lệnh trên chạy từ thư mục gốc. Có thể dùng `Cloudinary__CloudName`, `Cloudinary__ApiKey` và `Cloudinary__ApiSecret` thay cho User Secrets. Backend không cần Firebase Admin SDK key.
+
+#### 3. Khởi tạo Database & Chạy API với Swagger
+```powershell
+cd backend
+
+# Khôi phục dotnet-ef và áp dụng migration lên LocalDB
+dotnet tool restore
+dotnet tool run dotnet-ef database update --project src/TravelMate.Api
+
+# Chạy API ở môi trường Development (HTTP: http://localhost:5118, HTTPS: https://localhost:7257)
+dotnet run --project src/TravelMate.Api --launch-profile https
+```
+- Mở **Swagger UI** tại: `http://localhost:5118/swagger/index.html` (hoặc `https://localhost:7257/swagger/index.html`).
+- OpenAPI spec JSON: `/swagger/v1/swagger.json`.
+- Để test cục bộ không có Firebase ID token thật (chỉ dùng trong Development trên loopback), có thể chạy tạm với `Firebase__ProjectId=""` và `Firebase__AllowDevAuth=true` rồi truyền header `X-Dev-Uid`.
+
+---
+
+### Phần 2: Android (`frontend/`)
+
+#### 1. Yêu cầu môi trường
+- **Android Studio:** Phiên bản Android Studio Ladybug / 2024.x trở lên
+- **JDK:** Java 17 trở lên (Android Studio JBR)
+- **Thiết bị:** Máy ảo Android Emulator (API 24–37) hoặc thiết bị thật chạy Android 7.0+.
+
+#### 2. Cấu hình API Keys & Firebase Client
+Tạo tệp `frontend/local.properties` (tham khảo `frontend/local.properties.example`, không commit tệp này):
 ```properties
 sdk.dir=D:\\adrstudiosdk
 MAPS_API_KEY=AIzaSy_YOUR_GOOGLE_MAPS_API_KEY_HERE
 OPEN_WEATHER_API_KEY=YOUR_OPENWEATHER_API_KEY_HERE
+
+# Emulator Android gọi về host qua 10.0.2.2 (chỉ bản Debug cho phép HTTP loopback; bản Release bắt buộc HTTPS)
+TRAVELMATE_API_BASE_URL=http://10.0.2.2:5118
+
+# Cấu hình Firebase Android cho package com.example.travelmate
+# Hoặc đặt tệp frontend/app/google-services.json trực tiếp (đã nằm trong .gitignore)
+FIREBASE_PROJECT_ID=travelmate-5e48c
+FIREBASE_API_KEY=YOUR_FIREBASE_ANDROID_API_KEY
+FIREBASE_APP_ID=YOUR_FIREBASE_ANDROID_APP_ID
+GOOGLE_WEB_CLIENT_ID=YOUR_GOOGLE_WEB_CLIENT_ID
 ```
-*(Lưu ý: Nếu không cấu hình khóa thời tiết, ứng dụng sẽ tự động chuyển sang chế độ fallback dữ liệu mẫu để trải nghiệm không bị gián đoạn).*
+Khi có `frontend/app/google-services.json`, plugin `com.google.gms.google-services` được tự động áp dụng. Không cần lặp lại các khóa Firebase trong `local.properties` nếu tệp JSON đã có đủ cấu hình. Trên Firebase Console, bật **Email/Password** và **Google**, rồi đăng ký SHA-1 của bản debug (`.\gradlew.bat :app:signingReport`). Tải lại `google-services.json` sau khi thay đổi cấu hình Google Sign-In.
 
-### 3. Lệnh Build & Chạy qua Terminal / PowerShell
+#### 3. Lệnh Build & Chạy qua Terminal / PowerShell (trong `frontend/`)
 ```powershell
+cd frontend
+
 # 1. Biên dịch bản cài đặt APK Debug
-./gradlew assembleDebug
+.\gradlew.bat assembleDebug
 
-# 2. Chạy toàn bộ 145 Unit Tests
-./gradlew testDebugUnitTest
+# 2. Chạy Unit Tests
+.\gradlew.bat testDebugUnitTest
 
-# 3. Chạy các Instrumented UI Tests trên máy ảo đang mở
-./gradlew connectedDebugAndroidTest
+# 3. Kiểm tra Lint
+.\gradlew.bat lintDebug
+
+# 4. Chạy các Instrumented UI Tests trên máy ảo/thiết bị đang kết nối
+.\gradlew.bat connectedDebugAndroidTest
 ```
 File APK sau khi build hoàn tất nằm tại:
-`app/build/outputs/apk/debug/app-debug.apk`
+`frontend/app/build/outputs/apk/debug/app-debug.apk`
+
+#### 4. Kiểm thử tích hợp trên emulator
+
+Các bài kiểm thử thông thường không tạo tài khoản Firebase. Để chạy thêm luồng đăng ký/đăng nhập Email/Password, tạo/sửa/xóa chuyến đi qua API và kiểm tra cô lập giữa hai tài khoản, bật Firebase và chạy API Development ở `http://localhost:5118`, rồi chạy từ `frontend/`:
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.travelmateLiveSmoke=true"
+```
+
+Chỉ bật cờ này với dự án Firebase dùng cho kiểm thử: bài test tạo hai tài khoản `tm.live.*@example.com`. Bài test xóa chuyến đi qua UI; các tài khoản test vẫn tồn tại trong Firebase và LocalDB. Google Sign-In và chọn ảnh hệ thống cần thử riêng trên emulator.
+
+Để kiểm thử Auth/Trip API với một LocalDB tạm mà không cần Firebase, chạy từ thư mục gốc trên Windows:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-auth-trips.ps1
+```

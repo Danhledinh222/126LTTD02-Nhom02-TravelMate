@@ -1,0 +1,54 @@
+@TravelMate_HostAddress = https://localhost:7257
+# Dán Firebase ID token thật sau khi đăng nhập trên Android hoặc REST Auth
+@FirebaseToken = YOUR_FIREBASE_ID_TOKEN
+
+### Đồng bộ hoặc tạo tài khoản trên SQL Server từ Firebase ID token
+POST {{TravelMate_HostAddress}}/api/auth/login
+Authorization: Bearer {{FirebaseToken}}
+Content-Type: application/json
+
+{ "name": "Lê Đình Danh" }
+
+### Lấy thông tin tài khoản hiện tại
+GET {{TravelMate_HostAddress}}/api/auth/me
+Authorization: Bearer {{FirebaseToken}}
+
+### Tạo chuyến đi mới (có ảnh bìa & ảnh điểm dừng dạng HTTPS URL)
+POST {{TravelMate_HostAddress}}/api/trips
+Authorization: Bearer {{FirebaseToken}}
+Content-Type: application/json
+
+{
+  "name": "Đà Nẵng Hè 2026",
+  "destinationId": "da_nang",
+  "destinationName": "Đà Nẵng",
+  "startDate": "2026-07-01",
+  "endDate": "2026-07-05",
+  "endedOn": null,
+  "coverImageUrl": null,
+  "budget": 5000000,
+  "people": 2,
+  "travelType": "Cặp đôi",
+  "interests": ["Biển", "Ẩm thực"],
+  "pace": "Thư giãn",
+  "stops": [
+    {
+      "id": null,
+      "position": 0,
+      "title": "Bãi biển Mỹ Khê",
+      "category": "beach",
+      "imageName": "discovery_beach_my_khe",
+      "imageUrl": null,
+      "cost": 0,
+      "day": 0,
+      "time": "08:00",
+      "description": "Nghỉ ngơi, tắm biển",
+      "placeId": null
+    }
+  ],
+  "expenses": []
+}
+
+### Danh sách chuyến đi
+GET {{TravelMate_HostAddress}}/api/trips
+Authorization: Bearer {{FirebaseToken}}

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Thương hiệu -->
+    <string name="auth_brand_title"><![CDATA[Travel<font color="#FF6B5B">Mate</font>]]></string>
+    <string name="auth_brand_travel">Travel</string>
+    <string name="auth_brand_mate">Mate</string>
+    <string name="auth_tagline">ĐI XA HƠN, CÙNG NHAU</string>
+
+    <!-- Tiêu đề phần đầu -->
+    <string name="auth_header_login">Đi xa hơn,\ncùng nhau.</string>
+    <string name="auth_header_register">Chuyến đi đẹp bắt đầu từ bạn.</string>
+    <string name="auth_header_forgot">Lấy lại quyền truy cập,\ntiếp tục hành trình.</string>
+    <string name="auth_header_check">Đặt lại mật khẩu,\ntiếp nối hành trình.</string>
+
+    <!-- Màn hình đăng nhập -->
+    <string name="auth_login_title">Đăng nhập</string>
+    <string name="auth_login_subtitle">Tiếp tục kế hoạch và những nơi bạn muốn đến.</string>
+    <string name="auth_label_email">Email</string>
+    <string name="auth_hint_email">name@example.com</string>
+    <string name="auth_label_password">Mật khẩu</string>
+    <string name="auth_hint_password">Nhập mật khẩu</string>
+    <string name="auth_remember_me">Ghi nhớ đăng nhập</string>
+    <string name="auth_forgot_password_link">Quên mật khẩu?</string>
+    <string name="auth_button_login">Đăng nhập</string>
+    <string name="auth_divider_or">Hoặc</string>
+    <string name="auth_social_google">Tiếp tục với Google</string>
+    <string name="auth_no_account_prompt">Chưa có tài khoản? <font color="#0A5C6B"><b>Tạo tài khoản</b></font></string>
+    <string name="auth_guest_explore">Khám phá trước, đăng nhập sau →</string>
+    
+    <!-- Màn hình đăng ký -->
+    <string name="auth_register_title">Tạo tài khoản</string>
+    <string name="auth_register_subtitle">Lưu những nơi muốn đến và tạo kế hoạch của riêng bạn.</string>
+    <string name="auth_label_name">Họ và tên</string>
+    <string name="auth_hint_name">Nguyễn Văn A</string>
+    <string name="auth_label_confirm_password">Xác nhận mật khẩu</string>
+    <string name="auth_hint_confirm_password">Nhập lại mật khẩu</string>
+    <string name="auth_password_rules">Ít nhất 8 ký tự, gồm chữ và số.</string>
+    <string name="auth_terms_prefix">"Tôi đồng ý với "</string>
+    <string name="auth_terms_terms">Điều khoản dịch vụ</string>
+    <string name="auth_terms_and">" và "</string>
+    <string name="auth_terms_privacy">Chính sách bảo mật</string>
+    <string name="auth_button_register">Tạo tài khoản</string>
+    <string name="auth_has_account_prompt">Đã có tài khoản? <font color="#0A5C6B"><b>Đăng nhập</b></font></string>
+
+    <!-- Màn hình quên mật khẩu -->
+    <string name="auth_forgot_title">Quên mật khẩu?</string>
+    <string name="auth_forgot_subtitle">Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu qua email (tài khoản demo khôi phục trực tiếp trên thiết bị).</string>
+    <string name="auth_button_send_reset">Gửi yêu cầu khôi phục</string>
+    <string name="auth_forgot_helper">Hệ thống sẽ gửi hướng dẫn đặt lại mật khẩu tới email bạn đã đăng ký.</string>
+    <string name="auth_security_box_title">Bảo mật thông tin</string>
+    <string name="auth_security_box_desc">Yêu cầu khôi phục mật khẩu được xử lý bảo mật qua Firebase Authentication. Không chia sẻ liên kết đặt lại mật khẩu với người khác.</string>
+    <string name="auth_back_to_login">Quay lại Đăng nhập</string>
+
+    <!-- Màn hình kiểm tra email -->
+    <string name="auth_check_title">Kiểm tra email</string>
+    <string name="auth_check_message">Nếu địa chỉ %1$s khớp với tài khoản demo trên thiết bị, bạn có thể tạo mật khẩu mới trực tiếp ngay bên dưới.</string>
+    <string name="auth_check_message_firebase">Chúng tôi đã gửi email hướng dẫn đặt lại mật khẩu tới %1$s (nếu địa chỉ này đã đăng ký). Vui lòng kiểm tra hộp thư đến hoặc thư mục Spam.</string>
+    <string name="auth_button_try_other_email">Thử email khác</string>
+    <string name="auth_check_not_received_title">Đặt lại mật khẩu tài khoản demo</string>
+    <string name="auth_check_not_received_desc">Tài khoản demo hoạt động ngoại tuyến trên thiết bị nên bạn có thể đặt lại mật khẩu trực tiếp tại đây.</string>
+    <string name="auth_action_open_demo_link">Đặt lại mật khẩu trực tiếp</string>
+
+    <!-- Trợ năng mật khẩu -->
+    <string name="auth_show_password">Hiện mật khẩu</string>
+    <string name="auth_hide_password">Ẩn mật khẩu</string>
+
+    <!-- Hộp thoại đặt lại mật khẩu -->
+    <string name="auth_reset_dialog_title">Đặt lại mật khẩu</string>
+    <string name="auth_reset_dialog_desc">Tạo mật khẩu mới cho tài khoản đang được khôi phục.</string>
+    <string name="auth_label_new_password">Mật khẩu mới</string>
+    <string name="auth_button_update_password">Cập nhật mật khẩu</string>
+    <string name="auth_button_cancel">Hủy</string>
+
+    <!-- Hộp thoại điều khoản & chính sách -->
+    <string name="auth_dialog_terms_title">Điều khoản dịch vụ</string>
+    <string name="auth_dialog_terms_body">Chào mừng bạn đến với TravelMate! Ứng dụng cung cấp các tính năng khám phá điểm đến, lưu địa điểm và lập kế hoạch du lịch cá nhân. Dữ liệu chuyến đi và thông tin tài khoản được lưu trữ cục bộ trên thiết bị của bạn. Ứng dụng hiện chưa hỗ trợ đặt dịch vụ trực tiếp hay liên kết thanh toán.</string>
+    <string name="auth_dialog_privacy_title">Chính sách bảo mật</string>
+    <string name="auth_dialog_privacy_body">TravelMate tôn trọng quyền riêng tư của bạn. Mật khẩu và thông tin tài khoản được lưu trữ cục bộ trên thiết bị của bạn. Không có dữ liệu cá nhân nào được gửi đến bên thứ ba hoặc lưu trữ trên máy chủ ngoài.</string>
+    <string name="auth_dialog_close">Đã hiểu</string>
+
+    <!-- Thông báo kiểm tra hợp lệ / lỗi -->
+    <string name="auth_err_email_invalid">Vui lòng nhập địa chỉ email hợp lệ</string>
+    <string name="auth_err_email_empty">Vui lòng nhập email</string>
+    <string name="auth_err_name_empty">Vui lòng nhập họ và tên</string>
+    <string name="auth_err_password_empty">Vui lòng nhập mật khẩu</string>
+    <string name="auth_err_password_rule">Mật khẩu phải có ít nhất 8 ký tự, gồm cả chữ và số</string>
+    <string name="auth_err_password_mismatch">Mật khẩu xác nhận không khớp</string>
+    <string name="auth_err_terms_required">Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách bảo mật</string>
+    <string name="auth_err_login_failed">Email hoặc mật khẩu không chính xác</string>
+    <string name="auth_err_register_email_exists">Email này đã được đăng ký. Vui lòng sử dụng email khác hoặc đăng nhập.</string>
+    <string name="auth_err_reset_not_found">Không tìm thấy tài khoản với email này trên thiết bị</string>
+    <string name="auth_err_reset_no_pending">Không có yêu cầu khôi phục hợp lệ nào đang chờ xử lý</string>
+    <string name="auth_err_google_not_configured">Chưa cấu hình Google Web Client ID để đăng nhập bằng Google.</string>
+    <string name="auth_err_google_no_credential">Không tìm thấy tài khoản Google khả dụng trên thiết bị.</string>
+    <string name="auth_err_google_failed">Đăng nhập bằng Google thất bại. Vui lòng thử lại.</string>
+    <string name="auth_success_registered">Đăng ký thành công! Vui lòng đăng nhập với thông tin vừa tạo.</string>
+    <string name="auth_success_password_reset">Đặt lại mật khẩu thành công! Vui lòng đăng nhập với mật khẩu mới.</string>
+</resources>

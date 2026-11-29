@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/auth_login_panel" style="@style/auth_Body">
+    <TextView style="@style/auth_Title" android:textSize="32sp" android:text="@string/auth_login_title" />
+    <TextView style="@style/auth_Subtitle" android:text="@string/auth_login_subtitle" />
+    <TextView style="@style/auth_Label" android:text="@string/auth_label_email" android:labelFor="@id/auth_login_email" />
+    <androidx.appcompat.widget.AppCompatEditText android:id="@+id/auth_login_email" style="@style/auth_Input" android:text="minh@travelmate.demo" android:hint="@string/auth_hint_email" android:inputType="textEmailAddress" android:autofillHints="emailAddress" android:drawableStart="@drawable/auth_ic_mail" />
+    <TextView style="@style/auth_Label" android:text="@string/auth_label_password" android:labelFor="@id/auth_login_password" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="56dp">
+        <androidx.appcompat.widget.AppCompatEditText android:id="@+id/auth_login_password" style="@style/auth_Input" android:text="TravelMate123" android:hint="@string/auth_hint_password" android:inputType="textPassword" android:autofillHints="password" android:imeOptions="actionDone" android:paddingEnd="56dp" android:drawableStart="@drawable/auth_ic_lock" />
+        <ImageButton android:id="@+id/auth_login_toggle" style="@style/auth_Toggle" />
+    </FrameLayout>
+    <TextView android:id="@+id/auth_login_error" style="@style/auth_Error" />
+        <LinearLayout
+        android:id="@+id/auth_login_options"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <androidx.appcompat.widget.AppCompatCheckBox
+            android:id="@+id/auth_remember"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="48dp"
+            android:fontFamily="@font/inter_medium" app:fontFamily="@font/inter_medium"
+            android:textSize="12sp"
+            android:textColor="@color/auth_secondary"
+            android:buttonTint="@color/auth_primary"
+            android:text="@string/auth_remember_me"
+            android:paddingEnd="8dp" />
+        <TextView
+            android:id="@+id/auth_login_forgot"
+            style="@style/auth_Link"
+            android:layout_width="wrap_content"
+            android:paddingStart="8dp"
+            android:paddingEnd="4dp"
+            android:textSize="13sp"
+            android:text="@string/auth_forgot_password_link" />
+    </LinearLayout>
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/auth_login_submit" style="@style/auth_PrimaryButton" android:layout_marginTop="12dp" android:text="@string/auth_button_login" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="24dp" android:layout_marginBottom="16dp">
+        <View android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" android:background="@color/auth_border" />
+        <TextView style="@style/auth_Text" android:layout_width="wrap_content" android:layout_marginHorizontal="14dp" android:textColor="@color/auth_secondary" android:textSize="12sp" android:text="@string/auth_divider_or" />
+        <View android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" android:background="@color/auth_border" />
+    </LinearLayout>
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/auth_google" style="@style/auth_OutlineButton" android:layout_marginTop="0dp" android:textSize="14sp" android:drawableStart="@drawable/auth_ic_google" android:drawablePadding="8dp" android:paddingHorizontal="20dp" android:text="@string/auth_social_google" />
+    <TextView android:id="@+id/auth_login_register" style="@style/auth_Link" android:layout_marginTop="16dp" android:fontFamily="@font/inter_medium" app:fontFamily="@font/inter_medium" android:textColor="@color/auth_secondary" android:text="@string/auth_no_account_prompt" />
+    <TextView android:id="@+id/auth_guest" style="@style/auth_Link" android:textSize="13sp" android:text="@string/auth_guest_explore" />
+</LinearLayout>

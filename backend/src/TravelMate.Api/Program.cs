@@ -1,0 +1,51 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
+using TravelMate.Api.Data;
+using TravelMate.Api.Middleware;
+using TravelMate.Api.Services;
+using TravelMate.Api.Services.Interfaces;
+
+var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("TravelMate")
+    ?? throw new InvalidOperationException("Hãy đặt ConnectionStrings__TravelMate để kết nối SQL Server.");
+
+builder.Services.AddDbContext<TravelMateDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddFirebaseAuthentication(builder.Configuration, builder.Environment);
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ITripService, TripService>();
+builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddControllers();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo { Title = "TravelMate API", Version = "v1" });
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "Firebase ID token",
+        Description = "Dán Firebase ID token, không thêm tiền tố Bearer."
+    });
+    options.AddSecurityRequirement(doc => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", doc)] = []
+    });
+    options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, "TravelMate.Api.xml"));
+});
+
+var app = builder.Build();
+app.UseExceptionHandler();
+app.UseHttpsRedirection();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options => options.SwaggerEndpoint("v1/swagger.json", "TravelMate API v1"));
+}
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseMiddleware<LockedUserMiddleware>();
+app.MapControllers();
+app.Run();
