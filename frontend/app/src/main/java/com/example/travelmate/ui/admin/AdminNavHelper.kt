@@ -6,10 +6,12 @@ import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.travelmate.R
+import com.example.travelmate.data.repository.AuthRepository
 import com.example.travelmate.ui.admin.category.AdminCategoryListActivity
 import com.example.travelmate.ui.admin.AdminDashboardActivity
 import com.example.travelmate.ui.admin.destination.AdminDestinationListActivity
@@ -24,6 +26,20 @@ object AdminNavHelper {
 
     private const val ACTIVE_COLOR = 0xFF0A5C6B.toInt()
     private const val INACTIVE_COLOR = 0xFF547777.toInt()
+
+    /** Chặn truy cập trực tiếp vào các màn hình quản trị nếu tài khoản hiện tại không phải admin. */
+    fun requireAdmin(activity: Activity): Boolean {
+        if (AuthRepository.from(activity).isAdmin()) return true
+        if (!activity.isFinishing && !activity.isDestroyed) {
+            Toast.makeText(
+                activity,
+                "Bạn không có quyền truy cập trang quản trị.",
+                Toast.LENGTH_SHORT
+            ).show()
+            activity.finish()
+        }
+        return false
+    }
 
     fun applySystemInsets(activity: Activity) {
         val window = activity.window

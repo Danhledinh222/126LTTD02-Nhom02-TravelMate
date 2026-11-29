@@ -191,4 +191,55 @@ class AuthRepositoryIsolationInstrumentedTest {
         assertEquals("guest", repo.activeStorageScopeKey())
         assertTrue(scopeChanges > changesAfterFirstLogin)
     }
+
+    @Test
+    fun adminRoleIsEnforcedOnlyForConfirmedBackendAdminAccount() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val gateway = FakeAuthGateway()
+        var currentRole = "user"
+        fun createRepo() = AuthRepository(
+            context = context,
+            database = authDb,
+            legacyImporter = LegacyPreferencesImporter(context, authDb, importLegacySharedPrefs = true),
+            ioExecutor = executor,
+            gateway = gateway,
+            apiClient = apiClientWith { _, _, _, _ ->
+                TravelMateApiClient.ApiResponse(
+                    200,
+                    """{"uid":"uid-role@test.vn","email":"role@test.vn","name":"Role User","role":"$currentRole","avatarUrl":null,"isLocked":false}"""
+                )
+            },
+            clock = { 1_000_000L },
+            onScopeChanged = {}
+        )
+
+        val repo = createRepo()
+        assertFalse(repo.isAdmin())
+
+        repo.enterGuest()
+        assertFalse(repo.isAdmin())
+
+        assertTrue(repo.loginWithResult(AuthRepository.DEMO_EMAIL, AuthRepository.DEMO_PASSWORD, remember = false) is AuthActionResult.Success)
+        assertFalse(repo.isAdmin())
+
+        currentRole = "user"
+        assertTrue(repo.loginWithResult("role@test.vn", "TravelMate123", remember = true) is AuthActionResult.Success)
+        assertEquals("user", repo.currentRole())
+        assertFalse(repo.isAdmin())
+
+        // Backend profile refresh promotes to admin -> isAdmin updates and persists across restart.
+        assertTrue(repo.applyBackendUserProfile("uid-role@test.vn", "Role User", null, null, role = "admin"))
+        assertTrue(repo.isAdmin())
+
+        val restartedRepo = createRepo()
+        assertTrue(restartedRepo.isAdmin())
+
+        // Revoking role back to user removes admin access.
+        assertTrue(restartedRepo.applyBackendUserProfile("uid-role@test.vn", "Role User", null, null, role = "user"))
+        assertFalse(restartedRepo.isAdmin())
+
+        restartedRepo.logout()
+        assertFalse(restartedRepo.isAdmin())
+        assertNull(restartedRepo.currentRole())
+    }
 }

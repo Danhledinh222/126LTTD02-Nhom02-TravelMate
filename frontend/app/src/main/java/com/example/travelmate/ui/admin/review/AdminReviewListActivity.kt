@@ -28,6 +28,7 @@ class AdminReviewListActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AdminNavHelper.requireAdmin(this)) return
         setContentView(R.layout.admin_activity_review_list)
 
         initViews()
@@ -39,6 +40,7 @@ class AdminReviewListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!AdminNavHelper.requireAdmin(this)) return
         renderList()
     }
 

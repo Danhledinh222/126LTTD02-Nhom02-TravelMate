@@ -231,6 +231,37 @@ object TripImages {
         request.start()
     }
 
+    fun loadAvatar(
+        imageView: ImageView,
+        uriOrUrl: String?,
+        @DrawableRes fallbackRes: Int = R.drawable.ic_default_avatar,
+        size: Int = 256
+    ) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { loadAvatar(imageView, uriOrUrl, fallbackRes, size) }
+            return
+        }
+        val safeFallback = if (fallbackRes != 0) fallbackRes else R.drawable.ic_default_avatar
+        val trimmed = uriOrUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (trimmed == null) {
+            clear(imageView)
+            imageView.setImageResource(safeFallback)
+            return
+        }
+        if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+            load(imageView, trimmed, safeFallback, size)
+            return
+        }
+        clear(imageView)
+        imageView.setImageResource(safeFallback)
+        runCatching {
+            imageView.setImageURI(Uri.parse(trimmed))
+        }
+        if (imageView.drawable == null) {
+            imageView.setImageResource(safeFallback)
+        }
+    }
+
     fun fetchBitmapAsync(url: String?, size: Int = 160, onResult: (Bitmap?) -> Unit) {
         val trimmed = url?.trim()?.takeIf { TripRemoteGateway.isValidPublicHttpsUrl(it) }
         if (trimmed == null) {

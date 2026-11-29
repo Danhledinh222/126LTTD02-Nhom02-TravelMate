@@ -14,6 +14,7 @@ builder.Services.AddFirebaseAuthentication(builder.Configuration, builder.Enviro
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITripService, TripService>();
 builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
+builder.Services.AddScoped<IMediaCleanupService, MediaCleanupService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddControllers();
@@ -49,3 +50,5 @@ app.UseAuthorization();
 app.UseMiddleware<LockedUserMiddleware>();
 app.MapControllers();
 app.Run();
+
+public partial class Program;

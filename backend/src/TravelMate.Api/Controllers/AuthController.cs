@@ -44,4 +44,20 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         var user = await authService.GetMeAsync(uid, cancellationToken);
         return Ok(user);
     }
+
+    /// <summary>Cập nhật tên hiển thị và ảnh đại diện của tài khoản hiện tại.</summary>
+    [HttpPut("me")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserResponse>> UpdateMe(
+        [FromBody] UpdateProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var uid  = User.GetRequiredUid();
+        var user = await authService.UpdateProfileAsync(uid, request, cancellationToken);
+        return Ok(user);
+    }
 }

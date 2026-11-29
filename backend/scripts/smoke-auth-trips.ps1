@@ -88,6 +88,10 @@ $settings = @{
     ConnectionStrings__TravelMate = $connectionString
     Firebase__ProjectId = 'your-firebase-project-id'
     Firebase__AllowDevAuth = 'true'
+    Cloudinary__CloudName = 'demo'
+    Cloudinary__ApiKey = ''
+    Cloudinary__ApiSecret = ''
+    Cloudinary__FolderPrefix = 'travelmate'
     Logging__LogLevel__Microsoft__EntityFrameworkCore = 'Warning'
     Logging__LogLevel__Microsoft__EntityFrameworkCore__Database__Command = 'Warning'
     Logging__LogLevel__Microsoft__Hosting__Lifetime = 'Information'
@@ -161,14 +165,29 @@ try {
     }
 
     Invoke-SmokeApi GET $me 401 -Note '(no identity)'
+    Invoke-SmokeApi PUT $me 401 -Payload @{ name = 'Anon' } -Note '(no identity)'
     Invoke-SmokeApi GET $trips 401 -Note '(no identity)'
     Invoke-SmokeApi GET $me 404 $owner -Note '(not synced)'
+    Invoke-SmokeApi PUT $me 404 $owner @{ name = 'Unsynced' } '(not synced)'
     Invoke-SmokeApi POST $trips 400 $owner $payload '(not synced)'
     $profile = (Invoke-SmokeApi POST $login 200 $owner -Note '(empty login body)').Json
-    Assert-Smoke ($profile.uid -ceq $owner -and $profile.role -eq 'user' -and -not $profile.isLocked) 'Unexpected new profile.'
-    $null = Invoke-SmokeApi POST $login 200 $owner @{ name = 'Updated owner' }
+    Assert-Smoke ($profile.uid -ceq $owner -and $profile.role -eq 'user' -and -not $profile.isLocked -and $null -eq $profile.location -and $null -eq $profile.avatarUrl) 'Unexpected new profile.'
+    $loginIgnored = (Invoke-SmokeApi POST $login 200 $owner @{ name = 'Ignored login overwrite'; avatarUrl = 'https://lh3.googleusercontent.com/a/fake-avatar' } '(ignore overwrite and legacy avatarUrl)').Json
+    Assert-Smoke ($loginIgnored.name -ceq $profile.name -and $null -eq $loginIgnored.avatarUrl) 'POST /api/auth/login overwrote name or accepted legacy avatarUrl.'
+    $updatedMe = (Invoke-SmokeApi PUT $me 200 $owner @{ name = 'Edited owner'; location = 'Da Nang, Viet Nam'; avatarUrl = 'https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/SmokeOwner/pic.jpg' }).Json
+    Assert-Smoke ($updatedMe.name -ceq 'Edited owner' -and $updatedMe.location -ceq 'Da Nang, Viet Nam' -and $updatedMe.avatarUrl -ceq 'https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/SmokeOwner/pic.jpg') 'PUT /api/auth/me did not save name, location, and avatarUrl.'
     $profile = (Invoke-SmokeApi GET $me 200 $owner).Json
-    Assert-Smoke ($profile.uid -ceq $owner -and $profile.name -ceq 'Updated owner') 'Profile update was not persisted.'
+    Assert-Smoke ($profile.uid -ceq $owner -and $profile.name -ceq 'Edited owner' -and $profile.location -ceq 'Da Nang, Viet Nam' -and $profile.avatarUrl -ceq 'https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/SmokeOwner/pic.jpg') 'Profile update was not persisted.'
+    $retainedAvatar = (Invoke-SmokeApi PUT $me 200 $owner @{ name = 'Edited owner'; location = 'Hue' } '(omitted avatarUrl retains existing)').Json
+    Assert-Smoke ($retainedAvatar.name -ceq 'Edited owner' -and $retainedAvatar.location -ceq 'Hue' -and $retainedAvatar.avatarUrl -ceq 'https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/SmokeOwner/pic.jpg') 'PUT /api/auth/me did not retain avatarUrl when omitted.'
+    $afterRelogin = (Invoke-SmokeApi POST $login 200 $owner @{ name = 'Clobber name'; avatarUrl = 'https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/SmokeOwner/other.jpg' } '(existing profile preserved on login)').Json
+    Assert-Smoke ($afterRelogin.name -ceq 'Edited owner' -and $afterRelogin.location -ceq 'Hue' -and $afterRelogin.avatarUrl -ceq 'https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/SmokeOwner/pic.jpg') 'POST /api/auth/login overwrote edited profile.'
+    Invoke-SmokeApi PUT $me 400 $owner @{ name = 'Edited owner'; avatarUrl = 'http://insecure.example/a.jpg' } '(non-https avatarUrl)'
+    Invoke-SmokeApi PUT $me 400 $owner @{ name = 'Edited owner'; avatarUrl = 'https://lh3.googleusercontent.com/a/fake' } '(non-owned avatarUrl)'
+    Invoke-SmokeApi PUT $me 400 $owner @{ name = 'Edited owner'; avatarUrl = 'https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/OtherUser/pic.jpg' } '(other uid avatarUrl)'
+    Invoke-SmokeApi PUT $me 400 $owner @{ name = 'Edited owner'; avatarUrl = 'https://res.cloudinary.com/demo/image/upload/v1/travelmate/trips/SmokeOwner/pic.jpg' } '(wrong folder avatarUrl)'
+    $clearedMe = (Invoke-SmokeApi PUT $me 200 $owner @{ name = 'Updated owner'; location = $null; avatarUrl = $null }).Json
+    Assert-Smoke ($clearedMe.name -ceq 'Updated owner' -and $null -eq $clearedMe.location -and $null -eq $clearedMe.avatarUrl) 'PUT /api/auth/me did not clear location and avatarUrl.'
 
     $index = (Invoke-SmokeApi GET $trips 200 $owner -Note '(before create)').Json
     Assert-Smoke (@($index).Count -eq 0) 'Owner trip list was not empty.'
@@ -221,6 +240,7 @@ try {
     $locked = Invoke-SmokeSql $db 'UPDATE dbo.Users SET IsLocked = 1 WHERE Uid = @uid; SELECT @@ROWCOUNT;' $caseVariant
     Assert-Smoke ($locked -eq 1) 'Lock setup did not affect exactly one account.'
     Invoke-SmokeApi GET $me 403 $caseVariant -Note '(locked case-variant)'
+    Invoke-SmokeApi PUT $me 403 $caseVariant @{ name = 'Locked' } '(locked case-variant)'
     Invoke-SmokeApi POST $login 403 $caseVariant -Note '(locked case-variant)'
     Invoke-SmokeApi GET $trips 403 $caseVariant -Note '(locked case-variant)'
     Invoke-SmokeApi POST $trips 403 $caseVariant $payload '(locked case-variant)'

@@ -1,27 +1,66 @@
 package com.example.travelmate.data.repository
 
 import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import com.example.travelmate.TravelMateApplication
 import com.example.travelmate.data.local.database.TravelMateDatabase
 import com.example.travelmate.data.local.entity.UserProfileEntity
 import com.example.travelmate.data.local.preferences.LegacyPreferencesImporter
+import com.example.travelmate.data.remote.FirebaseSession
+import com.example.travelmate.data.remote.ProfileRemoteGateway
+import com.example.travelmate.data.remote.TravelMateApiClient
+import com.example.travelmate.data.remote.TripRemoteGateway
+import com.example.travelmate.data.remote.TripRemoteGateway.RemoteResult
 import com.example.travelmate.domain.model.DestinationReview
 import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.model.TravelPlace
+import com.example.travelmate.ui.trip.TripImages
 import org.json.JSONArray
+import java.io.File
 import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
-/** Đọc/ghi hồ sơ cá nhân, tùy chọn cục bộ cùng dữ liệu điểm đến, đánh giá và chuyến đi từ Room. */
-class ProfileRepository(
+/** Đọc/ghi hồ sơ cá nhân, tùy chọn cục bộ và đồng bộ hồ sơ người dùng đã đăng nhập với máy chủ. */
+class ProfileRepository internal constructor(
     context: Context,
     private val database: TravelMateDatabase,
     private val legacyImporter: LegacyPreferencesImporter,
     private val authRepository: AuthRepository,
     private val destinationRepository: DestinationRepository,
     private val reviewRepository: ReviewRepository,
-    private val tripRepository: TripRepository
+    private val tripRepository: TripRepository,
+    private val scopeKey: String? = null,
+    private val networkExecutor: ExecutorService = fallbackNetworkExecutor,
+    private val remoteGateway: ProfileRemoteGateway? = null,
+    private val firebaseSession: FirebaseSession? = null,
+    private val deliverOnMain: (() -> Unit) -> Unit = { action -> mainHandler.post(action) }
 ) {
+    constructor(
+        context: Context,
+        database: TravelMateDatabase,
+        legacyImporter: LegacyPreferencesImporter,
+        authRepository: AuthRepository,
+        destinationRepository: DestinationRepository,
+        reviewRepository: ReviewRepository,
+        tripRepository: TripRepository
+    ) : this(
+        context = context,
+        database = database,
+        legacyImporter = legacyImporter,
+        authRepository = authRepository,
+        destinationRepository = destinationRepository,
+        reviewRepository = reviewRepository,
+        tripRepository = tripRepository,
+        scopeKey = null,
+        networkExecutor = fallbackNetworkExecutor,
+        remoteGateway = null,
+        firebaseSession = null
+    )
+
     constructor(context: Context) : this(
         context = context.applicationContext,
         database = TravelMateDatabase.getInstance(context.applicationContext),
@@ -42,6 +81,7 @@ class ProfileRepository(
         val name: String,
         val location: String,
         val avatarUri: String?,
+        val isAdmin: Boolean,
         val interests: Set<String>,
         val reviews: List<Pair<DestinationSpec, DestinationReview>>,
         val saved: List<TravelPlace>,
@@ -50,6 +90,36 @@ class ProfileRepository(
         val completed: List<ManualTrip>,
         val upcoming: List<ManualTrip>
     )
+
+    sealed interface ProfileOpResult {
+        data class Success(val name: String, val location: String, val avatarUri: String?) : ProfileOpResult
+        data class Error(val message: String, val isUnauthorized: Boolean = false) : ProfileOpResult
+    }
+
+    fun isFirebaseSessionActive(): Boolean = currentFirebaseUid() != null
+
+    internal fun isScopeCurrent(): Boolean {
+        val key = scopeKey ?: return true
+        val identity = activeSession()?.activeIdentity() ?: FirebaseSession.Identity.SignedOut
+        return TripScope.matches(key, identity)
+    }
+
+    private fun isSessionValid(expectedUid: String?): Boolean =
+        !expectedUid.isNullOrBlank() && currentFirebaseUid() == expectedUid && isScopeCurrent()
+
+    private fun activeSession(): FirebaseSession? =
+        firebaseSession ?: (appContext as? TravelMateApplication)?.container?.firebaseSession
+
+    private fun currentFirebaseUid(): String? = activeSession()?.currentUid()
+
+    private fun activeGateway(): ProfileRemoteGateway? {
+        if (remoteGateway != null) return remoteGateway
+        val app = appContext as? TravelMateApplication ?: return null
+        return ProfileRemoteGateway(
+            apiClient = app.container.apiClient,
+            firebaseSession = app.container.firebaseSession
+        )
+    }
 
     fun name(): String = withProfiles { accountKey ->
         authRepository.currentName()?.takeIf { it.isNotBlank() }
@@ -62,18 +132,302 @@ class ProfileRepository(
     }
 
     fun location(): String = withProfiles { accountKey ->
-        userProfileDao.find(accountKey)?.location?.takeIf { it.isNotBlank() } ?: DEFAULT_LOCATION
+        userProfileDao.find(accountKey)?.location?.takeIf { it.isNotBlank() }
+            ?: authRepository.currentLocation()?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_LOCATION
     }
 
     fun avatarUri(): String? = withProfiles { accountKey ->
-        userProfileDao.find(accountKey)?.avatarUri
+        userProfileDao.find(accountKey)?.avatarUri?.trim()?.takeIf { it.isNotEmpty() }
+            ?: authRepository.currentAvatarUrl()
+    }
+
+    /** Đồng bộ bản ghi hồ sơ trả về từ backend vào Room theo đúng UID đang hoạt động. */
+    internal fun mirrorBackendUser(user: TravelMateApiClient.BackendUser) {
+        val uid = user.uid.trim()
+        if (uid.isEmpty()) return
+        tripRepository.runOnIo {
+            if (!isSessionValid(uid)) return@runOnIo
+            upsertMirroredProfile(uid, user)
+        }
+    }
+
+    /** Làm mới hồ sơ từ GET /api/auth/me trên luồng mạng và phản chiếu về Room. */
+    fun refreshProfileAsync(onComplete: (ProfileOpResult) -> Unit) {
+        val expectedUid = currentFirebaseUid()
+        if (expectedUid == null || !isScopeCurrent()) {
+            deliverOnMain {
+                onComplete(ProfileOpResult.Success(name(), location(), avatarUri()))
+            }
+            return
+        }
+        val gateway = activeGateway()
+        if (gateway == null) {
+            deliverOnMain {
+                onComplete(ProfileOpResult.Error("Chưa cấu hình kết nối máy chủ hồ sơ."))
+            }
+            return
+        }
+        networkExecutor.execute {
+            if (!isSessionValid(expectedUid)) {
+                deliverOnMain {
+                    onComplete(ProfileOpResult.Error("Phiên đăng nhập đã thay đổi.", isUnauthorized = true))
+                }
+                return@execute
+            }
+            when (val result = gateway.fetchCurrentUser(expectedUid)) {
+                is RemoteResult.Success -> {
+                    val user = result.value
+                    if (!isSessionValid(expectedUid) || user.uid != expectedUid) {
+                        deliverOnMain {
+                            onComplete(ProfileOpResult.Error("Phiên đăng nhập đã thay đổi.", isUnauthorized = true))
+                        }
+                        return@execute
+                    }
+                    val savedEntity = tripRepository.runOnIo {
+                        if (!isSessionValid(expectedUid)) null
+                        else upsertMirroredProfile(expectedUid, user)
+                    }
+                    if (savedEntity == null) {
+                        deliverOnMain {
+                            onComplete(ProfileOpResult.Error("Phiên đăng nhập đã thay đổi.", isUnauthorized = true))
+                        }
+                        return@execute
+                    }
+                    authRepository.applyBackendUserProfile(
+                        expectedUid = expectedUid,
+                        name = savedEntity.name ?: user.name,
+                        avatarUrl = user.avatarUrl,
+                        location = savedEntity.location,
+                        role = user.role
+                    )
+                    deliverOnMain {
+                        onComplete(
+                            ProfileOpResult.Success(
+                                name = savedEntity.name ?: DEFAULT_NAME,
+                                location = savedEntity.location ?: DEFAULT_LOCATION,
+                                avatarUri = savedEntity.avatarUri
+                            )
+                        )
+                    }
+                }
+                is RemoteResult.Error -> {
+                    deliverOnMain {
+                        onComplete(ProfileOpResult.Error(result.message, result.isUnauthorized))
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Lưu hồ sơ:
+     * - Phiên khách / demo: lưu cục bộ vào Room như cũ.
+     * - Phiên Firebase: tải ảnh đại diện mới lên Cloudinary (nếu là ảnh cục bộ), gọi PUT /api/auth/me rồi phản chiếu Room.
+     */
+    fun saveProfileAsync(
+        name: String,
+        location: String,
+        avatarUri: String?,
+        onComplete: (ProfileOpResult) -> Unit
+    ) {
+        val trimmedName = name.trim()
+        val trimmedLocation = location.trim()
+        if (trimmedName.isBlank() || trimmedLocation.isBlank()) {
+            deliverOnMain {
+                onComplete(ProfileOpResult.Error("Vui lòng nhập đầy đủ họ tên và nơi sinh sống."))
+            }
+            return
+        }
+
+        if (!isFirebaseSessionActive()) {
+            tripRepository.runOnIo {
+                val ok = saveProfileLocalInternal(trimmedName, trimmedLocation, avatarUri)
+                deliverOnMain {
+                    if (ok) {
+                        onComplete(ProfileOpResult.Success(trimmedName, trimmedLocation, avatarUri))
+                    } else {
+                        onComplete(ProfileOpResult.Error("Không thể lưu hồ sơ. Vui lòng thử lại."))
+                    }
+                }
+            }
+            return
+        }
+
+        val expectedUid = currentFirebaseUid()
+        val gateway = activeGateway()
+        if (expectedUid.isNullOrBlank() || gateway == null) {
+            deliverOnMain {
+                onComplete(ProfileOpResult.Error("Chưa sẵn sàng đồng bộ hồ sơ với máy chủ."))
+            }
+            return
+        }
+
+        networkExecutor.execute {
+            if (!isSessionValid(expectedUid)) {
+                deliverOnMain {
+                    onComplete(ProfileOpResult.Error("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.", isUnauthorized = true))
+                }
+                return@execute
+            }
+
+            val normalizedInputAvatar = avatarUri?.trim()?.takeIf { it.isNotEmpty() }
+            var resolvedRemoteAvatar: String? = null
+            var shouldReplaceAvatar = false
+            var localAvatarFileToCleanup: File? = null
+
+            if (normalizedInputAvatar != null) {
+                if (normalizedInputAvatar.startsWith("https://", ignoreCase = true)) {
+                    if (!TripRemoteGateway.isValidPublicHttpsUrl(normalizedInputAvatar)) {
+                        deliverOnMain {
+                            onComplete(ProfileOpResult.Error("URL ảnh đại diện không hợp lệ."))
+                        }
+                        return@execute
+                    }
+                    val existingCachedAvatar = tripRepository.runOnIo {
+                        userProfileDao.find(expectedUid)?.avatarUri?.trim()?.takeIf { it.isNotEmpty() }
+                    }
+                    if (normalizedInputAvatar != existingCachedAvatar) {
+                        resolvedRemoteAvatar = normalizedInputAvatar
+                        shouldReplaceAvatar = true
+                    }
+                } else {
+                    val parsedUri = runCatching { Uri.parse(normalizedInputAvatar) }.getOrNull()
+                    if (parsedUri == null) {
+                        deliverOnMain {
+                            onComplete(ProfileOpResult.Error("Không thể đọc ảnh đại diện đã chọn."))
+                        }
+                        return@execute
+                    }
+                    if (parsedUri.scheme.equals("file", ignoreCase = true)) {
+                        val filePath = parsedUri.path
+                        val file = filePath?.let(::File)
+                        if (file == null || !file.exists()) {
+                            deliverOnMain {
+                                onComplete(ProfileOpResult.Error("Không tìm thấy tệp ảnh đã chọn. Vui lòng chọn lại ảnh."))
+                            }
+                            return@execute
+                        }
+                        localAvatarFileToCleanup = file
+                    }
+
+                    val prepared = try {
+                        TripImages.prepareUploadFile(appContext, parsedUri)
+                    } catch (e: Exception) {
+                        deliverOnMain {
+                            onComplete(ProfileOpResult.Error(e.message ?: "Không thể chuẩn bị ảnh đại diện để tải lên."))
+                        }
+                        return@execute
+                    }
+
+                    val uploadResult = try {
+                        gateway.uploadAvatar(expectedUid, prepared.toMultipartFile())
+                    } finally {
+                        prepared.cleanup()
+                    }
+
+                    when (uploadResult) {
+                        is RemoteResult.Success -> {
+                            resolvedRemoteAvatar = uploadResult.value.url
+                            shouldReplaceAvatar = true
+                        }
+                        is RemoteResult.Error -> {
+                            deliverOnMain {
+                                onComplete(ProfileOpResult.Error(uploadResult.message, uploadResult.isUnauthorized))
+                            }
+                            return@execute
+                        }
+                    }
+                }
+            }
+
+            if (!isSessionValid(expectedUid)) {
+                deliverOnMain {
+                    onComplete(ProfileOpResult.Error("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.", isUnauthorized = true))
+                }
+                return@execute
+            }
+
+            when (val updateResult = gateway.updateProfile(
+                expectedUid = expectedUid,
+                name = trimmedName,
+                location = trimmedLocation,
+                avatarUrl = resolvedRemoteAvatar,
+                replaceAvatar = shouldReplaceAvatar
+            )) {
+                is RemoteResult.Success -> {
+                    val updatedUser = updateResult.value
+                    if (!isSessionValid(expectedUid) || updatedUser.uid != expectedUid) {
+                        deliverOnMain {
+                            onComplete(ProfileOpResult.Error("Phiên đăng nhập đã thay đổi.", isUnauthorized = true))
+                        }
+                        return@execute
+                    }
+
+                    val savedLocation = updatedUser.location?.trim()?.takeIf { it.isNotEmpty() } ?: trimmedLocation
+                    val savedAvatar = updatedUser.avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
+                    val persisted = tripRepository.runOnIo {
+                        if (!isSessionValid(expectedUid)) return@runOnIo false
+                        database.runInTransaction {
+                            val existing = userProfileDao.find(expectedUid)
+                            userProfileDao.upsert(
+                                UserProfileEntity(
+                                    accountKey = expectedUid,
+                                    name = updatedUser.name,
+                                    location = savedLocation,
+                                    avatarUri = savedAvatar,
+                                    interestsJson = existing?.interestsJson,
+                                    notificationsJson = existing?.notificationsJson,
+                                    locale = existing?.locale,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                            )
+                        }
+                        true
+                    }
+                    if (!persisted) {
+                        deliverOnMain {
+                            onComplete(ProfileOpResult.Error("Phiên đăng nhập đã thay đổi.", isUnauthorized = true))
+                        }
+                        return@execute
+                    }
+
+                    authRepository.applyBackendUserProfile(
+                        expectedUid = expectedUid,
+                        name = updatedUser.name,
+                        avatarUrl = savedAvatar,
+                        location = savedLocation,
+                        role = updatedUser.role
+                    )
+
+                    cleanupTemporaryLocalAvatar(localAvatarFileToCleanup)
+
+                    deliverOnMain {
+                        onComplete(
+                            ProfileOpResult.Success(
+                                name = updatedUser.name,
+                                location = savedLocation,
+                                avatarUri = savedAvatar
+                            )
+                        )
+                    }
+                }
+                is RemoteResult.Error -> {
+                    deliverOnMain {
+                        onComplete(ProfileOpResult.Error(updateResult.message, updateResult.isUnauthorized))
+                    }
+                }
+            }
+        }
     }
 
     fun saveProfile(name: String, location: String, avatarUri: String?): Boolean {
         if (name.isBlank() || location.isBlank()) return false
-        val trimmedName = name.trim()
-        val trimmedLocation = location.trim()
-        return withProfiles { accountKey ->
+        return saveProfileLocalInternal(name.trim(), location.trim(), avatarUri)
+    }
+
+    private fun saveProfileLocalInternal(trimmedName: String, trimmedLocation: String, avatarUri: String?): Boolean =
+        withProfiles { accountKey ->
             database.runInTransaction(Callable {
                 if (authRepository.isSignedIn() && !authRepository.updateCurrentName(trimmedName)) {
                     return@Callable false
@@ -93,6 +447,51 @@ class ProfileRepository(
                 )
                 true
             })
+        }
+
+    private fun upsertMirroredProfile(uid: String, user: TravelMateApiClient.BackendUser): UserProfileEntity =
+        database.runInTransaction(Callable {
+            val existing = userProfileDao.find(uid)
+            val resolvedName = user.name.trim().ifEmpty { existing?.name ?: DEFAULT_NAME }
+            val serverLocation = user.location?.trim()?.takeIf { it.isNotEmpty() }
+            val resolvedLocation = serverLocation ?: existing?.location?.trim()?.takeIf { it.isNotEmpty() }
+            val serverAvatar = user.avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
+            val resolvedAvatar = serverAvatar ?: preserveLocalSelectedAvatar(existing?.avatarUri)
+            val entity = UserProfileEntity(
+                accountKey = uid,
+                name = resolvedName,
+                location = resolvedLocation,
+                avatarUri = resolvedAvatar,
+                interestsJson = existing?.interestsJson,
+                notificationsJson = existing?.notificationsJson,
+                locale = existing?.locale,
+                updatedAt = System.currentTimeMillis()
+            )
+            userProfileDao.upsert(entity)
+            entity
+        })
+
+    private fun preserveLocalSelectedAvatar(existingAvatar: String?): String? {
+        val trimmed = existingAvatar?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (trimmed.startsWith("file://", ignoreCase = true)) {
+            val path = runCatching { Uri.parse(trimmed).path }.getOrNull() ?: return null
+            return trimmed.takeIf { File(path).exists() }
+        }
+        if (trimmed.startsWith("content://", ignoreCase = true)) {
+            return trimmed
+        }
+        // URL HTTP/HTTPS không còn trên máy chủ (ví dụ ảnh Google cũ đã dọn) -> quay về mặc định.
+        return null
+    }
+
+    private fun cleanupTemporaryLocalAvatar(file: File?) {
+        if (file == null) return
+        val avatarDir = File(appContext.filesDir, "profile_avatars")
+        val isManagedAvatar = runCatching {
+            file.canonicalPath.startsWith(avatarDir.canonicalPath)
+        }.getOrDefault(false)
+        if (isManagedAvatar) {
+            runCatching { file.delete() }
         }
     }
 
@@ -176,6 +575,7 @@ class ProfileRepository(
             name = name(),
             location = location(),
             avatarUri = avatarUri(),
+            isAdmin = authRepository.isAdmin(),
             interests = interests(),
             reviews = reviewRepository.ownReviews(),
             saved = destinationRepository.saved(),
@@ -220,6 +620,12 @@ class ProfileRepository(
         private const val DEFAULT_NAME = "Khách du lịch"
         private const val DEFAULT_LOCATION = "Đà Nẵng, Việt Nam"
         private const val DEFAULT_LOCALE = "vi"
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private val fallbackNetworkExecutor: ExecutorService by lazy {
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "travelmate-profile-net-fallback").apply { isDaemon = true }
+            }
+        }
 
         fun from(context: Context): ProfileRepository {
             val appContext = context.applicationContext
