@@ -26,12 +26,14 @@ class AdminUserDetailActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)) return
         userId = intent.getStringExtra("USER_ID")
         body = screen("Chi tiết người dùng", AdminTab.USERS) { finish() }.second
     }
 
     override fun onResume() {
         super.onResume()
+        if (!com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)) return
         render()
     }
 

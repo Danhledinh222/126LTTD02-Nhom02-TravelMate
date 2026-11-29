@@ -38,6 +38,7 @@ class AdminUserListActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)) return
         body = screen("Quản lý người dùng", AdminTab.USERS) { finish() }.second
 
         // Tiêu đề và nút Thêm ở phần đầu
@@ -130,6 +131,7 @@ class AdminUserListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)) return
         if (::list.isInitialized) render()
     }
 

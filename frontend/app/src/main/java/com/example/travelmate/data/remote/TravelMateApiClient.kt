@@ -33,7 +33,8 @@ class TravelMateApiClient internal constructor(
         val name: String,
         val role: String,
         val avatarUrl: String?,
-        val isLocked: Boolean
+        val isLocked: Boolean,
+        val location: String? = null
     )
 
     /** Kết quả đồng bộ tài khoản qua POST /api/auth/login hoặc GET /api/auth/me. */
@@ -142,6 +143,38 @@ class TravelMateApiClient internal constructor(
         return executeAuthRequest("GET", PATH_AUTH_ME, idToken, null)
     }
 
+    /** Cập nhật tên hiển thị, nơi sinh sống và ảnh đại diện người dùng hiện tại qua PUT /api/auth/me. */
+    fun updateCurrentUser(
+        idToken: String,
+        name: String,
+        location: String? = null,
+        avatarUrl: String? = null,
+        replaceAvatar: Boolean = true
+    ): AuthSyncResult {
+        if (idToken.isBlank()) {
+            return AuthSyncResult.Unauthorized("Thiếu Firebase ID token.")
+        }
+        val trimmedName = name.trim()
+        if (trimmedName.isEmpty()) {
+            return AuthSyncResult.Error("Tên hiển thị không được để trống.")
+        }
+        val trimmedLocation = location?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_LOCATION_LENGTH)
+        val trimmedAvatar = avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (replaceAvatar && trimmedAvatar != null &&
+            (!trimmedAvatar.startsWith("https://", ignoreCase = true) || trimmedAvatar.length > MAX_AVATAR_URL_LENGTH)
+        ) {
+            return AuthSyncResult.Error("Ảnh đại diện phải là URL HTTPS hợp lệ.")
+        }
+        val payload = JSONObject().apply {
+            put("name", trimmedName.take(MAX_NAME_LENGTH))
+            put("location", trimmedLocation ?: JSONObject.NULL)
+            if (replaceAvatar) {
+                put("avatarUrl", trimmedAvatar ?: JSONObject.NULL)
+            }
+        }
+        return executeAuthRequest("PUT", PATH_AUTH_ME, idToken, payload)
+    }
+
     private fun executeAuthRequest(
         method: String,
         path: String,
@@ -192,11 +225,20 @@ class TravelMateApiClient internal constructor(
         if (uid.isEmpty()) return null
         val email = json.optString("email", "").trim()
         val name = json.optString("name", "").trim()
-        val role = json.optString("role", "User").trim().ifEmpty { "User" }
+        val role = if (!json.has("role") || json.isNull("role")) {
+            "user"
+        } else {
+            json.optString("role", "user").trim().ifEmpty { "user" }
+        }
         val avatarUrl = if (json.isNull("avatarUrl")) {
             null
         } else {
             json.optString("avatarUrl", "").trim().takeIf { it.isNotEmpty() }
+        }
+        val location = if (!json.has("location") || json.isNull("location")) {
+            null
+        } else {
+            json.optString("location", "").trim().takeIf { it.isNotEmpty() }
         }
         val isLocked = json.optBoolean("isLocked", false)
         BackendUser(
@@ -205,7 +247,8 @@ class TravelMateApiClient internal constructor(
             name = name,
             role = role,
             avatarUrl = avatarUrl,
-            isLocked = isLocked
+            isLocked = isLocked,
+            location = location
         )
     }.getOrNull()
 
@@ -356,6 +399,7 @@ class TravelMateApiClient internal constructor(
         private const val MULTIPART_READ_TIMEOUT_MS = 60_000
         private const val MULTIPART_BUFFER_BYTES = 8 * 1024
         private const val MAX_NAME_LENGTH = 150
+        private const val MAX_LOCATION_LENGTH = 150
         private const val MAX_AVATAR_URL_LENGTH = 500
         const val PATH_AUTH_LOGIN = "/api/auth/login"
         const val PATH_AUTH_ME = "/api/auth/me"

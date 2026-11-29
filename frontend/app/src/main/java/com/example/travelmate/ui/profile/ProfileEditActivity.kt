@@ -24,13 +24,16 @@ import java.io.File
 
 class ProfileEditActivity : AppCompatActivity() {
     private lateinit var store: ProfileRepository
+    private var existingAvatar: String? = null
     private var draftAvatar: String? = null
     private lateinit var avatarView: ImageView
     private lateinit var nameInput: EditText
     private lateinit var locationInput: EditText
+    private lateinit var saveButton: TextView
+    private var isSaving: Boolean = false
 
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri == null) return@registerForActivityResult
+        if (uri == null || isSaving) return@registerForActivityResult
         try {
             draftAvatar = copyAvatar(uri)
             SettingsUi.loadAvatar(avatarView, draftAvatar)
@@ -42,14 +45,18 @@ class ProfileEditActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = ProfileRepository.from(this)
-        draftAvatar = savedInstanceState?.getString(KEY_AVATAR) ?: store.avatarUri()
+        // Chỉ lưu ảnh mới chọn trong bản nháp; không gửi lại ảnh hiện có từ cache.
+        existingAvatar = store.avatarUri()
+        draftAvatar = savedInstanceState?.getString(KEY_AVATAR)
 
         val content = SettingsUi.page(this, R.string.settings_personal)
         content.addView(SettingsUi.text(this, getString(R.string.settings_editor_description), 14, secondary = true),
             SettingsUi.lp(bottom = 20, context = this))
 
         val avatarContainer = FrameLayout(this).apply {
-            avatarView = SettingsUi.avatar(context, 112)
+            avatarView = SettingsUi.avatar(context, 112).apply {
+                id = R.id.profile_edit_avatar
+            }
             addView(avatarView, FrameLayout.LayoutParams(SettingsUi.dp(context, 112), SettingsUi.dp(context, 112), Gravity.CENTER))
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.settings_ic_edit)
@@ -123,7 +130,8 @@ class ProfileEditActivity : AppCompatActivity() {
         }
         content.addView(locationInput, SettingsUi.lp(top = 8, bottom = 28, context = this))
 
-        val saveButton = SettingsUi.button(this, getString(R.string.settings_save_profile), true) {
+        saveButton = SettingsUi.button(this, getString(R.string.settings_save_profile), true) {
+            if (isSaving) return@button
             val nameText = nameInput.text.toString().trim()
             val locationText = locationInput.text.toString().trim()
             if (nameText.isBlank()) {
@@ -136,17 +144,39 @@ class ProfileEditActivity : AppCompatActivity() {
                 locationInput.requestFocus()
                 return@button
             }
-            val success = store.saveProfile(nameText, locationText, draftAvatar)
-            if (success) {
-                android.widget.Toast.makeText(this, R.string.settings_profile_saved, android.widget.Toast.LENGTH_SHORT).show()
-                finish()
-            } else {
-                SettingsUi.message(this, getString(R.string.settings_personal), getString(R.string.settings_save_failed))
+            setSavingState(true)
+            val avatarToSave = if (store.isFirebaseSessionActive()) draftAvatar else (draftAvatar ?: existingAvatar)
+            store.saveProfileAsync(nameText, locationText, avatarToSave) { result ->
+                if (isFinishing || isDestroyed) return@saveProfileAsync
+                setSavingState(false)
+                when (result) {
+                    is ProfileRepository.ProfileOpResult.Success -> {
+                        android.widget.Toast.makeText(this, R.string.settings_profile_saved, android.widget.Toast.LENGTH_SHORT).show()
+                        setResult(RESULT_OK)
+                        finish()
+                    }
+                    is ProfileRepository.ProfileOpResult.Error -> {
+                        SettingsUi.message(this, getString(R.string.settings_personal), result.message)
+                    }
+                }
             }
+        }.apply {
+            id = R.id.profile_edit_save
         }
         content.addView(saveButton, SettingsUi.lp(top = 8, bottom = 24, context = this))
 
-        SettingsUi.loadAvatar(avatarView, draftAvatar)
+        SettingsUi.loadAvatar(avatarView, draftAvatar ?: existingAvatar)
+    }
+
+    private fun setSavingState(saving: Boolean) {
+        isSaving = saving
+        if (::saveButton.isInitialized) {
+            saveButton.isEnabled = !saving
+            saveButton.alpha = if (saving) 0.65f else 1f
+            saveButton.text = if (saving) getString(R.string.settings_saving_profile) else getString(R.string.settings_save_profile)
+        }
+        if (::nameInput.isInitialized) nameInput.isEnabled = !saving
+        if (::locationInput.isInitialized) locationInput.isEnabled = !saving
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -157,6 +187,7 @@ class ProfileEditActivity : AppCompatActivity() {
     }
 
     private fun choosePhoto() {
+        if (isSaving) return
         try {
             picker.launch("image/*")
         } catch (_: android.content.ActivityNotFoundException) {

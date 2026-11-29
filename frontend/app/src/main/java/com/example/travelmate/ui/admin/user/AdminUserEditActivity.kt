@@ -34,6 +34,7 @@ class AdminUserEditActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)) return
         userId = intent.getStringExtra("USER_ID")
         val existing = userId?.let(adminRepository::getUserById)
         val body = screen(
@@ -96,6 +97,11 @@ class AdminUserEditActivity : AppCompatActivity() {
                 }
             })
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)
     }
 
     private fun field(parent: LinearLayout, label: String, hint: String, initial: String?) = EditText(this).also { input ->

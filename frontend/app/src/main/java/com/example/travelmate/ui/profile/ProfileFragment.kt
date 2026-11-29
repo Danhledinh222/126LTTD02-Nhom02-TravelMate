@@ -36,6 +36,7 @@ class ProfileFragment : Fragment() {
     private var content: LinearLayout? = null
     private var scroll: NestedScrollView? = null
     private val tripRefresher = TripScreenRefresh()
+    private var profileRefreshGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +87,16 @@ class ProfileFragment : Fragment() {
         val scroll = scroll ?: return
         val y = if (scroll.scrollY > 0) scroll.scrollY else viewModel.scrollY
         viewModel.refresh()
+        val requestGeneration = ++profileRefreshGeneration
+        com.example.travelmate.data.repository.ProfileRepository.from(requireContext()).refreshProfileAsync {
+            if (!isAdded || view == null || this.scroll == null || profileRefreshGeneration != requestGeneration) {
+                return@refreshProfileAsync
+            }
+            viewModel.refresh()
+            val currentY = this.scroll?.scrollY ?: 0
+            render()
+            this.scroll?.post { this.scroll?.scrollTo(0, currentY) }
+        }
         tripRefresher.refresh(requireContext()) {
             if (!isAdded || view == null || this.scroll == null) return@refresh
             viewModel.refresh()
@@ -108,6 +119,7 @@ class ProfileFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        profileRefreshGeneration++
         tripRefresher.invalidate()
         viewModel.setScrollY(scroll?.scrollY ?: viewModel.scrollY)
         scroll = null
@@ -130,11 +142,11 @@ class ProfileFragment : Fragment() {
         content.addView(heading); ui.addGap(content, 24)
         val identity = ui.row()
         val avatar = ImageView(requireContext()).apply {
+            id = R.id.profile_avatar
             layoutParams = LinearLayout.LayoutParams(ui.dp(80), ui.dp(80)).apply { marginEnd = ui.dp(16) }
             scaleType = ImageView.ScaleType.CENTER_CROP; background = ui.rounded(Color.WHITE, 40); clipToOutline = true
-            setImageResource(R.drawable.ic_default_avatar)
-            dashboard.avatarUri?.let { uri -> runCatching { setImageURI(Uri.parse(uri)) }; if (drawable == null) setImageResource(R.drawable.ic_default_avatar) }
             contentDescription = "Ảnh đại diện"
+            TripImages.loadAvatar(this, dashboard.avatarUri, R.drawable.ic_default_avatar, size = 240)
         }
         identity.addView(avatar)
         identity.addView(ui.column().apply {
@@ -164,33 +176,37 @@ class ProfileFragment : Fragment() {
             })
             isFocusable = true; setOnClickListener { startActivity(com.example.travelmate.ui.journal.MyJournalsActivity.intent(requireContext())) }
         })
-        ui.addGap(content, 12)
-        // Nút vào trang quản trị dạng gọn
-        content.addView(LinearLayout(requireContext()).apply {
-            id = R.id.profile_admin_entry
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ui.rounded(0xFFDEF2EF.toInt(), 14)
-            setPadding(ui.dp(16), ui.dp(11), ui.dp(16), ui.dp(11))
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-            addView(ui.icon(R.drawable.ic_admin_shield, 20, 0xFF0A5C6B.toInt()).apply {
-                (layoutParams as LinearLayout.LayoutParams).marginEnd = ui.dp(10)
+        if (dashboard.isAdmin) {
+            ui.addGap(content, 12)
+            // Chỉ hiển thị lối vào trang quản trị khi tài khoản hiện tại có vai trò admin từ máy chủ.
+            content.addView(LinearLayout(requireContext()).apply {
+                id = R.id.profile_admin_entry
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = ui.rounded(0xFFDEF2EF.toInt(), 14)
+                setPadding(ui.dp(16), ui.dp(11), ui.dp(16), ui.dp(11))
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                addView(ui.icon(R.drawable.ic_admin_shield, 20, 0xFF0A5C6B.toInt()).apply {
+                    (layoutParams as LinearLayout.LayoutParams).marginEnd = ui.dp(10)
+                })
+                addView(ui.text("Quản trị TravelMate", 14f, true, 0xFF0D2F35.toInt()).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                })
+                addView(ui.text("Admin", 9.5f, true, 0xFF0A5C6B.toInt()).apply {
+                    background = ui.rounded(0xFFFFFFFF.toInt(), 6)
+                    setPadding(ui.dp(7), ui.dp(3), ui.dp(7), ui.dp(3))
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(10) }
+                })
+                addView(ui.icon(R.drawable.ic_arrow_right, 16, 0xFF0A5C6B.toInt()))
+                isFocusable = true
+                isClickable = true
+                setOnClickListener {
+                    if (com.example.travelmate.data.repository.AuthRepository.from(requireContext()).isAdmin()) {
+                        startActivity(Intent(requireContext(), com.example.travelmate.ui.admin.AdminDashboardActivity::class.java))
+                    }
+                }
             })
-            addView(ui.text("Quản trị TravelMate", 14f, true, 0xFF0D2F35.toInt()).apply {
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            })
-            addView(ui.text("Admin", 9.5f, true, 0xFF0A5C6B.toInt()).apply {
-                background = ui.rounded(0xFFFFFFFF.toInt(), 6)
-                setPadding(ui.dp(7), ui.dp(3), ui.dp(7), ui.dp(3))
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(10) }
-            })
-            addView(ui.icon(R.drawable.ic_arrow_right, 16, 0xFF0A5C6B.toInt()))
-            isFocusable = true
-            isClickable = true
-            setOnClickListener {
-                startActivity(Intent(requireContext(), com.example.travelmate.ui.admin.AdminDashboardActivity::class.java))
-            }
-        })
+        }
         val pastTrips = dashboard.completed
         ui.addGap(content,24)
         val completedHeading = ui.row().apply {

@@ -28,6 +28,7 @@ class AdminDashboardActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AdminNavHelper.requireAdmin(this)) return
         setContentView(R.layout.admin_activity_dashboard)
 
         setupHeader()
@@ -40,6 +41,7 @@ class AdminDashboardActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!AdminNavHelper.requireAdmin(this)) return
         updateMetricCounts()
         setupCategoryDistribution()
         updatePendingReviews()

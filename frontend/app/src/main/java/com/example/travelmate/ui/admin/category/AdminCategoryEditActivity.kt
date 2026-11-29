@@ -47,6 +47,7 @@ class AdminCategoryEditActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)) return
         setContentView(R.layout.admin_activity_category_edit)
         com.example.travelmate.ui.admin.AdminNavHelper.applySystemInsets(this)
 
@@ -57,6 +58,11 @@ class AdminCategoryEditActivity : AppCompatActivity() {
         setupIconChoices()
         loadDataIfEditing()
         updatePreview()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)
     }
 
     private fun initViews() {

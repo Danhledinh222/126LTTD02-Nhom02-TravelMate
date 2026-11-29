@@ -16,7 +16,14 @@ class FirebaseSession internal constructor(
         object SignedOut : Identity
         object Guest : Identity
         data class Demo(val name: String) : Identity
-        data class Online(val uid: String, val email: String, val name: String) : Identity
+        data class Online(
+            val uid: String,
+            val email: String,
+            val name: String,
+            val role: String = DEFAULT_ROLE,
+            val avatarUrl: String? = null,
+            val location: String? = null
+        ) : Identity
     }
 
     @Volatile
@@ -53,6 +60,7 @@ class FirebaseSession internal constructor(
     }
 
     companion object {
+        internal const val DEFAULT_ROLE = "user"
         fun from(context: Context): FirebaseSession = AuthRepository.from(context).firebaseSession
     }
 }

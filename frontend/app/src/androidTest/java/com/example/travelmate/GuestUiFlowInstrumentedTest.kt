@@ -7,6 +7,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ListView
 import android.widget.ScrollView
 import androidx.core.widget.NestedScrollView
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.pressBack
@@ -30,12 +31,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.data.local.preferences.OnboardingStore
+import com.example.travelmate.data.repository.AuthActionResult
 import com.example.travelmate.data.repository.AuthRepository
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.admin.AdminDashboardActivity
 import com.example.travelmate.ui.onboarding.OnboardingActivity
 import org.hamcrest.Matcher
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
 import org.hamcrest.Matchers.containsString
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -142,8 +149,8 @@ class GuestUiFlowInstrumentedTest {
             waitForView(withText("Đổi tên chuyến đi"))
             onView(withText("Đổi tên chuyến đi")).perform(click())
 
-            waitForView(withHint("Tên chuyến đi"))
-            onView(withHint("Tên chuyến đi")).perform(replaceText(editedName), closeSoftKeyboard())
+            waitForView(withHint("Tên chuyến đi"), inDialog = true)
+            onView(withHint("Tên chuyến đi")).inRoot(isDialog()).perform(replaceText(editedName), closeSoftKeyboard())
             onView(withText("Lưu")).inRoot(isDialog()).perform(click())
 
             waitForView(withText("Lưu thay đổi"))
@@ -180,7 +187,7 @@ class GuestUiFlowInstrumentedTest {
             waitForView(withContentDescription("Xóa"))
             onView(withContentDescription("Xóa")).perform(scrollIntoView(), click())
 
-            waitForView(withText("Xóa chuyến đi?"))
+            waitForView(withText("Xóa chuyến đi?"), inDialog = true)
             onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
 
             // 16. Quay lại TripsFragment và xác nhận chuyến đi đã bị xóa
@@ -189,12 +196,74 @@ class GuestUiFlowInstrumentedTest {
         }
     }
 
-    private fun waitForView(matcher: Matcher<View>, timeoutMs: Long = 4_000L) {
+    @Test
+    fun nonAdminSessions_hideProfileAdminEntryAndRejectAdminDashboardLaunch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val auth = AuthRepository.from(context)
+
+        // 1. Signed-out cannot open AdminDashboardActivity.
+        auth.logout()
+        assertFalse(auth.isAdmin())
+        assertAdminDashboardRejected(context)
+
+        // 2. Guest cannot see admin entry in Profile and cannot open AdminDashboardActivity.
+        auth.enterGuest()
+        assertFalse(auth.isAdmin())
+        OnboardingStore(context).complete()
+        ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+        ).use {
+            waitForView(withId(R.id.tab_profile))
+            onView(withId(R.id.tab_profile)).perform(click())
+            waitForView(withId(R.id.profile_edit))
+            onView(withId(R.id.profile_admin_entry)).check(doesNotExist())
+        }
+        assertAdminDashboardRejected(context)
+
+        // 3. Offline Demo user cannot see admin entry in Profile and cannot open AdminDashboardActivity.
+        val demoResult = auth.loginWithResult(
+            AuthRepository.DEMO_EMAIL,
+            AuthRepository.DEMO_PASSWORD,
+            remember = false
+        )
+        assertTrue(demoResult is AuthActionResult.Success)
+        assertFalse(auth.isAdmin())
+        ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+        ).use {
+            waitForView(withId(R.id.tab_profile))
+            onView(withId(R.id.tab_profile)).perform(click())
+            waitForView(withId(R.id.profile_edit))
+            onView(withId(R.id.profile_admin_entry)).check(doesNotExist())
+        }
+        assertAdminDashboardRejected(context)
+    }
+
+    private fun assertAdminDashboardRejected(context: android.content.Context) {
+        val intent = Intent(context, AdminDashboardActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ActivityScenario.launch<AdminDashboardActivity>(intent).use { scenario ->
+            val deadline = System.currentTimeMillis() + 4_000L
+            while (System.currentTimeMillis() < deadline && scenario.state != Lifecycle.State.DESTROYED) {
+                Thread.sleep(50L)
+            }
+            assertEquals(Lifecycle.State.DESTROYED, scenario.state)
+        }
+    }
+
+    private fun waitForView(matcher: Matcher<View>, timeoutMs: Long = 4_000L, inDialog: Boolean = false) {
         val deadline = System.currentTimeMillis() + timeoutMs
         var lastError: Throwable? = null
         while (System.currentTimeMillis() < deadline) {
             try {
-                onView(matcher).check { view, noViewFoundException ->
+                val interaction = onView(matcher)
+                if (inDialog) interaction.inRoot(isDialog())
+                interaction.check { view, noViewFoundException ->
                     if (noViewFoundException != null) throw noViewFoundException
                     if (view == null) throw AssertionError("View matched null")
                 }

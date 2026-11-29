@@ -59,6 +59,7 @@ class AdminDestinationEditActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)) return
         setContentView(R.layout.admin_activity_destination_edit)
         com.example.travelmate.ui.admin.AdminNavHelper.applySystemInsets(this)
 
@@ -69,6 +70,11 @@ class AdminDestinationEditActivity : AppCompatActivity() {
         setupCategoriesSpinner()
         setupSampleImages()
         loadDataIfEditing()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.example.travelmate.ui.admin.AdminNavHelper.requireAdmin(this)
     }
 
     private fun initViews() {

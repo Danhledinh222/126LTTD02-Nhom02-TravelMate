@@ -124,6 +124,53 @@ class TravelMateApiClientTest {
     }
 
     @Test
+    fun updateCurrentUserSendsPutMePayloadWithLocationAndAvatar() {
+        val transport = RecordingTransport { _, _, _, _ ->
+            TravelMateApiClient.ApiResponse(
+                200,
+                """{"uid":"uid-1","email":"a@b.com","name":"Lan Anh","location":"Hội An, Việt Nam","role":"user","avatarUrl":"https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/uid-1/a.jpg","isLocked":false}"""
+            )
+        }
+        val client = TravelMateApiClient("https://api.travelmate.example", transport)
+
+        val result = client.updateCurrentUser(
+            idToken = "tok-1",
+            name = "  Lan Anh  ",
+            location = "  Hội An, Việt Nam  ",
+            avatarUrl = "https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/uid-1/a.jpg"
+        )
+        assertTrue(result is TravelMateApiClient.AuthSyncResult.Success)
+        val user = (result as TravelMateApiClient.AuthSyncResult.Success).user
+        assertEquals("Lan Anh", user.name)
+        assertEquals("Hội An, Việt Nam", user.location)
+        assertEquals("PUT", transport.lastMethod)
+        assertEquals("https://api.travelmate.example/api/auth/me", transport.lastUrl)
+        val sentJson = JSONObject(transport.lastBody!!)
+        assertEquals("Lan Anh", sentJson.getString("name"))
+        assertEquals("Hội An, Việt Nam", sentJson.getString("location"))
+        assertEquals(
+            "https://res.cloudinary.com/demo/image/upload/v1/travelmate/avatars/uid-1/a.jpg",
+            sentJson.getString("avatarUrl")
+        )
+
+        val retainAvatar = client.updateCurrentUser(
+            idToken = "tok-1",
+            name = "Lan Anh",
+            location = "Hội An",
+            avatarUrl = null,
+            replaceAvatar = false
+        )
+        assertTrue(retainAvatar is TravelMateApiClient.AuthSyncResult.Success)
+        val retainedJson = JSONObject(transport.lastBody!!)
+        assertTrue(!retainedJson.has("avatarUrl"))
+
+        val badAvatar = client.updateCurrentUser("tok-1", "Lan", "Đà Nẵng", "http://insecure.example/a.jpg")
+        assertTrue(badAvatar is TravelMateApiClient.AuthSyncResult.Error)
+        val blankName = client.updateCurrentUser("tok-1", "   ", "Đà Nẵng", null)
+        assertTrue(blankName is TravelMateApiClient.AuthSyncResult.Error)
+    }
+
+    @Test
     fun loginWithFirebaseTokenParsesSuccessLockedUnauthorizedAndNetworkErrors() {
         val okTransport = RecordingTransport { _, _, _, _ ->
             TravelMateApiClient.ApiResponse(
@@ -212,5 +259,32 @@ class TravelMateApiClientTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun parseUserResponseNormalizesNullOrMissingRoleToUserAndPreservesAdmin() {
+        val nullRoleClient = TravelMateApiClient(
+            "https://api.travelmate.example",
+            RecordingTransport { _, _, _, _ ->
+                TravelMateApiClient.ApiResponse(
+                    200,
+                    """{"uid":"u-1","email":"a@b.com","name":"An","role":null,"avatarUrl":null,"isLocked":false}"""
+                )
+            }
+        )
+        val userWithNullRole = (nullRoleClient.fetchCurrentUser("tok") as TravelMateApiClient.AuthSyncResult.Success).user
+        assertEquals("user", userWithNullRole.role)
+
+        val adminClient = TravelMateApiClient(
+            "https://api.travelmate.example",
+            RecordingTransport { _, _, _, _ ->
+                TravelMateApiClient.ApiResponse(
+                    200,
+                    """{"uid":"u-admin","email":"admin@b.com","name":"Admin","role":"admin","avatarUrl":null,"isLocked":false}"""
+                )
+            }
+        )
+        val adminUser = (adminClient.fetchCurrentUser("tok") as TravelMateApiClient.AuthSyncResult.Success).user
+        assertEquals("admin", adminUser.role)
     }
 }

@@ -54,7 +54,7 @@
 10. **Hồ sơ Cá nhân & Bộ sưu tập (`ui/profile`):**
     - Quản lý thông tin cá nhân, avatar, danh sách địa điểm yêu thích và thống kê chuyến đi đã hoàn thành.
 11. **Cổng Quản trị Viên (`ui/admin`):**
-    - Bảng điều khiển dành cho quản trị viên theo dõi số lượng người dùng, phản hồi, điểm đến và quản lý dữ liệu hệ thống.
+    - Mục **Quản trị TravelMate** chỉ xuất hiện trong tab **Cá nhân** khi tài khoản Firebase có vai trò `admin` do backend trả về. Tài khoản thường, Demo và Khách không thấy mục này và không thể mở trực tiếp các màn hình quản trị.
 12. **Giao diện & Thành phần Dùng chung (`ui/common` & `ui/app-shell`):**
     - Hệ thống bảng màu chuẩn (`Teal #0D7A70`, `Coral #C04B22`, `Pale #F4F7F6`, `Ink #1A2E2B`).
     - Nút bấm và vùng chạm đạt chuẩn tiếp cận Android (tối thiểu 48×48dp).
@@ -71,9 +71,10 @@
 - **Lưu trữ & đồng bộ dữ liệu:**
   - **Local (Android):** Room (`TravelMateDatabase` phân tách theo phạm vi UID Firebase / `demo` / `guest`) và bộ nhớ đệm/tài nguyên cục bộ.
   - **Backend & Database:** ASP.NET Core 10 Web API tổ chức theo lớp (`Controllers`, `Services`, `Data`, `Entities`, `DTOs`, `Middleware`, `Validation`, `Helpers`), Entity Framework Core 10, SQL Server LocalDB (`TravelMateDb`).
-- **Xác thực & Lưu trữ ảnh:**
+- **Xác thực, Hồ sơ & Lưu trữ ảnh:**
   - Firebase Authentication (Email/Password & Google Sign-In qua Credential Manager), xác thực JWT Bearer bằng khóa công khai Google JWKS cho project `travelmate-5e48c`.
-  - Cloudinary (`POST /api/media/images`, `DELETE /api/media/images`) lưu tệp ảnh thực tế; SQL Server chỉ lưu URL HTTPS (`CoverImageUrl`, `TripStops.ImageUrl`).
+  - Đồng bộ hồ sơ người dùng (`POST /api/auth/login`, `GET /api/auth/me`, `PUT /api/auth/me`): giữ nguyên tên, nơi sinh sống và ảnh đại diện đã lưu khi đăng nhập lại; không tự dùng ảnh hồ sơ Google làm avatar mặc định (hiển thị `ic_default_avatar` khi người dùng chưa chọn ảnh). Khi chỉ sửa tên/nơi sinh sống trên Android, ứng dụng không gửi lại `avatarUrl` từ cache.
+  - Cloudinary (`POST /api/media/images`, `DELETE /api/media/images`) lưu tệp ảnh thực tế; SQL Server chỉ lưu URL HTTPS (`Users.AvatarUrl`, `Trips.CoverImageUrl`, `TripStops.ImageUrl`). Khi thay/xóa ảnh đại diện hoặc cập nhật/xóa chuyến đi, backend tự kiểm tra tham chiếu trên toàn bộ bảng và dọn best-effort các ảnh Cloudinary thuộc quyền sở hữu người dùng không còn được sử dụng (`DELETE /api/media/images` trả `409 Conflict` nếu ảnh vẫn đang được tham chiếu).
 - **Dịch vụ mạng & API bên thứ ba:**
   - Google Play Services Maps (`com.google.android.gms:play-services-maps:19.0.0`)
   - OpenWeatherMap Current & Forecast 2.5 REST API qua kết nối an toàn.
@@ -171,7 +172,7 @@ File APK sau khi build hoàn tất nằm tại:
 
 #### 4. Kiểm thử tích hợp trên emulator
 
-Các bài kiểm thử thông thường không tạo tài khoản Firebase. Để chạy thêm luồng đăng ký/đăng nhập Email/Password, tạo/sửa/xóa chuyến đi qua API và kiểm tra cô lập giữa hai tài khoản, bật Firebase và chạy API Development ở `http://localhost:5118`, rồi chạy từ `frontend/`:
+Các bài kiểm thử thông thường không tạo tài khoản Firebase. Để kiểm tra thêm luồng Email/Password, tạo/sửa/xóa chuyến đi qua API, cô lập giữa hai tài khoản, ảnh đại diện mặc định trên ba màn hình và khôi phục hồ sơ sau khi đăng nhập lại, hãy cấu hình Firebase, chạy API Development ở `http://localhost:5118` với DevAuth tắt, rồi chạy từ `frontend/`:
 
 ```powershell
 .\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.travelmateLiveSmoke=true"
@@ -179,8 +180,9 @@ Các bài kiểm thử thông thường không tạo tài khoản Firebase. Đ�
 
 Chỉ bật cờ này với dự án Firebase dùng cho kiểm thử: bài test tạo hai tài khoản `tm.live.*@example.com`. Bài test xóa chuyến đi qua UI; các tài khoản test vẫn tồn tại trong Firebase và LocalDB. Google Sign-In và chọn ảnh hệ thống cần thử riêng trên emulator.
 
-Để kiểm thử Auth/Trip API với một LocalDB tạm mà không cần Firebase, chạy từ thư mục gốc trên Windows:
+Để chạy bộ unit/integration test backend và smoke test Auth/Trip/Profile API trên Windows từ thư mục gốc:
 
 ```powershell
+dotnet test backend/TravelMate.sln
 powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-auth-trips.ps1
 ```
