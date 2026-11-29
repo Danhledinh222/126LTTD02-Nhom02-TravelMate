@@ -132,8 +132,8 @@ class ProfileFragment : Fragment() {
         val avatar = ImageView(requireContext()).apply {
             layoutParams = LinearLayout.LayoutParams(ui.dp(80), ui.dp(80)).apply { marginEnd = ui.dp(16) }
             scaleType = ImageView.ScaleType.CENTER_CROP; background = ui.rounded(Color.WHITE, 40); clipToOutline = true
-            setImageResource(R.drawable.profile_avatar)
-            dashboard.avatarUri?.let { uri -> runCatching { setImageURI(Uri.parse(uri)) }; if (drawable == null) setImageResource(R.drawable.profile_avatar) }
+            setImageResource(R.drawable.ic_default_avatar)
+            dashboard.avatarUri?.let { uri -> runCatching { setImageURI(Uri.parse(uri)) }; if (drawable == null) setImageResource(R.drawable.ic_default_avatar) }
             contentDescription = "Ảnh đại diện"
         }
         identity.addView(avatar)
