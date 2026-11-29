@@ -22,9 +22,8 @@
     <string name="auth_remember_me">Ghi nhớ đăng nhập</string>
     <string name="auth_forgot_password_link">Quên mật khẩu?</string>
     <string name="auth_button_login">Đăng nhập</string>
-    <string name="auth_divider_or">Hoặc tiếp tục với</string>
-    <string name="auth_social_google">Google</string>
-    <string name="auth_social_facebook">Facebook</string>
+    <string name="auth_divider_or">Hoặc</string>
+    <string name="auth_social_google">Tiếp tục với Google</string>
     <string name="auth_no_account_prompt">Chưa có tài khoản? <font color="#0A5C6B"><b>Tạo tài khoản</b></font></string>
     <string name="auth_guest_explore">Khám phá trước, đăng nhập sau →</string>
     
@@ -78,10 +77,6 @@
     <string name="auth_dialog_privacy_title">Chính sách bảo mật</string>
     <string name="auth_dialog_privacy_body">TravelMate tôn trọng quyền riêng tư của bạn. Mật khẩu và thông tin tài khoản được lưu trữ cục bộ trên thiết bị của bạn. Không có dữ liệu cá nhân nào được gửi đến bên thứ ba hoặc lưu trữ trên máy chủ ngoài.</string>
     <string name="auth_dialog_close">Đã hiểu</string>
-
-    <!-- Hộp thoại đăng nhập mạng xã hội -->
-    <string name="auth_social_dialog_title">Đăng nhập Facebook</string>
-    <string name="auth_social_dialog_body">Tính năng đăng nhập qua Facebook hiện chưa được hỗ trợ. Vui lòng đăng nhập bằng Google, tài khoản email hoặc tạo tài khoản mới.</string>
 
     <!-- Thông báo kiểm tra hợp lệ / lỗi -->
     <string name="auth_err_email_invalid">Vui lòng nhập địa chỉ email hợp lệ</string>

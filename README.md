@@ -148,7 +148,7 @@ FIREBASE_API_KEY=YOUR_FIREBASE_ANDROID_API_KEY
 FIREBASE_APP_ID=YOUR_FIREBASE_ANDROID_APP_ID
 GOOGLE_WEB_CLIENT_ID=YOUR_GOOGLE_WEB_CLIENT_ID
 ```
-*(Nếu đặt `frontend/app/google-services.json`, plugin `com.google.gms.google-services` sẽ tự động được áp dụng khi build. Để dùng Google Sign-In, cần bật nhà cung cấp Google và đăng ký SHA-1 debug trên Firebase Console).*
+Khi có `frontend/app/google-services.json`, plugin `com.google.gms.google-services` được tự động áp dụng. Không cần lặp lại các khóa Firebase trong `local.properties` nếu tệp JSON đã có đủ cấu hình. Trên Firebase Console, bật **Email/Password** và **Google**, rồi đăng ký SHA-1 của bản debug (`.\gradlew.bat :app:signingReport`). Tải lại `google-services.json` sau khi thay đổi cấu hình Google Sign-In.
 
 #### 3. Lệnh Build & Chạy qua Terminal / PowerShell (trong `frontend/`)
 ```powershell
@@ -168,3 +168,19 @@ cd frontend
 ```
 File APK sau khi build hoàn tất nằm tại:
 `frontend/app/build/outputs/apk/debug/app-debug.apk`
+
+#### 4. Kiểm thử tích hợp trên emulator
+
+Các bài kiểm thử thông thường không tạo tài khoản Firebase. Để chạy thêm luồng đăng ký/đăng nhập Email/Password, tạo/sửa/xóa chuyến đi qua API và kiểm tra cô lập giữa hai tài khoản, bật Firebase và chạy API Development ở `http://localhost:5118`, rồi chạy từ `frontend/`:
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.travelmateLiveSmoke=true"
+```
+
+Chỉ bật cờ này với dự án Firebase dùng cho kiểm thử: bài test tạo hai tài khoản `tm.live.*@example.com`. Bài test xóa chuyến đi qua UI; các tài khoản test vẫn tồn tại trong Firebase và LocalDB. Google Sign-In và chọn ảnh hệ thống cần thử riêng trên emulator.
+
+Để kiểm thử Auth/Trip API với một LocalDB tạm mà không cần Firebase, chạy từ thư mục gốc trên Windows:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-auth-trips.ps1
+```

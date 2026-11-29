@@ -233,11 +233,6 @@ class AuthActivity : AppCompatActivity() {
         }
     }
 
-    internal fun showSocialInfo() {
-        MaterialAlertDialogBuilder(this).setTitle(R.string.auth_social_dialog_title)
-            .setMessage(R.string.auth_social_dialog_body)
-            .setPositiveButton(R.string.auth_dialog_close, null).show()
-    }
     internal fun infoDialog(title: Int, body: Int) {
         MaterialAlertDialogBuilder(this).setTitle(title).setMessage(body).setPositiveButton(R.string.auth_dialog_close, null).show()
     }

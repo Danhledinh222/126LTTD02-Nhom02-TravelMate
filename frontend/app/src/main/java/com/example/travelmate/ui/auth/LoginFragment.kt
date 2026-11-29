@@ -36,7 +36,6 @@ class LoginFragment : AuthFormFragment(R.layout.auth_login) {
         }
         click(R.id.auth_login_register) { host.navigate(AuthActivity.Mode.REGISTER) }
         click(R.id.auth_google) { launchGoogleSignIn() }
-        click(R.id.auth_facebook) { host.showSocialInfo() }
         click(R.id.auth_guest) { host.authRepository.enterGuest(); host.openHome() }
 
         model.state.observe(viewLifecycleOwner) { state ->

@@ -316,8 +316,7 @@ internal object SettingsUi {
         loadAvatar(this, null)
     }
     fun loadAvatar(view: ImageView, uri: String?) {
-        @Suppress("DiscouragedApi")
-        val fallback = view.resources.getIdentifier("profile_avatar", "drawable", view.context.packageName).takeIf { it != 0 } ?: R.drawable.ic_person
+        val fallback = R.drawable.ic_default_avatar
         view.setImageResource(fallback)
         if (uri != null) try {
             view.setImageURI(Uri.parse(uri))
