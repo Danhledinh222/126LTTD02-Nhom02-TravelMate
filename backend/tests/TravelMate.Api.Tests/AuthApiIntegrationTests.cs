@@ -1,82 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using TravelMate.Api.Data;
 using TravelMate.Api.DTOs.Auth;
-using TravelMate.Api.Services.Interfaces;
-using TravelMate.Api.Tests.Fakes;
 
 namespace TravelMate.Api.Tests;
 
-public sealed class AuthApiIntegrationTests : IAsyncLifetime
+public sealed class AuthApiIntegrationTests : AuthenticatedApiTestBase
 {
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
-    private WebApplicationFactory<Program> _factory = null!;
-    private FakeCloudinaryService _fakeCloudinary = null!;
-    private HttpClient _client = null!;
-
-    public async Task InitializeAsync()
-    {
-        await _connection.OpenAsync();
-        _connection.CreateCollation("Latin1_General_100_BIN2", StringComparer.Ordinal.Compare);
-        _fakeCloudinary = new FakeCloudinaryService();
-
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Development");
-                builder.UseSetting("ConnectionStrings:TravelMate", "Server=(localdb)\\MSSQLLocalDB;Database=UnusedTestDb;Trusted_Connection=True");
-                builder.UseSetting("Firebase:ProjectId", "your-firebase-project-id");
-                builder.UseSetting("Firebase:AllowDevAuth", "true");
-                builder.UseSetting("Cloudinary:CloudName", "demo");
-                builder.UseSetting("Cloudinary:FolderPrefix", "travelmate");
-                builder.ConfigureServices(services =>
-                {
-                    services.RemoveAll<IDbContextOptionsConfiguration<TravelMateDbContext>>();
-                    services.RemoveAll<DbContextOptions<TravelMateDbContext>>();
-                    services.RemoveAll<TravelMateDbContext>();
-                    services.AddDbContext<TravelMateDbContext>(options => options.UseSqlite(_connection));
-
-                    services.RemoveAll<ICloudinaryService>();
-                    services.AddSingleton<ICloudinaryService>(_fakeCloudinary);
-                });
-            });
-
-        using (var scope = _factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
-            await db.Database.EnsureCreatedAsync();
-        }
-
-        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://localhost"),
-            AllowAutoRedirect = false
-        });
-    }
-
-    public async Task DisposeAsync()
-    {
-        _client.Dispose();
-        await _factory.DisposeAsync();
-        await _connection.DisposeAsync();
-    }
-
-    private async Task<HttpResponseMessage> SendJsonAsync(HttpMethod method, string path, string uid, string jsonBody)
-    {
-        using var req = new HttpRequestMessage(method, path);
-        req.Headers.Add("X-Dev-Uid", uid);
-        req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
-        return await _client.SendAsync(req);
-    }
 
     [Fact]
     public async Task PutMe_OmittedAvatarRetainsExisting_ExplicitNullClearsAndCleansUp_AndValidatesOwnership()
@@ -129,7 +58,7 @@ public sealed class AuthApiIntegrationTests : IAsyncLifetime
             Assert.Equal("Edited 2", user!.Name);
             Assert.Equal("Hue", user.Location);
             Assert.Equal(avatar1, user.AvatarUrl);
-            Assert.Empty(_fakeCloudinary.DeletedPublicIds);
+            Assert.Empty(FakeCloudinary.DeletedPublicIds);
         }
 
         // 5. Updating to avatar2 cleans up avatar1
@@ -138,7 +67,7 @@ public sealed class AuthApiIntegrationTests : IAsyncLifetime
             $$"""{"name":"Edited 2","location":"Hue","avatarUrl":"{{avatar2}}"}"""))
         {
             Assert.Equal(HttpStatusCode.OK, swapRes.StatusCode);
-            Assert.Equal(["travelmate/avatars/ApiUser1/av1"], _fakeCloudinary.DeletedPublicIds);
+            Assert.Equal(["travelmate/avatars/ApiUser1/av1"], FakeCloudinary.DeletedPublicIds);
         }
 
         // 6. Explicit null clears location & avatarUrl and cleans up avatar2
@@ -151,7 +80,7 @@ public sealed class AuthApiIntegrationTests : IAsyncLifetime
             Assert.Null(user.AvatarUrl);
             Assert.Equal(
                 ["travelmate/avatars/ApiUser1/av1", "travelmate/avatars/ApiUser1/av2"],
-                _fakeCloudinary.DeletedPublicIds);
+                FakeCloudinary.DeletedPublicIds);
         }
     }
 
@@ -213,13 +142,7 @@ public sealed class AuthApiIntegrationTests : IAsyncLifetime
         using (var delOrphan = await SendEmptyAsync(HttpMethod.Delete, $"/api/media/images?publicId={Uri.EscapeDataString(unreferencedId)}", uid))
             Assert.Equal(HttpStatusCode.NoContent, delOrphan.StatusCode);
 
-        Assert.Equal([unreferencedId], _fakeCloudinary.DeletedPublicIds);
+        Assert.Equal([unreferencedId], FakeCloudinary.DeletedPublicIds);
     }
 
-    private async Task<HttpResponseMessage> SendEmptyAsync(HttpMethod method, string path, string uid)
-    {
-        using var req = new HttpRequestMessage(method, path);
-        req.Headers.Add("X-Dev-Uid", uid);
-        return await _client.SendAsync(req);
-    }
 }

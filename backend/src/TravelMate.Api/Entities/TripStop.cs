@@ -27,5 +27,9 @@ public class TripStop
     public string Description { get; set; } = string.Empty;
     public string? PlaceId { get; set; }
 
+    // Tọa độ điểm dừng dự kiến trong lịch trình, không phải vị trí GPS của thiết bị.
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+
     public Trip? Trip { get; set; }
 }

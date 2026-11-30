@@ -13,6 +13,24 @@ builder.Services.AddDbContext<TravelMateDbContext>(options => options.UseSqlServ
 builder.Services.AddFirebaseAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITripService, TripService>();
+builder.Services.AddScoped<IPlaceService, PlaceService>();
+builder.Services.AddSingleton(new OpenWeatherClientOptions());
+builder.Services.AddScoped<IWeatherService, WeatherService>();
+builder.Services.AddHttpClient<IOpenWeatherClient, OpenWeatherClient>(client =>
+{
+    client.BaseAddress = new Uri(OpenWeatherClient.BaseAddress, UriKind.Absolute);
+    // The service's deadline covers the headers and body together.
+    client.Timeout = Timeout.InfiniteTimeSpan;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false,
+    ConnectTimeout = TimeSpan.FromSeconds(5),
+    // This client uses an appid query parameter. Do not emit request diagnostics or propagate trace headers.
+    ActivityHeadersPropagator = null
+})
+.RemoveAllLoggers();
 builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
 builder.Services.AddScoped<IMediaCleanupService, MediaCleanupService>();
 builder.Services.AddProblemDetails();

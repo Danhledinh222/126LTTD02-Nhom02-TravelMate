@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TravelMate.Api.DTOs.Trips;
 
 /// <summary>Payload tạo mới hoặc cập nhật toàn bộ chuyến đi.</summary>
@@ -29,8 +31,28 @@ public sealed record UpsertStopRequest(
     int Day,
     string Time,
     string Description,
-    string? PlaceId
-);
+    string? PlaceId)
+{
+    // Omitted by older clients; distinguish omission from an explicit null pair on PUT.
+    internal bool LatitudeSpecified { get; private set; }
+    internal bool LongitudeSpecified { get; private set; }
+
+    /// <summary>Vĩ độ dự kiến của điểm dừng, không phải GPS thiết bị. Gửi cùng longitude.</summary>
+    [JsonNumberHandling(JsonNumberHandling.Strict)]
+    public double? Latitude
+    {
+        get;
+        init { field = value; LatitudeSpecified = true; }
+    }
+
+    /// <summary>Kinh độ dự kiến của điểm dừng, không phải GPS thiết bị. Gửi cùng latitude.</summary>
+    [JsonNumberHandling(JsonNumberHandling.Strict)]
+    public double? Longitude
+    {
+        get;
+        init { field = value; LongitudeSpecified = true; }
+    }
+}
 
 public sealed record UpsertExpenseRequest(
     Guid? Id,
@@ -74,7 +96,9 @@ public sealed record StopResponse(
     int Day,
     string Time,
     string Description,
-    string? PlaceId
+    string? PlaceId,
+    double? Latitude,
+    double? Longitude
 );
 
 public sealed record ExpenseResponse(

@@ -132,6 +132,14 @@ public static class TripRequestValidator
                 if (!string.IsNullOrWhiteSpace(stop.Description) && stop.Description.Trim().Length > MaxStopDescriptionLength)
                     return $"Mô tả điểm dừng không được vượt quá {MaxStopDescriptionLength} ký tự.";
 
+                if (stop.LatitudeSpecified != stop.LongitudeSpecified || stop.Latitude.HasValue != stop.Longitude.HasValue)
+                    return "Vĩ độ và kinh độ của điểm dừng phải được gửi theo cặp.";
+
+                if (stop.Latitude is double lat && stop.Longitude is double lon &&
+                    (!double.IsFinite(lat) || !double.IsFinite(lon) || lat is < -90 or > 90 ||
+                     lon is < -180 or > 180 || (lat == 0 && lon == 0)))
+                    return "Tọa độ điểm dừng không hợp lệ.";
+
                 if (!string.IsNullOrWhiteSpace(stop.PlaceId) && stop.PlaceId.Trim().Length > MaxStopPlaceIdLength)
                     return $"Mã địa điểm không được vượt quá {MaxStopPlaceIdLength} ký tự.";
             }
