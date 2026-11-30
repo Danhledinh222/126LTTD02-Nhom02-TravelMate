@@ -2,14 +2,15 @@ package com.example.travelmate.ui.trip
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import com.example.travelmate.data.local.seed.TripSamples
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
 import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.model.ExpenseItem
 import com.example.travelmate.domain.model.ManualTrip
 
 /** ViewModel quản lý truy xuất và cập nhật chuyến đi cho TripDetailActivity qua TripRepository. */
 class TripDetailViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: TripRepository get() = TripRepository.from(getApplication())
+    private val repository = TripRepository.from(application)
 
     val storageScopeKey: String? get() = repository.storageScopeKey
     val isScopeCurrent: Boolean get() = repository.isScopeCurrent()
@@ -19,17 +20,6 @@ class TripDetailViewModel(application: Application) : AndroidViewModel(applicati
 
     /** Đọc từ Room (không gọi mạng) – dùng cho cả Firebase và khách. */
     fun findTrip(tripId: String): ManualTrip? = repository.findTrip(tripId)
-
-    /** Đọc có fallback TripSamples chỉ khi ở chế độ Khách / Demo. */
-    fun resolveLocalTrip(tripId: String): ManualTrip? = repository.resolveTrip(tripId)
-
-    fun requirePersonalTrip(tripId: String): Boolean {
-        if (repository.isFirebaseSessionActive()) return repository.findTrip(tripId) != null
-        if (repository.findTrip(tripId) != null) return true
-        if (tripId in repository.deletedTripIds()) return false
-        val sample = TripSamples.find(tripId) ?: return false
-        return repository.saveTrip(sample)
-    }
 
     fun expenses(tripId: String) = repository.expenses(tripId)
 
@@ -67,10 +57,25 @@ class TripDetailViewModel(application: Application) : AndroidViewModel(applicati
         onResult: (TripRepository.RemoteOpResult<Unit>) -> Unit
     ) = repository.deleteTripAsync(tripId, onResult)
 
-    fun endEarlyAsync(
-        tripId: String,
-        onResult: (TripRepository.RemoteOpResult<ManualTrip>) -> Unit
-    ) = repository.endEarlyAsync(tripId, onResult)
+    // Keep the operation across rotation, but never deliver a result to another account or trip.
+    internal data class Completion(val tripId: String, val scope: String?, val result: TripRepository.RemoteOpResult<ManualTrip>)
+    private val _completion = MutableLiveData<Completion?>()
+    internal val completion: LiveData<Completion?> get() = _completion
+    internal var completing = false
+        private set
+
+    internal fun completeTrip(tripId: String) {
+        if (completing || _completion.value != null) return
+        val owner = repository
+        if (!owner.isScopeCurrent()) return
+        completing = true
+        owner.endEarlyAsync(tripId) { result ->
+            completing = false
+            if (owner.isScopeCurrent()) _completion.value = Completion(tripId, owner.storageScopeKey, result)
+        }
+    }
+
+    internal fun consumeCompletion(): Completion? = _completion.value?.also { _completion.value = null }
 
     fun saveExpenseAsync(
         tripId: String,

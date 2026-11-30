@@ -92,7 +92,7 @@ class GuestUiFlowInstrumentedTest {
             onView(withText("Tự lên lịch trình")).perform(click())
 
             // 4. ManualTripActivity Bước 0: Chọn Đà Nẵng
-            waitForView(withText("Bạn muốn đi đâu?"))
+            waitForView(withContentDescription("Đà Nẵng, chọn"), timeoutMs = 15_000L)
             onView(withContentDescription("Đà Nẵng, chọn")).perform(scrollIntoView(), click())
             onView(withText("Tiếp tục")).perform(click())
 
@@ -123,7 +123,7 @@ class GuestUiFlowInstrumentedTest {
             onView(withText("Xem địa điểm phù hợp")).perform(click())
 
             // 8. Bước 4: Chọn ít nhất 1 điểm dừng (Biển Mỹ Khê) -> Tạo lịch trình
-            waitForView(withContentDescription("Chọn Biển Mỹ Khê"))
+            waitForView(withContentDescription("Chọn Biển Mỹ Khê"), timeoutMs = 15_000L)
             onView(withContentDescription("Chọn Biển Mỹ Khê")).perform(scrollIntoView(), click())
             onView(withText("Tạo lịch trình")).perform(click())
 
@@ -183,6 +183,7 @@ class GuestUiFlowInstrumentedTest {
             waitForView(withContentDescription("Xem chi tiết Biển Mỹ Khê"))
             onView(withContentDescription("Xem chi tiết Biển Mỹ Khê"))
                 .perform(scrollIntoView()).check(matches(isDisplayed()))
+            assertReopenedCatalogTrip(context, editedName)
             onView(withContentDescription("Tab Tổng quan")).perform(click())
             waitForView(withContentDescription("Xóa"))
             onView(withContentDescription("Xóa")).perform(scrollIntoView(), click())

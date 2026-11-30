@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="detail_back_cd">Quay lại trang chủ</string>
+    <string name="detail_back_cd">Quay lại</string>
     <string name="detail_region">MIỀN TRUNG · VIỆT NAM</string>
     <string name="detail_rating">★ 4.9</string>
     <string name="detail_price_label">Giá tham khảo</string>

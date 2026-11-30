@@ -34,5 +34,7 @@ data class DestinationSpec(
     val suggestions: List<DestinationSuggestion>,
     val heroRating: String = rating,
     val category: String = "",
-    val areaId: String? = null
+    val areaId: String? = null,
+    // Regional display pins are not stop coordinates. Only trusted place records set this.
+    internal val hasExplicitCoordinates: Boolean = false
 )

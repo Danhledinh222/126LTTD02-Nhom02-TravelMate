@@ -88,6 +88,22 @@ class TripEditMergeTest {
     }
 
     @Test
+    fun coordinatesMergeAsOnePairAndStayWithTheirPlace() {
+        val original = stop("s1", "Stop").copy(placeId = "catalog:one", latitude = 10.0, longitude = 20.0)
+        val server = original.copy(latitude = 12.0, longitude = 21.0)
+        fun merge(edited: TripStop) = requireNotNull(TripEditMerge.apply(
+            trip(stops = listOf(original)), trip(stops = listOf(edited)), trip(stops = listOf(server))
+        )).stops.single()
+        val unrelated = merge(original.copy(time = "12:30"))
+        assertEquals(12.0 to 21.0, unrelated.latitude to unrelated.longitude)
+        val edited = merge(original.copy(placeId = "custom_1", longitude = 19.0))
+        assertEquals("custom_1", edited.placeId)
+        assertEquals(10.0 to 19.0, edited.latitude to edited.longitude)
+        val invalid = merge(original.copy(longitude = null))
+        assertEquals(null to null, invalid.latitude to invalid.longitude)
+    }
+
+    @Test
     fun mergeReturnsNullWhenEditedStopWasDeletedOnServer() {
         val base = trip(stops = listOf(stop("s1", "Biển Mỹ Khê"), stop("s2", "Bà Nà Hills")))
         val latest = trip(stops = listOf(stop("s1", "Biển Mỹ Khê")))

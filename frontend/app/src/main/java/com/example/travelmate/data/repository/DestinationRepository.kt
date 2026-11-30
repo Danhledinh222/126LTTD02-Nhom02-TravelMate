@@ -48,7 +48,7 @@ class DestinationRepository(
     }
 
     fun getDestination(id: String): DestinationSpec? =
-        DestinationCatalog.find(id) ?: findLocalPlace(id)
+        findLocalPlace(id) ?: DestinationCatalog.find(id)
 
     fun findLocalPlace(id: String): DestinationSpec? {
         if (id.isBlank()) return null
@@ -58,9 +58,17 @@ class DestinationRepository(
     }
 
     fun saveLocalPlace(spec: DestinationSpec) {
-        if (spec.id.isBlank() || DestinationCatalog.supports(spec.id)) return
+        if (spec.id.isBlank()) return
         withLocalPlaces {
             localPlaceDao.upsert(RoomMappers.toEntity(appContext, spec))
+        }
+    }
+
+    /** Opening a stop is not an edit. Only store its snapshot if there is no detail to open yet. */
+    internal fun rememberStopIfMissing(spec: DestinationSpec) {
+        if (spec.id.isBlank() || DestinationCatalog.supports(spec.id)) return
+        withLocalPlaces {
+            localPlaceDao.insertMissing(listOf(RoomMappers.toEntity(appContext, spec)))
         }
     }
 
@@ -69,19 +77,20 @@ class DestinationRepository(
     }
 
     fun allDestinationSpecs(): List<DestinationSpec> =
-        (DestinationCatalog.entries + localPlaces()).distinctBy { it.id }
+        (localPlaces() + DestinationCatalog.entries).distinctBy { it.id }
 
     fun discoveryPlaces(): List<DiscoveryPlace> =
         DiscoveryCatalog.categories.flatMap { it.places }.distinctBy { it.id }
 
     fun resolveDiscoverySpec(place: DiscoveryPlace, categoryTitle: String): DestinationSpec =
-        DestinationCatalog.find(place.id) ?: DestinationAdapters.fromDiscovery(place, categoryTitle)
+        getDestination(place.id) ?: DestinationAdapters.fromDiscovery(place, categoryTitle)
 
     fun mapDestinations(areaId: String, categoryFilter: String): List<DestinationSpec> {
+        val specs = allDestinationSpecs().associateBy { it.id }
         val discovery = DiscoveryCatalog.categories
             .filter { categoryFilter == "ALL" || it.title == categoryFilter }
-            .flatMap { category -> category.places.map { resolveDiscoverySpec(it, category.title) } }
-        val extraPlaces = DestinationCatalog.entries.filter {
+            .flatMap { category -> category.places.mapNotNull { specs[it.id] } }
+        val extraPlaces = specs.values.filter {
             it.latitude != null && it.longitude != null && (categoryFilter == "ALL" || it.category == categoryFilter)
         }
         return (discovery + extraPlaces)
@@ -177,6 +186,18 @@ class DestinationRepository(
 
     fun favoriteIds(): Set<String> = withDestinationState { stateDao.getFavoriteIds().toSet() }
 
+    fun savedCatalogIds(): List<String> = withDestinationState {
+        stateDao.getFavoriteIds().mapNotNull { id ->
+            if (id.startsWith(com.example.travelmate.domain.model.CatalogPlace.SAVED_STATE_PREFIX)) {
+                id.removePrefix(com.example.travelmate.domain.model.CatalogPlace.SAVED_STATE_PREFIX)
+                    .trim()
+                    .takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+        }
+    }
+
     fun visitedIds(): Set<String> = withDestinationState { stateDao.getVisitedIds().toSet() }
 
     fun saved(): List<TravelPlace> = tripRepository.runOnIo {
@@ -208,9 +229,9 @@ class DestinationRepository(
 
     fun legacyTripNames(): Set<String> {
         if (!legacyPrefsEnabled) return emptySet()
-        return places().flatMap {
-            destPrefs.getStringSet("saved_trips_${it.id}", emptySet()).orEmpty().toSet()
-        }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        return destPrefs.all.asSequence().filter { it.key.startsWith("saved_trips_") }
+            .flatMap { (it.value as? Set<*>)?.filterIsInstance<String>().orEmpty().asSequence() }
+            .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     }
 
     private fun placesInternal(): List<TravelPlace> {
@@ -218,8 +239,8 @@ class DestinationRepository(
             category.places.map { TravelPlace(it.id, it.name, it.type, it.image, category.index) }
         }
         val local = localPlaceDao.getAll().map { RoomMappers.toDomain(appContext, it) }
-        val details = (DestinationCatalog.entries + local).distinctBy { it.id }
-        return (categoryPlaces + details.map { TravelPlace(it.id, it.name, it.highlights, it.image, 0) })
+        val localPlaces = local.map { TravelPlace(it.id, it.name, it.highlights, it.image, 0) }
+        return (localPlaces + categoryPlaces + DestinationCatalog.entries.map { TravelPlace(it.id, it.name, it.highlights, it.image, 0) })
             .distinctBy { it.id }
     }
 

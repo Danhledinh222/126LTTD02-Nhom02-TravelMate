@@ -51,6 +51,14 @@ object WeatherUi {
     fun badge(context: Context, spec: DestinationSpec): TextView = text(context, "", 11f).also { bindBadge(it, spec) }
 
     fun bindBadge(view: TextView, spec: DestinationSpec) {
+        bindLocationBadge(view, WeatherLocations.forSpec(spec))
+    }
+
+    fun bindBadge(view: TextView, place: CatalogPlace) {
+        bindLocationBadge(view, WeatherLocations.forCatalogPlace(place))
+    }
+
+    private fun bindLocationBadge(view: TextView, location: WeatherLocation?) {
         (view.getTag(R.id.weather_view_binding) as? BadgeBinding)?.dispose()
         view.textSize = 11f
         view.setTextColor(TEAL)
@@ -58,7 +66,7 @@ object WeatherUi {
         view.includeFontPadding = false
         view.background = background(view.context, radius = 8)
         view.setPadding(dp(view.context, 7), dp(view.context, 6), dp(view.context, 7), dp(view.context, 6))
-        val binding = BadgeBinding(view, WeatherLocations.forSpec(spec))
+        val binding = BadgeBinding(view, location)
         view.setTag(R.id.weather_view_binding, binding)
         view.addOnAttachStateChangeListener(binding)
         if (view.isAttachedToWindow) binding.start() else binding.loading()

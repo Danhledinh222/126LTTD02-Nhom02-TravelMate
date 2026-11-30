@@ -18,7 +18,6 @@ import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.data.repository.TripData
-import com.example.travelmate.data.local.seed.TripSamples
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /** Tập hợp các bản ghi nhật ký thực, nhóm theo định danh chuyến đi ban đầu. */

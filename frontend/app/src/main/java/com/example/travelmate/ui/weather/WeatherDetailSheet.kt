@@ -41,11 +41,12 @@ class WeatherDetailSheet : BottomSheetDialogFragment() {
                     putString("date", date)
                     location?.let {
                         putBoolean("located", true)
-                        putDouble("latitude", it.latitude)
-                        putDouble("longitude", it.longitude)
+                        it.latitude?.let { lat -> putDouble("latitude", lat) }
+                        it.longitude?.let { lon -> putDouble("longitude", lon) }
                         putString("label", it.label)
                         putBoolean("area", it.isArea)
                         putString("scope", it.scopeNote)
+                        putString("place_id", it.placeId)
                     }
                 }
             }.show(manager, TAG)
@@ -56,9 +57,10 @@ class WeatherDetailSheet : BottomSheetDialogFragment() {
         val activity = requireActivity() as AppCompatActivity
         val args = requireArguments()
         val date = args.getString("date")
-        val location = if (args.getBoolean("located")) WeatherLocation(args.getDouble("latitude"),
-            args.getDouble("longitude"), args.getString("label").orEmpty(), args.getBoolean("area"),
-            args.getString("scope").orEmpty()) else null
+        fun coordinate(key: String): Double? = if (args.containsKey(key)) args.getDouble(key) else null
+        val location = if (args.getBoolean("located")) WeatherLocation(coordinate("latitude"),
+            coordinate("longitude"), args.getString("label").orEmpty(), args.getBoolean("area"),
+            args.getString("scope").orEmpty(), args.getString("place_id")) else null
         val ui = ProfileUi(activity)
         val dialog = BottomSheetDialog(activity, theme)
         val root = object : LinearLayout(activity) {

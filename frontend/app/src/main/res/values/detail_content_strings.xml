@@ -19,8 +19,8 @@
     <string name="dc_location_label">VỊ TRÍ</string>
     <string name="dc_location_name">Ven biển Đà Nẵng</string>
     <string name="dc_location_distance">Mỹ Khê · cách trung tâm 3 km</string>
-    <string name="dc_reviews_title">Đánh giá từ du khách</string>
-    <string name="dc_all_reviews">Xem tất cả</string>
+    <string name="dc_reviews_title">Đánh giá của bạn</string>
+    <string name="dc_all_reviews">Xem chi tiết</string>
     <string name="dc_rating">4.9</string>
     <string name="dc_stars">★  ★  ★  ★  ★</string>
     <string name="dc_review_count">84 đánh giá</string>

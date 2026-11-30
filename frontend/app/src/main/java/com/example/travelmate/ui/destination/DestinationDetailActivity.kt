@@ -38,28 +38,40 @@ class DestinationDetailActivity : AppCompatActivity() {
 
         const val EXTRA_EDITOR = "extra_editor"
         const val EXTRA_SELECTED_PLACE = "extra_selected_place"
+        internal const val EXTRA_SELECTED_CATALOG_PLACE = "extra_selected_catalog_place"
         const val EXTRA_ALREADY_SELECTED = "extra_already_selected"
         const val EXTRA_CONTEXT_TRIP = "extra_context_trip"
         const val EXTRA_AREA = "extra_area"
         const val EXTRA_AREA_ID = "extra_area_id"
+        internal const val EXTRA_CATALOG_PLACE_ID = "extra_catalog_place_id"
+
+        fun catalogIntent(context: Context, id: String): Intent =
+            Intent(context, DestinationDetailActivity::class.java)
+                .putExtra(EXTRA_CATALOG_PLACE_ID, id)
 
         fun intent(context: Context, id: String): Intent =
             Intent(context, DestinationDetailActivity::class.java)
                 .putExtra(DestinationCatalog.EXTRA_DESTINATION, id)
 
         fun tripIntent(context: Context, trip: ManualTrip, stop: TripStop): Intent {
-            val spec = DestinationCatalog.resolveStop(trip, stop)
-            DestinationRepository.from(context).saveLocalPlace(spec)
-            return Intent(context, DestinationDetailActivity::class.java)
-                .putExtra(DestinationCatalog.EXTRA_DESTINATION, spec.id)
-                .putExtra(EXTRA_CONTEXT_TRIP, trip.id)
+            val target = stop.catalogPlaceId?.let { catalogIntent(context, it) } ?: run {
+                val spec = DestinationCatalog.resolveStop(trip, stop)
+                DestinationRepository.from(context).rememberStopIfMissing(spec)
+                intent(context, spec.id)
+            }
+            return target.putExtra(EXTRA_CONTEXT_TRIP, trip.id)
                 .putExtra(EXTRA_AREA, trip.destinationName)
                 .putExtra(EXTRA_AREA_ID, trip.destinationId)
         }
 
         fun editorIntent(context: Context, stop: TripStop, area: String, areaId: String, selected: Boolean): Intent {
+            stop.catalogPlaceId?.let {
+                return catalogIntent(context, it)
+                    .putExtra(EXTRA_EDITOR, true)
+                    .putExtra(EXTRA_ALREADY_SELECTED, selected)
+            }
             val spec = DestinationCatalog.fromStop(stop, area, areaId)
-            DestinationRepository.from(context).saveLocalPlace(spec)
+            DestinationRepository.from(context).rememberStopIfMissing(spec)
             return editorIntent(context, spec.id, area, areaId, selected)
         }
 

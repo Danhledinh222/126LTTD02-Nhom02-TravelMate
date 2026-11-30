@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.travelmate.data.local.seed.DiscoveryCatalog
 import com.example.travelmate.data.local.seed.TripCatalog
 import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.domain.model.ManualTrip
 
@@ -17,9 +18,11 @@ class PlaceTripActions(context: Context) {
     data class Outcome(val result: Result, val message: String? = null)
 
     fun contains(trip: ManualTrip, spec: DestinationSpec): Boolean = trip.stops.any {
-        (it.placeId ?: TripCatalog.placeId(it.title)) == spec.id ||
-            DiscoveryCatalog.normalize(it.title) == DiscoveryCatalog.normalize(spec.name)
+        it.catalogPlaceId == null && ((it.placeId ?: TripCatalog.placeId(it.title)) == spec.id ||
+            DiscoveryCatalog.normalize(it.title) == DiscoveryCatalog.normalize(spec.name))
     }
+
+    fun contains(trip: ManualTrip, place: CatalogPlace): Boolean = trip.stops.any { it.placeId == place.savedStateId }
 
     fun addAsync(
         tripId: String,
@@ -29,6 +32,22 @@ class PlaceTripActions(context: Context) {
     ) {
         val stop = spec.toTripStop().copy(day = day)
         tripRepository.addStopAsync(tripId, stop, { contains(it, spec) }) { res ->
+            onResult(Outcome(mapStatus(res.status), res.errorMessage))
+        }
+    }
+
+    fun addAsync(
+        tripId: String,
+        place: CatalogPlace,
+        day: Int,
+        onResult: (Outcome) -> Unit
+    ) {
+        val stop = place.toTripStop().copy(day = day)
+        stop.catalogTripIdError()?.let { message ->
+            onResult(Outcome(Result.INVALID, message))
+            return
+        }
+        tripRepository.addStopAsync(tripId, stop, { contains(it, place) }) { res ->
             onResult(Outcome(mapStatus(res.status), res.errorMessage))
         }
     }

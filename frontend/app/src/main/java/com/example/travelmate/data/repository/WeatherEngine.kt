@@ -31,7 +31,7 @@ internal class WeatherEngine(
     fun load(location: WeatherLocation, callback: (WeatherResult) -> Unit,
              forceRefresh: Boolean = false): WeatherRequest {
         val subscription = WeatherSubscription(callback)
-        if (!location.hasValidCoordinates()) {
+        if (location.placeId.isNullOrBlank() && !location.hasValidCoordinates()) {
             post { subscription.deliver(WeatherResult.Failure("Tọa độ thời tiết không hợp lệ.")) }
             return subscription
         }
@@ -95,7 +95,8 @@ internal class WeatherEngine(
     companion object {
         /** Giữ tọa độ chính xác, không làm tròn chữ số thập phân khiến các địa điểm khác nhau bị gộp. */
         internal fun coordinateKey(location: WeatherLocation): String {
-            fun normalized(value: Double) = if (value == 0.0) "0.0" else value.toString()
+            location.placeId?.trim()?.takeIf { it.isNotEmpty() }?.let { return "catalog:$it" }
+            fun normalized(value: Double?) = if (value == 0.0) "0.0" else value.toString()
             return normalized(location.latitude) + "," + normalized(location.longitude)
         }
     }

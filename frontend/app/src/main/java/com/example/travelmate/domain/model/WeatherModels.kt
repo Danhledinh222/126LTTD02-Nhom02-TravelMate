@@ -7,11 +7,12 @@ import java.util.Locale
 import java.util.TimeZone
 
 data class WeatherLocation(
-    val latitude: Double,
-    val longitude: Double,
+    val latitude: Double?,
+    val longitude: Double?,
     val label: String,
     val isArea: Boolean = false,
-    val scopeNote: String = ""
+    val scopeNote: String = "",
+    val placeId: String? = null
 ) {
     fun hasValidCoordinates(): Boolean = validWeatherCoordinates(latitude, longitude)
 }

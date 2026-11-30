@@ -8,7 +8,7 @@ import com.example.travelmate.data.local.entity.TripEntity
 import com.example.travelmate.data.local.entity.TripExpenseEntity
 import com.example.travelmate.data.local.entity.TripStopEntity
 import com.example.travelmate.data.local.relation.TripWithStops
-import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.domain.model.StopCoordinates
 import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.domain.model.ExpenseItem
 import com.example.travelmate.domain.model.JournalEntry
@@ -41,18 +41,23 @@ object RoomMappers {
         )
     }
 
-    fun toDomain(context: Context, stop: TripStopEntity): TripStop = TripStop(
-        id = stop.id,
-        title = stop.title,
-        category = stop.category,
-        image = resolveDrawableId(context, stop.imageRes, stop.imageName),
-        cost = stop.cost,
-        day = stop.day,
-        time = stop.time,
-        description = stop.description,
-        placeId = stop.placeId?.takeIf { it.isNotBlank() && it != "null" } ?: TripCatalog.placeId(stop.title),
-        imageName = stop.imageName?.takeIf { it.isNotBlank() && it != "null" }
-    )
+    fun toDomain(context: Context, stop: TripStopEntity): TripStop {
+        val point = StopCoordinates.from(stop.latitude, stop.longitude)
+        return TripStop(
+            id = stop.id,
+            title = stop.title,
+            category = stop.category,
+            image = resolveDrawableId(context, stop.imageRes, stop.imageName),
+            cost = stop.cost,
+            day = stop.day,
+            time = stop.time,
+            description = stop.description,
+            placeId = stop.placeId?.takeIf { it.isNotBlank() && it != "null" },
+            imageName = stop.imageName?.takeIf { it.isNotBlank() && it != "null" },
+            latitude = point?.latitude,
+            longitude = point?.longitude
+        )
+    }
 
     fun toEntity(
         context: Context,
@@ -77,6 +82,7 @@ object RoomMappers {
             updatedAt = updatedAt
         )
         val stopEntities = trip.stops.mapIndexed { index, stop ->
+            val point = stop.snapshotCoordinates
             TripStopEntity(
                 tripId = trip.id,
                 id = stop.id,
@@ -89,7 +95,9 @@ object RoomMappers {
                 day = stop.day,
                 time = stop.time,
                 description = stop.description,
-                placeId = stop.placeId?.takeIf { it.isNotBlank() && it != "null" } ?: TripCatalog.placeId(stop.title)
+                placeId = stop.placeId?.takeIf { it.isNotBlank() && it != "null" },
+                latitude = point?.latitude,
+                longitude = point?.longitude
             )
         }
         return tripEntity to stopEntities
@@ -168,7 +176,8 @@ object RoomMappers {
             reviews = emptyList(),
             suggestions = emptyList(),
             category = entity.category,
-            areaId = entity.areaId
+            areaId = entity.areaId,
+            hasExplicitCoordinates = hasCoordinates
         )
     }
 
@@ -234,6 +243,5 @@ object RoomMappers {
     }
 
     private fun validCoordinates(lat: Double?, lng: Double?): Boolean =
-        lat != null && lng != null && lat.isFinite() && lng.isFinite() &&
-            lat in -90.0..90.0 && lng in -180.0..180.0
+        StopCoordinates.from(lat, lng) != null
 }

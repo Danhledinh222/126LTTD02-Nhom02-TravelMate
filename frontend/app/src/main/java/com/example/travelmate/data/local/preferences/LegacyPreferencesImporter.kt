@@ -24,7 +24,7 @@ class LegacyPreferencesImporter(
     enum class Source(internal val key: String) {
         TRIPS("trips_v1"),
         TRIP_HISTORY("trip_history_v1"),
-        LOCAL_PLACES("local_places_v1"),
+        LOCAL_PLACES("local_places_v2"),
         DESTINATION_STATE("destination_state_v1"),
         DESTINATION_REVIEWS("destination_reviews_v1"),
         WEATHER_CACHE("weather_cache_v1"),
@@ -166,10 +166,14 @@ class LegacyPreferencesImporter(
 
     private fun importLocalPlaces() {
         val localPlaceDao = database.localPlaceDao()
-        val localPlaces = DestinationLocalData.legacyAll(appContext)
-            .filterNot { DestinationCatalog.supports(it.id) }
+        // v1 skipped bundled IDs, including some that are no longer in the catalog. On upgrade,
+        // repair only those omissions; don't replay ordinary records already handled by v1.
+        val upgradingFromV1 = database.legacyImportDao().find("local_places_v1") != null
+        val localPlaces = DestinationLocalData.legacyAll(appContext).filter {
+            !upgradingFromV1 || it.id in RETIRED_V1_BUNDLED_IDS || DestinationCatalog.supports(it.id)
+        }
         if (localPlaces.isNotEmpty()) {
-            localPlaceDao.upsertAll(localPlaces.map { RoomMappers.toEntity(appContext, it) })
+            localPlaceDao.insertMissing(localPlaces.map { RoomMappers.toEntity(appContext, it) })
         }
     }
 
@@ -284,6 +288,15 @@ class LegacyPreferencesImporter(
     }
 
     companion object {
+
+        // Historical IDs from the sample trips and stops that v1 treated as bundled. Use only
+        // for recovering real preference records; these IDs don't seed or block any places.
+        private val RETIRED_V1_BUNDLED_IDS = setOf(
+            "hue_da_nang", "quy_nhon",
+            "trip_hue_da_nang_0", "trip_hue_da_nang_1", "trip_hue_da_nang_2",
+            "trip_hue_da_nang_4", "trip_hue_da_nang_5",
+            "trip_quy_nhon_0", "trip_quy_nhon_1", "trip_quy_nhon_2", "trip_quy_nhon_3"
+        )
 
         private const val PREFS_TRIPS = "travelmate_trips"
         private const val KEY_TRIPS = "trips"
