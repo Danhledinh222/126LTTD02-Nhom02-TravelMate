@@ -1,4 +1,5 @@
 package com.example.travelmate.ui.destination
+import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.DestinationSpec
 
 import com.example.travelmate.R
@@ -9,12 +10,14 @@ import com.example.travelmate.data.local.seed.CoordinateData
 import com.example.travelmate.data.local.seed.TripCatalog
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.domain.model.TripDestination
-import com.example.travelmate.data.local.seed.TripSamples
+import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.model.TripStop
+import com.example.travelmate.domain.model.StopCoordinates
 import java.util.Locale
 
 /** Chuyển điểm đến hoặc hoạt động trong danh mục thành một điểm dừng cụ thể của lịch trình. */
 fun DestinationSpec.toTripStop(): TripStop {
+    val point = if (hasExplicitCoordinates) StopCoordinates.from(latitude, longitude) else null
     val parsedCost = parseBudget(budget)
     val cat = category.ifBlank {
         highlights.split("·").firstOrNull()?.trim().orEmpty().ifBlank { "Khám phá" }
@@ -27,8 +30,88 @@ fun DestinationSpec.toTripStop(): TripStop {
         day = 0,
         time = if (TripDates.validTime(time)) time else "09:00",
         description = description,
-        placeId = id
+        placeId = id,
+        latitude = point?.latitude,
+        longitude = point?.longitude
     )
+}
+
+private const val MAX_TRIP_STOP_DESCRIPTION_LENGTH = 2000
+private const val MAX_TRIP_STOP_PLACE_ID_LENGTH = 120
+private const val MAX_TRIP_DESTINATION_ID_LENGTH = 100
+
+internal fun TripStop.catalogTripIdError(): String? =
+    if (catalogPlaceId != null && placeId.orEmpty().length > MAX_TRIP_STOP_PLACE_ID_LENGTH) {
+        "Mã địa điểm trong danh mục quá dài để lưu vào chuyến đi."
+    } else null
+
+internal fun ManualTrip.catalogTripIdError(): String? =
+    if (destinationId.startsWith(CatalogPlace.SAVED_STATE_PREFIX) && destinationId.length > MAX_TRIP_DESTINATION_ID_LENGTH) {
+        "Mã khu vực trong danh mục quá dài để lưu chuyến đi."
+    } else {
+        stops.firstNotNullOfOrNull { it.catalogTripIdError() }
+    }
+
+/** Small intent payload: the editor can start offline, even after the catalog cache is lost. */
+internal data class CatalogTripSeed(
+    val placeId: String,
+    val name: String,
+    val category: String,
+    val description: String,
+    val imageUrl: String?,
+    val regionId: String,
+    val regionName: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null
+) : java.io.Serializable {
+    fun destination() = TripDestination(
+        CatalogPlace.SAVED_STATE_PREFIX + regionId.ifBlank { placeId },
+        regionName.ifBlank { name }, R.drawable.bg_place_placeholder, ""
+    )
+
+    fun stop(): TripStop {
+        val point = StopCoordinates.from(latitude, longitude)
+        return TripStop(
+            title = name, category = catalogCategoryLabel(category), image = R.drawable.bg_place_placeholder,
+            description = description.take(MAX_TRIP_STOP_DESCRIPTION_LENGTH).dropLastWhile { it.isHighSurrogate() },
+            placeId = CatalogPlace.SAVED_STATE_PREFIX + placeId, imageUrl = imageUrl,
+            latitude = point?.latitude, longitude = point?.longitude
+        )
+    }
+}
+
+internal fun CatalogPlace.toTripSeed(): CatalogTripSeed {
+    val point = StopCoordinates.from(latitude, longitude)
+    return CatalogTripSeed(id, name, category, description, imageUrl, regionId, regionName, point?.latitude, point?.longitude)
+}
+
+fun CatalogPlace.toTripStop(): TripStop = toTripSeed().stop()
+
+internal fun ManualTrip.editorDestination(): TripDestination =
+    if (destinationId.startsWith(CatalogPlace.SAVED_STATE_PREFIX)) {
+        TripDestination(destinationId, destinationName, R.drawable.bg_place_placeholder, "")
+    } else {
+        TripCatalog.destination(destinationId) ?: TripDestination(destinationId, destinationName, 0, "")
+    }
+
+/** Only a namespaced stop may be reopened through the catalog API. */
+internal val TripStop.catalogPlaceId: String?
+    get() = placeId?.takeIf { it.startsWith(CatalogPlace.SAVED_STATE_PREFIX) }
+        ?.removePrefix(CatalogPlace.SAVED_STATE_PREFIX)?.takeIf { it.isNotBlank() }
+
+internal fun TripStop.matchesStopSelection(other: TripStop): Boolean =
+    if (catalogPlaceId != null || other.catalogPlaceId != null) {
+        placeId == other.placeId
+    } else {
+        (placeId != null && placeId == other.placeId) || title.equals(other.title, ignoreCase = true)
+    }
+
+fun catalogCategoryLabel(category: String): String = when (category.trim().lowercase(Locale.ROOT)) {
+    "beach" -> "Biển"
+    "nature" -> "Thiên nhiên"
+    "food" -> "Ẩm thực"
+    "culture" -> "Văn hóa"
+    else -> category.trim().ifBlank { "Khám phá" }
 }
 
 /** Đọc số tiền VND từ chuỗi ngân sách trong danh mục, không tự tạo ra số tiền. */
@@ -120,7 +203,7 @@ object DestinationAdapters {
     }
 
     fun fromTripStop(stop: TripStop, destinationName: String, destinationId: String): DestinationSpec {
-        val canonicalId = stop.placeId ?: TripCatalog.placeId(stop.title)
+        val canonicalId = stop.placeId
         val pid = canonicalId ?: "trip_${destinationId}_${stop.id}"
         val costStr = if (stop.cost > 0) {
             "Từ ${String.format(Locale.US, "%,d", stop.cost).replace(',', '.')}đ"
@@ -131,6 +214,7 @@ object DestinationAdapters {
         val safeArea = destinationName.ifBlank { "Chưa cập nhật" }
         // Tra cứu theo định danh địa điểm, không dựa vào thành phố, một phần tiêu đề hay vị trí trong lịch trình.
         // Trải nghiệm kết hợp dùng mốc địa danh có tài liệu dẫn chứng, không dùng trung điểm tuyến đường.
+        val point = stop.snapshotCoordinates
         val knownCoordinate = canonicalId?.let(CoordinateData::lookup)
         return DestinationSpec(
             id = pid,
@@ -149,8 +233,9 @@ object DestinationAdapters {
             locationSubtitle = knownCoordinate?.note ?: safeArea,
             mapArea = safeArea,
             mapFeature = stop.category.uppercase(Locale.ROOT).ifBlank { "ĐIỂM ĐẾN" },
-            latitude = knownCoordinate?.latitude,
-            longitude = knownCoordinate?.longitude,
+            latitude = point?.latitude ?: knownCoordinate?.latitude,
+            longitude = point?.longitude ?: knownCoordinate?.longitude,
+            hasExplicitCoordinates = point != null,
             reviewCount = 0,
             reviews = emptyList(),
             suggestions = emptyList(),
@@ -274,7 +359,7 @@ object DestinationAdapters {
         )
     )
 
-    /** Tạo thông số cho các địa điểm Discovery, điểm đến của chuyến đi và điểm dừng trong danh mục/dữ liệu mẫu. */
+    /** Tạo thông số cho các địa điểm Discovery, điểm đến của chuyến đi và điểm dừng trong danh mục. */
     fun buildGeneratedEntries(existingIds: Set<String>): List<DestinationSpec> {
         val result = mutableListOf<DestinationSpec>()
 
@@ -295,28 +380,18 @@ object DestinationAdapters {
         }
 
         // 3. Điểm đến của chuyến đi
-        (TripCatalog.destinations + TripCatalog.sampleDestinations).forEach { dest ->
+        TripCatalog.destinations.forEach { dest ->
             if (dest.id !in existingIds && result.none { it.id == dest.id }) {
                 result.add(fromTripDestination(dest))
             }
         }
 
         // 4. Điểm dừng TripCatalog
-        (TripCatalog.destinations + TripCatalog.sampleDestinations).forEach { dest ->
+        TripCatalog.destinations.forEach { dest ->
             TripCatalog.stops(dest.id).forEach { stop ->
-                val pid = stop.placeId ?: TripCatalog.placeId(stop.title) ?: stop.id
+                val pid = stop.placeId ?: stop.id
                 if (pid !in existingIds && result.none { it.id == pid }) {
                     result.add(fromTripStop(stop, dest.name, dest.id))
-                }
-            }
-        }
-
-        // 5. Điểm dừng TripSamples
-        TripSamples.pastSamples.forEach { trip ->
-            trip.stops.forEach { stop ->
-                val pid = stop.placeId ?: TripCatalog.placeId(stop.title) ?: stop.id
-                if (pid !in existingIds && result.none { it.id == pid }) {
-                    result.add(fromTripStop(stop, trip.destinationName, trip.destinationId))
                 }
             }
         }

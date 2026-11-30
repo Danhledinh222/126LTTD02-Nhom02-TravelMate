@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_catalog_loading">Đang tải thông tin địa điểm…</string>
+    <string name="detail_catalog_error_title">Không thể tải thông tin địa điểm</string>
+    <string name="detail_catalog_attribution_title">Nguồn dữ liệu &amp; bản quyền</string>
+    <string name="detail_catalog_verified_on">Xác minh dữ liệu: %1$s</string>
+    <string name="detail_catalog_image_credit">Ảnh: %1$s</string>
+    <string name="detail_catalog_image_license">Giấy phép: %1$s</string>
+    <string name="detail_catalog_source_raw">Nguồn: %1$s</string>
+    <string name="detail_catalog_source_link">Xem nguồn thông tin địa điểm</string>
+    <string name="detail_catalog_source_link_cd">Mở nguồn thông tin của %1$s trong trình duyệt</string>
+    <string name="detail_catalog_image_source_link">Xem nguồn hình ảnh</string>
+    <string name="detail_catalog_image_source_link_cd">Mở nguồn hình ảnh của %1$s trong trình duyệt</string>
+    <string name="detail_catalog_browser_unavailable">Không tìm thấy trình duyệt để mở liên kết.</string>
+    <string name="detail_catalog_link_error">Không thể mở liên kết này.</string>
+    <string name="detail_catalog_distance_prefix">Cách %1$s</string>
+    <string name="detail_catalog_distance_from_you">Cách bạn %1$s</string>
+    <string name="detail_catalog_category_landmark">Danh thắng</string>
+    <string name="detail_catalog_category_museum">Bảo tàng</string>
+    <string name="detail_catalog_category_park">Công viên</string>
+</resources>

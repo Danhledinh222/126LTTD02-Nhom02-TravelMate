@@ -3,8 +3,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:id="@+id/home_map_section"
     android:layout_marginTop="20dp"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:visibility="gone">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="48dp"
@@ -36,8 +38,9 @@
         android:foreground="?attr/selectableItemBackground"
         android:clickable="true"
         android:focusable="true"
-        android:contentDescription="@string/cd_map">
+        android:contentDescription="@string/catalog_map_open_results">
         <com.example.travelmate.ui.map.InlineGoogleMapView
+            android:id="@+id/home_inline_map"
             android:layout_width="match_parent"
             android:layout_height="226dp"
             android:importantForAccessibility="no" />
@@ -58,15 +61,17 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
                 <TextView
+                    android:id="@+id/home_map_summary_title"
                     style="@style/ExploreText"
-                    android:text="@string/explore_map_summary"
+                    android:text="@string/home_map_summary_default"
                     android:textSize="13sp"
                     android:fontFamily="@font/inter_bold"
                     app:fontFamily="@font/inter_bold" />
                 <TextView
+                    android:id="@+id/home_map_summary_meta"
                     style="@style/ExploreDescription"
                     android:layout_marginTop="4dp"
-                    android:text="@string/explore_map_summary_meta"
+                    android:text="@string/home_map_summary_meta_default"
                     android:textSize="10sp" />
             </LinearLayout>
             <ImageView

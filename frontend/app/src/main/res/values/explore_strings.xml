@@ -17,7 +17,8 @@
     <string name="explore_mood_food_meta">Khám phá ẩm thực</string>
     <string name="explore_nearby_title">Gợi ý khu vực Đà Nẵng</string>
     <string name="explore_open_map">Mở bản đồ ↗</string>
-    <string name="explore_nearby_description">Khám phá các địa điểm đã có vị trí trên bản đồ. Không sử dụng vị trí hiện tại của bạn.</string>
+    <string name="explore_nearby_description">Khám phá các địa điểm đã có vị trí trên bản đồ.</string>
+    <string name="explore_catalog_empty">Chưa có địa điểm trong khu vực đã chọn.</string>
     <string name="explore_map_description">Mở bản đồ Đà Nẵng trong TravelMate, khu vực Hải Châu, Sơn Trà và Biển Đông.</string>
     <string name="explore_map_demo">Bản đồ khu vực Đà Nẵng · Chạm để khám phá</string>
     <string name="explore_map_hai_chau">Hải Châu</string>

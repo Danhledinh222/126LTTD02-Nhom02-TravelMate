@@ -256,6 +256,43 @@ class TripRemoteGatewayTest {
     }
 
     @Test
+    fun stopSnapshotsRoundTripWithoutCoercingPartialMalformedOrOriginCoordinates() {
+        val gateway = TripRemoteGateway(
+            TravelMateApiClient("https://api.travelmate.example", RecordingTransport { error("Unexpected network call") }),
+            createOnlineSession().first
+        )
+        val json = JSONObject(sampleTripJson())
+        val row = json.getJSONArray("stops").getJSONObject(0)
+        val id = row.getString("id")
+        for ((lat, lon) in listOf(0.0 to -108.5, -16.75 to 0.0, null to null, 0.0 to 0.0,
+            null to 108.0, 16.0 to null, 91.0 to 108.0, -16.0 to 181.0, "oops" to 108.0)) {
+            row.put("latitude", lat)
+            row.put("longitude", lon)
+            val trip = requireNotNull(gateway.parseTripResponse(json.toString())).trip
+            val stop = trip.stops.single { it.id == id }
+            val located = lat is Double && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0 &&
+                (lat != 0.0 || lon != 0.0)
+            val expected = if (located) lat to lon else null to null
+            assertEquals(expected, stop.latitude to stop.longitude)
+            val upsert = gateway.encodeUpsertRequest(trip, emptyList()).getJSONArray("stops")
+            val sent = (0 until upsert.length()).map(upsert::getJSONObject).single { it.getString("id") == id }
+            assertTrue(sent.has("latitude") && sent.has("longitude"))
+            if (located) {
+                assertEquals(expected, sent.getDouble("latitude") to sent.getDouble("longitude"))
+            } else {
+                assertTrue(sent.isNull("latitude") && sent.isNull("longitude"))
+            }
+        }
+        // A malformed in-memory stop must be safe to send even if it didn't originate in the parser.
+        val trip = requireNotNull(gateway.parseTripResponse(sampleTripJson())).trip
+        for ((lat, lon) in listOf(Double.NaN to 1.0, 1.0 to Double.NEGATIVE_INFINITY, 0.0 to 0.0)) {
+            val malformed = trip.copy(stops = listOf(trip.stops.first().copy(latitude = lat, longitude = lon)))
+            val sent = gateway.encodeUpsertRequest(malformed, emptyList()).getJSONArray("stops").getJSONObject(0)
+            assertTrue(sent.isNull("latitude") && sent.isNull("longitude"))
+        }
+    }
+
+    @Test
     fun fetchAllTripsHydratesSummariesAndSkipsMissingDetails() {
         val (session, _) = createOnlineSession("uid-1")
         val id1 = "11111111-1111-4111-8111-111111111111"

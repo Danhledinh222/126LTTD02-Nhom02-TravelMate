@@ -1,19 +1,14 @@
 package com.example.travelmate.data.local.seed
 
-import com.example.travelmate.data.remote.weather.*
-import com.example.travelmate.data.repository.*
-import com.example.travelmate.domain.model.DestinationSpec
-
-import com.example.travelmate.ui.weather.*
-import com.example.travelmate.domain.model.*
-import com.example.travelmate.domain.logic.*
-
 import android.content.Context
-import com.example.travelmate.data.local.seed.DestinationCatalog
-import com.example.travelmate.domain.model.ManualTrip
-import com.example.travelmate.data.local.seed.TripCatalog
-import com.example.travelmate.domain.model.TripStop
 import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.domain.model.CatalogPlace
+import com.example.travelmate.domain.model.DestinationSpec
+import com.example.travelmate.domain.model.ManualTrip
+import com.example.travelmate.domain.model.TripStop
+import com.example.travelmate.domain.model.WeatherLocation
+import com.example.travelmate.domain.model.validWeatherCoordinates
 
 /** Mốc thành phố gần đúng chỉ dùng cho thời tiết. Không ghi vào tọa độ điểm đến/bản đồ.
  * Không phụ thuộc việc khởi tạo danh mục; tuyến đường qua nhiều thành phố được chủ ý để không có mốc thành phố.
@@ -28,38 +23,55 @@ object WeatherLocations {
         "sapa" to WeatherLocation(22.3356, 103.8419, "Sa Pa", true),
         "quy_nhon" to WeatherLocation(13.7820, 109.2197, "Quy Nhơn", true),
         "hue" to WeatherLocation(16.4637, 107.5909, "Huế", true),
-        "mang_den" to WeatherLocation(14.5861, 108.2872, "Măng Đen", true)
+        "mang_den" to WeatherLocation(14.5861, 108.2872, "Măng Đen", true),
+        "ha_noi" to WeatherLocation(21.0285, 105.8542, "Hà Nội", true),
+        "can_tho" to WeatherLocation(10.0452, 105.7469, "Cần Thơ", true)
     )
 
     fun forSpec(spec: DestinationSpec): WeatherLocation? = exact(spec) ?: area(spec.areaId)
 
+    fun forCatalogPlace(place: CatalogPlace): WeatherLocation? {
+        val hasCoords = validWeatherCoordinates(place.latitude, place.longitude)
+        return if (place.id.isNotBlank()) {
+            WeatherLocation(
+                latitude = place.latitude.takeIf { hasCoords },
+                longitude = place.longitude.takeIf { hasCoords },
+                label = place.name,
+                placeId = place.id
+            )
+        } else {
+            area(place.regionId)
+        }
+    }
+
     /** day bắt đầu từ 0, tương ứng TripStop.day. Không lấy ngày/điểm dừng của ngày khác thay thế. */
     fun forTripDay(context: Context, trip: ManualTrip, day: Int): WeatherLocation? =
         resolveTripDay(trip, day) { stop ->
-            val id = stop.placeId ?: TripCatalog.placeId(stop.title) ?: stop.id
-            DestinationRepository.from(context).getDestination(id) ?: DestinationCatalog.resolveStop(trip, stop)
+            DestinationRepository.from(context).findLocalPlace(stop.placeId?.takeIf { it.isNotBlank() } ?: stop.id)
         }
 
     /** Điểm tách cho bộ tra cứu thuần cũng hỗ trợ kiểm thử địa điểm tùy chỉnh đã lưu mà không cần Android. */
     internal fun resolveTripDay(trip: ManualTrip, day: Int, resolve: (TripStop) -> DestinationSpec?): WeatherLocation? {
         if (day < 0 || day >= TripDates.days(trip.startDate, trip.endDate)) return null
-        val specs = trip.stops.filter { it.day == day }.mapNotNull(resolve)
-        val coordinates = specs.mapNotNull(::exact)
-        val chosen = coordinates.firstOrNull()
-        if (chosen != null) {
-            val differentAreas = specs.mapNotNull { it.areaId }.distinct().size > 1
-            // 50 km chỉ là cảnh báo phạm vi, không phải điểm đến mới hay khẳng định dự báo áp dụng cho cả ngày.
-            val spread = coordinates.any {
-                kotlin.math.abs(it.latitude - chosen.latitude) > .45 ||
-                    kotlin.math.abs(it.longitude - chosen.longitude) > .45
+        for (stop in trip.stops.filter { it.day == day }.sortedBy { it.time }) {
+            val id = stop.placeId.orEmpty()
+            val location = if (id.startsWith(CatalogPlace.SAVED_STATE_PREFIX)) {
+                // The backend resolves the exact place even when no catalog metadata is cached on the device.
+                id.removePrefix(CatalogPlace.SAVED_STATE_PREFIX).trim().takeIf { it.isNotEmpty() }?.let {
+                    WeatherLocation(null, null, stop.title, placeId = it)
+                }
+            } else {
+                stop.snapshotCoordinates?.let { WeatherLocation(it.latitude, it.longitude, stop.title) }
+                    ?: resolve(stop)?.let(::exact)
             }
-            return chosen.copy(scopeNote = if (differentAreas || spread) {
-                "Ngày có nhiều khu vực; thời tiết chỉ tại điểm dừng có tọa độ đầu tiên: ${chosen.label}."
-            } else "Thời tiết tại điểm dừng có tọa độ đầu tiên trong ngày: ${chosen.label}.")
+            if (location != null) return location.copy(
+                scopeNote = "Dự báo chỉ áp dụng tại điểm dừng ${location.label}, không đại diện cho cả hành trình."
+            )
         }
         // Không dùng điểm dừng đầu tiên của ngày khác hoặc coi Huế–Đà Nẵng là một thành phố.
-        return area(trip.destinationId)?.copy(
-            scopeNote = "Chưa có tọa độ điểm dừng trong ngày; thời tiết đại diện khu vực ${areas[trip.destinationId]?.label}."
+        val regionId = trip.destinationId.removePrefix(CatalogPlace.SAVED_STATE_PREFIX)
+        return area(regionId)?.copy(
+            scopeNote = "Chưa có tọa độ điểm dừng trong ngày; thời tiết đại diện khu vực ${areas[regionId]?.label}."
         )
     }
 

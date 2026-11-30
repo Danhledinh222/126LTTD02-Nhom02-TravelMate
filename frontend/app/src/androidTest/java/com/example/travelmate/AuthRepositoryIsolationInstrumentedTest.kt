@@ -78,7 +78,8 @@ class AuthRepositoryIsolationInstrumentedTest {
     @Before
     fun setUp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        authDb = Room.inMemoryDatabaseBuilder(context, TravelMateDatabase::class.java).build()
+        authDb = Room.inMemoryDatabaseBuilder(context, TravelMateDatabase::class.java)
+            .addMigrations(TravelMateDatabase.MIGRATION_1_2).build()
         context.getSharedPreferences("travelmate_firebase_session", android.content.Context.MODE_PRIVATE)
             .edit().clear().commit()
     }

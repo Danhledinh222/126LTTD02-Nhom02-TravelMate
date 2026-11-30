@@ -46,18 +46,25 @@ internal object TripEditMerge {
         return expenses.map { if (it.stopId != null && it.stopId !in ids) it.copy(stopId = null) else it }
     }
 
-    private fun mergeStop(base: TripStop, draft: TripStop, latest: TripStop): TripStop = latest.copy(
-        title = field(base.title, draft.title, latest.title),
-        category = field(base.category, draft.category, latest.category),
-        image = field(base.image, draft.image, latest.image),
-        imageName = field(base.imageName, draft.imageName, latest.imageName),
-        imageUrl = field(base.imageUrl, draft.imageUrl, latest.imageUrl),
-        cost = field(base.cost, draft.cost, latest.cost),
-        day = field(base.day, draft.day, latest.day),
-        time = field(base.time, draft.time, latest.time),
-        description = field(base.description, draft.description, latest.description),
-        placeId = field(base.placeId, draft.placeId, latest.placeId)
-    )
+    private fun mergeStop(base: TripStop, draft: TripStop, latest: TripStop): TripStop {
+        // Keep the place identity and its snapshot together on concurrent edits.
+        val source = if (draft.placeId != base.placeId || draft.snapshotCoordinates != base.snapshotCoordinates) draft else latest
+        val point = source.snapshotCoordinates
+        return latest.copy(
+            title = field(base.title, draft.title, latest.title),
+            category = field(base.category, draft.category, latest.category),
+            image = field(base.image, draft.image, latest.image),
+            imageName = field(base.imageName, draft.imageName, latest.imageName),
+            imageUrl = field(base.imageUrl, draft.imageUrl, latest.imageUrl),
+            cost = field(base.cost, draft.cost, latest.cost),
+            day = field(base.day, draft.day, latest.day),
+            time = field(base.time, draft.time, latest.time),
+            description = field(base.description, draft.description, latest.description),
+            placeId = source.placeId,
+            latitude = point?.latitude,
+            longitude = point?.longitude
+        )
+    }
 
     private fun <T> field(base: T, draft: T, latest: T): T = if (draft == base) latest else draft
 }

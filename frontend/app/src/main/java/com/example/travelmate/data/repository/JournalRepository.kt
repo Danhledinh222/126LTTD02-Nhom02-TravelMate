@@ -20,19 +20,20 @@ class JournalRepository(
 ) {
     private val journalDao = database.journalDao()
 
-    fun all(): List<JournalEntry> = read { journalDao.getAll().map(::toDomain) }
+    fun all(): List<JournalEntry> = read(emptyList()) { journalDao.getAll().map(::toDomain) }
 
-    fun forTrip(tripId: String): List<JournalEntry> = read { journalDao.getForTrip(tripId).map(::toDomain) }
+    fun forTrip(tripId: String): List<JournalEntry> = read(emptyList()) { journalDao.getForTrip(tripId).map(::toDomain) }
 
-    fun find(tripId: String, id: String): JournalEntry? = read { journalDao.find(tripId, id)?.let(::toDomain) }
+    fun find(tripId: String, id: String): JournalEntry? = read(null) { journalDao.find(tripId, id)?.let(::toDomain) }
 
-    fun hasEntries(tripId: String): Boolean = read { journalDao.hasEntries(tripId) }
+    fun hasEntries(tripId: String): Boolean = read(false) { journalDao.hasEntries(tripId) }
 
     /** Chỉnh sửa và đăng bản nháp giữ nguyên định danh và thời điểm tạo ban đầu. */
     fun save(entry: JournalEntry): Boolean {
         if (entry.id.isBlank() || entry.tripId.isBlank()) return false
         return tripRepository.runOnIo {
             try {
+                if (!tripRepository.isScopeCurrent()) return@runOnIo false
                 ensureImported()
                 // Kiểm tra chuyến trước giao dịch vì resolveTrip có thể cần nhập nhóm TRIPS.
                 val trip = tripRepository.resolveTrip(entry.tripId) ?: return@runOnIo false
@@ -44,7 +45,7 @@ class JournalRepository(
                     photos = entry.photos.filter { it.isNotBlank() }
                 )
                 database.runInTransaction(Callable {
-                    if (legacyImporter.isJournalImportBlocked()) return@Callable false
+                    if (!tripRepository.isScopeCurrent() || legacyImporter.isJournalImportBlocked()) return@Callable false
                     val previous = journalDao.find(normalized.tripId, normalized.id)
                     if (!valid(normalized, trip, previous?.stopId)) return@Callable false
                     val createdAt = previous?.createdAt ?: normalized.createdAt
@@ -69,9 +70,10 @@ class JournalRepository(
         if (tripId.isBlank() || id.isBlank()) return false
         return tripRepository.runOnIo {
             try {
+                if (!tripRepository.isScopeCurrent()) return@runOnIo false
                 ensureImported()
                 database.runInTransaction(Callable {
-                    !legacyImporter.isJournalImportBlocked() && journalDao.delete(tripId, id) > 0
+                    tripRepository.isScopeCurrent() && !legacyImporter.isJournalImportBlocked() && journalDao.delete(tripId, id) > 0
                 })
             } catch (_: Exception) {
                 false
@@ -79,9 +81,11 @@ class JournalRepository(
         }
     }
 
-    private fun <T> read(query: () -> T): T = tripRepository.runOnIo {
+    private fun <T> read(empty: T, query: () -> T): T = tripRepository.runOnIo {
+        if (!tripRepository.isScopeCurrent()) return@runOnIo empty
         ensureImported()
-        query()
+        val result = query()
+        if (tripRepository.isScopeCurrent()) result else empty
     }
 
     private fun ensureImported() {

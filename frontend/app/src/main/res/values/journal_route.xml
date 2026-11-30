@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="journal_route_section" />
+    <item type="id" name="journal_route_map" />
+    <item type="id" name="journal_route_status" />
+    <item type="id" name="journal_route_details" />
+    <item type="id" name="journal_route_memory_photo" />
+</resources>

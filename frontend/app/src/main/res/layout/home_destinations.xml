@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/home_destinations_section"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginTop="@dimen/section_gap"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:visibility="gone">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -31,11 +33,11 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:baselineAligned="false"
         android:orientation="horizontal">
 
-        <!-- Thẻ Hội An -->
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_hoi_an"
+            android:id="@+id/home_secondary_card_1"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
@@ -53,10 +55,11 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
                 <ImageView
+                    android:id="@+id/home_secondary_image_1"
                     android:layout_width="match_parent"
                     android:layout_height="115dp"
                     android:scaleType="centerCrop"
-                    android:src="@drawable/img_hoi_an"
+                    android:src="@drawable/bg_place_placeholder"
                     android:importantForAccessibility="no" />
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -64,27 +67,25 @@
                     android:orientation="vertical"
                     android:padding="12dp">
                     <TextView
+                        android:id="@+id/home_secondary_title_1"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/hoi_an"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:text=""
                         android:textAppearance="@style/TextAppearance.TravelMate.Title"
                         android:textSize="15sp" />
                     <TextView
+                        android:id="@+id/home_secondary_desc_1"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="@string/hoi_an_description"
+                        android:text=""
                         android:textAppearance="@style/TextAppearance.TravelMate.Body"
                         android:textSize="11sp"
                         android:lines="2"
                         android:gravity="top"
                         android:ellipsize="end" />
-                    <TextView
-                        android:id="@+id/weather_home_hoi_an"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:importantForAccessibility="yes" />
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -92,19 +93,23 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
                         <TextView
+                            android:id="@+id/home_secondary_meta_1"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/hoi_an_price"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:text=""
+                            android:textColor="@color/primary"
+                            android:textSize="11sp"
                             android:fontFamily="@font/inter_bold"
                             app:fontFamily="@font/inter_bold" />
                         <TextView
+                            android:id="@+id/home_secondary_badge_1"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/other_rating"
-                            android:textColor="@color/coral"
+                            android:text=""
+                            android:textColor="@color/text_secondary"
                             android:textSize="11sp"
                             android:fontFamily="@font/inter_bold"
                             app:fontFamily="@font/inter_bold" />
@@ -113,9 +118,8 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Thẻ Đà Lạt -->
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_da_lat"
+            android:id="@+id/home_secondary_card_2"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
@@ -133,10 +137,11 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
                 <ImageView
+                    android:id="@+id/home_secondary_image_2"
                     android:layout_width="match_parent"
                     android:layout_height="115dp"
                     android:scaleType="centerCrop"
-                    android:src="@drawable/img_da_lat"
+                    android:src="@drawable/bg_place_placeholder"
                     android:importantForAccessibility="no" />
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -144,27 +149,25 @@
                     android:orientation="vertical"
                     android:padding="12dp">
                     <TextView
+                        android:id="@+id/home_secondary_title_2"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/da_lat"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:text=""
                         android:textAppearance="@style/TextAppearance.TravelMate.Title"
                         android:textSize="15sp" />
                     <TextView
+                        android:id="@+id/home_secondary_desc_2"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="@string/da_lat_description"
+                        android:text=""
                         android:textAppearance="@style/TextAppearance.TravelMate.Body"
                         android:textSize="11sp"
                         android:lines="2"
                         android:gravity="top"
                         android:ellipsize="end" />
-                    <TextView
-                        android:id="@+id/weather_home_da_lat"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:importantForAccessibility="yes" />
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -172,19 +175,23 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
                         <TextView
+                            android:id="@+id/home_secondary_meta_2"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/da_lat_price"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:text=""
+                            android:textColor="@color/primary"
+                            android:textSize="11sp"
                             android:fontFamily="@font/inter_bold"
                             app:fontFamily="@font/inter_bold" />
                         <TextView
+                            android:id="@+id/home_secondary_badge_2"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/other_rating"
-                            android:textColor="@color/coral"
+                            android:text=""
+                            android:textColor="@color/text_secondary"
                             android:textSize="11sp"
                             android:fontFamily="@font/inter_bold"
                             app:fontFamily="@font/inter_bold" />

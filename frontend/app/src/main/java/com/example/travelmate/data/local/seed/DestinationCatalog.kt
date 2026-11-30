@@ -7,7 +7,6 @@ import com.example.travelmate.ui.destination.DestinationAdapters
 import com.example.travelmate.data.local.seed.CoordinateData
 import com.example.travelmate.domain.model.DestinationReview
 import com.example.travelmate.domain.model.ManualTrip
-import com.example.travelmate.data.local.seed.TripCatalog
 import com.example.travelmate.domain.model.TripStop
 import java.util.Locale
 
@@ -477,10 +476,13 @@ object DestinationCatalog {
 
     /** Tra cứu thông số chuẩn cho điểm dừng đã biết trong danh mục; nếu không có, dùng thông số động mà không bịa tọa độ. */
     fun fromStop(stop: TripStop, area: String, areaId: String? = null): DestinationSpec {
-        val canonicalId = stop.placeId ?: TripCatalog.placeId(stop.title)
+        val canonicalId = stop.placeId
+        val point = stop.snapshotCoordinates
         if (canonicalId != null) {
             val canonical = find(canonicalId)
-            if (canonical != null) return canonical
+            if (canonical != null) return if (point == null) canonical else canonical.copy(
+                latitude = point.latitude, longitude = point.longitude, hasExplicitCoordinates = true
+            )
         }
         // Điểm dừng được sao chép sang chuyến đi khác vẫn giữ định danh địa điểm (yêu thích/đánh giá).
         val dynamicId = canonicalId?.takeIf { it.isNotBlank() }
@@ -509,8 +511,9 @@ object DestinationCatalog {
             locationSubtitle = safeArea,
             mapArea = safeArea,
             mapFeature = stop.category.uppercase(Locale.ROOT).ifBlank { "ĐIỂM ĐẾN" },
-            latitude = null,
-            longitude = null,
+            latitude = point?.latitude,
+            longitude = point?.longitude,
+            hasExplicitCoordinates = point != null,
             reviewCount = 0,
             reviews = emptyList(),
             suggestions = emptyList(),

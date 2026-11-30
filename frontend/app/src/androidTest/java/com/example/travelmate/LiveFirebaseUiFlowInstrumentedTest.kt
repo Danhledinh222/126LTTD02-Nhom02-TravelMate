@@ -125,7 +125,7 @@ class LiveFirebaseUiFlowInstrumentedTest {
             waitForView(withText("Tự lên lịch trình"))
             onView(withText("Tự lên lịch trình")).perform(click())
 
-            waitForView(withText("Bạn muốn đi đâu?"))
+            waitForView(withContentDescription("Đà Nẵng, chọn"), timeoutMs = 15_000L)
             onView(withContentDescription("Đà Nẵng, chọn")).perform(scrollIntoView(), click())
             onView(withText("Tiếp tục")).perform(click())
 
@@ -152,7 +152,7 @@ class LiveFirebaseUiFlowInstrumentedTest {
             waitForView(withText("Xem địa điểm phù hợp"))
             onView(withText("Xem địa điểm phù hợp")).perform(click())
 
-            waitForView(withContentDescription("Chọn Biển Mỹ Khê"))
+            waitForView(withContentDescription("Chọn Biển Mỹ Khê"), timeoutMs = 15_000L)
             onView(withContentDescription("Chọn Biển Mỹ Khê")).perform(scrollIntoView(), click())
             onView(withText("Tạo lịch trình")).perform(click())
 
@@ -201,6 +201,7 @@ class LiveFirebaseUiFlowInstrumentedTest {
             waitForView(withContentDescription("Xem chi tiết Biển Mỹ Khê"))
             onView(withContentDescription("Xem chi tiết Biển Mỹ Khê"))
                 .perform(scrollIntoView()).check(matches(isDisplayed()))
+            assertReopenedCatalogTrip(context, editedNameA)
 
             // Quay lại MainActivity để đăng xuất tài khoản A
             pressBack()
@@ -351,9 +352,13 @@ class LiveFirebaseUiFlowInstrumentedTest {
 
     private fun openProfileSettings() {
         waitForView(withId(R.id.tab_profile))
-        onView(withId(R.id.tab_profile)).perform(click())
+        // Re-selecting the current tab can recreate Profile while its settings button is being tapped.
+        var alreadyOnProfile = false
+        onView(withId(R.id.profile_settings)).check { view, _ -> alreadyOnProfile = view?.isShown == true }
+        if (!alreadyOnProfile) onView(withId(R.id.tab_profile)).perform(click())
         waitForView(withId(R.id.profile_settings))
-        onView(withId(R.id.profile_settings)).perform(click())
+        onView(withId(R.id.profile_settings)).perform(scrollIntoView(), click())
+        waitForView(withId(R.id.settings_profile_name), timeoutMs = 8_000L)
     }
 
     private fun logoutToAuth() {

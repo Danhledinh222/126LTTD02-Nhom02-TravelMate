@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using TravelMate.Api.Data;
@@ -13,6 +17,64 @@ builder.Services.AddDbContext<TravelMateDbContext>(options => options.UseSqlServ
 builder.Services.AddFirebaseAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITripService, TripService>();
+builder.Services.AddScoped<IPlaceService, PlaceService>();
+builder.Services.AddSingleton(new OpenWeatherClientOptions());
+builder.Services.AddScoped<IWeatherService, WeatherService>();
+builder.Services.AddHttpClient<IOpenWeatherClient, OpenWeatherClient>(client =>
+{
+    client.BaseAddress = new Uri(OpenWeatherClient.BaseAddress, UriKind.Absolute);
+    // The service's deadline covers the headers and body together.
+    client.Timeout = Timeout.InfiniteTimeSpan;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false,
+    ConnectTimeout = TimeSpan.FromSeconds(5),
+    // This client uses an appid query parameter. Do not emit request diagnostics or propagate trace headers.
+    ActivityHeadersPropagator = null
+})
+.RemoveAllLoggers();
+builder.Services.AddScoped<PlannerService>();
+builder.Services.AddSingleton(new GeminiClientOptions());
+builder.Services.AddHttpClient<IGeminiClient, GeminiClient>(client =>
+{
+    client.Timeout = Timeout.InfiniteTimeSpan; // GeminiClient sets a deadline including body reads.
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false,
+    // Do not drain rejected responses: their bytes and duration may exceed our caps.
+    MaxResponseDrainSize = 0,
+    MaxResponseHeadersLength = 16, // KiB
+    ActivityHeadersPropagator = null
+})
+.RemoveAllLoggers();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // One shared, finite bucket per instance keeps total paid traffic bounded even across IPs.
+    options.AddTokenBucketLimiter(PlannerService.RatePolicy, limiter =>
+    {
+        limiter.TokenLimit = 10;
+        limiter.TokensPerPeriod = 1;
+        limiter.ReplenishmentPeriod = TimeSpan.FromSeconds(6);
+        limiter.AutoReplenishment = true;
+        limiter.QueueLimit = 0;
+    });
+    options.OnRejected = async (context, token) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Quá nhiều yêu cầu lập lịch trình",
+            Detail = "Vui lòng thử lại sau."
+        }, token);
+    };
+});
 builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
 builder.Services.AddScoped<IMediaCleanupService, MediaCleanupService>();
 builder.Services.AddProblemDetails();
@@ -47,6 +109,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseMiddleware<LockedUserMiddleware>();
 app.MapControllers();
 app.Run();

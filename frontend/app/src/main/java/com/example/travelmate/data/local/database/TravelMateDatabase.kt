@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.travelmate.data.local.dao.AdminDao
 import com.example.travelmate.data.local.dao.AuthAccountDao
 import com.example.travelmate.data.local.dao.AuthSessionDao
@@ -63,7 +65,7 @@ import com.example.travelmate.data.local.entity.WeatherCacheEntity
         AdminSeedMarkerEntity::class,
         LegacyImportEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class TravelMateDatabase : RoomDatabase() {
@@ -84,6 +86,19 @@ abstract class TravelMateDatabase : RoomDatabase() {
     companion object {
         const val DATABASE_NAME = "travelmate.db"
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // No backfill: v1 did not record stop coordinates or their provenance.
+                db.execSQL("ALTER TABLE trip_stops ADD COLUMN latitude REAL")
+                db.execSQL("ALTER TABLE trip_stops ADD COLUMN longitude REAL")
+            }
+        }
+
+        internal fun open(context: Context, dbName: String): TravelMateDatabase =
+            Room.databaseBuilder(context.applicationContext, TravelMateDatabase::class.java, dbName)
+                .addMigrations(MIGRATION_1_2)
+                .build()
+
         @Volatile
         private var instance: TravelMateDatabase? = null
 
@@ -91,22 +106,14 @@ abstract class TravelMateDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): TravelMateDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    TravelMateDatabase::class.java,
-                    DATABASE_NAME
-                ).build().also { instance = it }
+                instance ?: open(context, DATABASE_NAME).also { instance = it }
             }
 
         /** Trả về kho Room riêng biệt cho từng phạm vi danh tính (UID Firebase, demo hoặc khách). */
         internal fun forDatabaseName(context: Context, dbName: String): TravelMateDatabase {
             if (dbName == DATABASE_NAME) return getInstance(context)
             return synchronized(scopedInstances) {
-                scopedInstances[dbName] ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    TravelMateDatabase::class.java,
-                    dbName
-                ).build().also { scopedInstances[dbName] = it }
+                scopedInstances[dbName] ?: open(context, dbName).also { scopedInstances[dbName] = it }
             }
         }
     }

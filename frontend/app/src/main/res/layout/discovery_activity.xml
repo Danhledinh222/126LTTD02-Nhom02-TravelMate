@@ -1,77 +1,506 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/discovery_root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="#0A5C6B" android:focusable="true" android:focusableInTouchMode="true">
-    <LinearLayout android:id="@+id/discovery_toolbar" android:layout_width="match_parent" android:layout_height="60dp"
-        android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="18dp">
-        <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/discovery_back" style="@style/discovery_icon_button"
-            android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_arrow_back" app:tint="#0A5C6B" android:contentDescription="@string/discovery_back"/>
-        <TextView android:id="@+id/discovery_title" style="@style/discovery_semibold" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:gravity="center" android:textColor="#FFFFFF" android:textSize="17sp" android:paddingStart="6dp" android:paddingEnd="6dp"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/discovery_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0A5C6B"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/discovery_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp">
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/discovery_back"
+            style="@style/discovery_icon_button"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/discovery_back"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="#0A5C6B" />
+
+        <TextView
+            android:id="@+id/discovery_title"
+            style="@style/discovery_semibold"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp" />
+
         <!-- Cân đối với nút quay lại để tiêu đề luôn căn giữa, không có nút lưu danh mục. -->
-        <Space android:layout_width="48dp" android:layout_height="48dp" android:importantForAccessibility="no"/>
+        <Space
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:importantForAccessibility="no" />
     </LinearLayout>
-    <androidx.core.widget.NestedScrollView android:id="@+id/discovery_scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:fillViewport="true" android:scrollbars="none" android:background="#F2F8F7">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-            <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#0A5C6B" android:clipChildren="true">
-                <View android:layout_width="210dp" android:layout_height="210dp" android:layout_gravity="end|top" android:layout_marginEnd="-65dp" android:layout_marginTop="-95dp" android:background="@drawable/discovery_ellipse" android:importantForAccessibility="no"/>
-                <View android:layout_width="12dp" android:layout_height="12dp" android:layout_gravity="end|top" android:layout_marginEnd="28dp" android:layout_marginTop="14dp" android:background="@drawable/discovery_dot" android:importantForAccessibility="no"/>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="20dp" android:paddingEnd="20dp" android:paddingTop="20dp" android:paddingBottom="22dp">
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-                        <ImageView android:id="@+id/discovery_category_icon" android:layout_width="52dp" android:layout_height="52dp" android:background="@drawable/discovery_coral_icon" android:padding="12dp" app:tint="#FFFFFF" android:importantForAccessibility="no"/>
-                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:orientation="vertical">
-                            <TextView style="@style/discovery_bold" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/discovery_headline" android:textSize="24sp" android:textColor="#FFFFFF"/>
-                            <TextView android:id="@+id/discovery_description" style="@style/discovery_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:textColor="#C6E5E1" android:lineSpacingExtra="3dp"/>
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/discovery_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#F2F8F7"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#0A5C6B"
+                android:clipChildren="true">
+
+                <View
+                    android:layout_width="210dp"
+                    android:layout_height="210dp"
+                    android:layout_gravity="end|top"
+                    android:layout_marginTop="-95dp"
+                    android:layout_marginEnd="-65dp"
+                    android:background="@drawable/discovery_ellipse"
+                    android:importantForAccessibility="no" />
+
+                <View
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:layout_gravity="end|top"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginEnd="28dp"
+                    android:background="@drawable/discovery_dot"
+                    android:importantForAccessibility="no" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="20dp"
+                    android:paddingTop="20dp"
+                    android:paddingEnd="20dp"
+                    android:paddingBottom="22dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:id="@+id/discovery_category_icon"
+                            android:layout_width="52dp"
+                            android:layout_height="52dp"
+                            android:background="@drawable/discovery_coral_icon"
+                            android:importantForAccessibility="no"
+                            android:padding="12dp"
+                            app:tint="#FFFFFF" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/discovery_bold"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/discovery_headline"
+                                android:textColor="#FFFFFF"
+                                android:textSize="24sp" />
+
+                            <TextView
+                                android:id="@+id/discovery_description"
+                                style="@style/discovery_text"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="7dp"
+                                android:lineSpacingExtra="3dp"
+                                android:textColor="#C6E5E1" />
                         </LinearLayout>
                     </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="58dp" android:layout_marginTop="16dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="14dp" android:paddingEnd="5dp" android:background="@drawable/discovery_round18">
-                        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_search" app:tint="#547777" android:importantForAccessibility="no"/>
-                        <androidx.appcompat.widget.AppCompatEditText android:id="@+id/discovery_search" style="@style/discovery_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="58dp" android:layout_marginStart="10dp" android:layout_marginEnd="6dp" android:background="@null" android:textSize="14sp" android:textColorHint="#547777" android:inputType="textCapSentences" android:imeOptions="actionSearch" android:singleLine="true" android:padding="0dp" android:fontFamily="@font/inter_regular" app:fontFamily="@font/inter_regular"/>
-                        <TextView android:id="@+id/discovery_clear_query" style="@style/discovery_link" android:layout_width="48dp" android:layout_height="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:gravity="center" android:text="×" android:textSize="24sp" android:contentDescription="@string/discovery_clear_query" android:visibility="gone"/>
-                        <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/discovery_filter" style="@style/discovery_icon_button" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/discovery_coral_icon" android:src="@drawable/ic_filter" app:tint="#FFFFFF" android:contentDescription="@string/discovery_filters"/>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:background="@drawable/discovery_round18"
+                        android:gravity="center_vertical"
+                        android:minHeight="58dp"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="5dp">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_search"
+                            app:tint="#547777" />
+
+                        <androidx.appcompat.widget.AppCompatEditText
+                            android:id="@+id/discovery_search"
+                            style="@style/discovery_text"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@null"
+                            android:fontFamily="@font/inter_regular"
+                            android:imeOptions="actionSearch"
+                            android:inputType="textCapSentences"
+                            android:minHeight="58dp"
+                            android:padding="0dp"
+                            android:singleLine="true"
+                            android:textColorHint="#547777"
+                            android:textSize="14sp"
+                            app:fontFamily="@font/inter_regular" />
+
+                        <TextView
+                            android:id="@+id/discovery_clear_query"
+                            style="@style/discovery_link"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:contentDescription="@string/discovery_clear_query"
+                            android:gravity="center"
+                            android:paddingStart="0dp"
+                            android:paddingEnd="0dp"
+                            android:text="×"
+                            android:textSize="24sp"
+                            android:visibility="gone" />
+
+                        <androidx.appcompat.widget.AppCompatImageButton
+                            android:id="@+id/discovery_filter"
+                            style="@style/discovery_icon_button"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/discovery_coral_icon"
+                            android:contentDescription="@string/discovery_filters"
+                            android:src="@drawable/ic_filter"
+                            app:tint="#FFFFFF" />
                     </LinearLayout>
                 </LinearLayout>
             </FrameLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="20dp" android:paddingEnd="20dp" android:paddingBottom="24dp">
-                <TextView android:id="@+id/discovery_scope" style="@style/discovery_link" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:text="@string/discovery_scope_all"/>
-                <HorizontalScrollView android:id="@+id/discovery_chips_scroll" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="13dp" android:scrollbars="none" android:clipToPadding="false">
-                    <LinearLayout android:id="@+id/discovery_chips" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"/>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="24dp">
+
+                <TextView
+                    android:id="@+id/discovery_scope"
+                    style="@style/discovery_link"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:text="@string/discovery_region_nationwide" />
+
+                <HorizontalScrollView
+                    android:id="@+id/discovery_chips_scroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:clipToPadding="false"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/discovery_chips"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
                 </HorizontalScrollView>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                    <TextView android:id="@+id/discovery_result_count" style="@style/discovery_bold" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite"/>
-                    <TextView android:id="@+id/discovery_reset_filters" style="@style/discovery_link" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center" android:text="@string/discovery_reset_filters" android:visibility="gone"/>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/discovery_result_count"
+                        style="@style/discovery_bold"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:accessibilityLiveRegion="polite" />
+
+                    <TextView
+                        android:id="@+id/discovery_reset_filters"
+                        style="@style/discovery_link"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:minHeight="48dp"
+                        android:text="@string/discovery_reset_filters"
+                        android:visibility="gone" />
                 </LinearLayout>
-                <TextView android:id="@+id/discovery_active_summary" style="@style/discovery_text" android:textColor="@color/text_secondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:textSize="12sp"/>
-                <LinearLayout android:id="@+id/discovery_featured_heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
-                    <TextView style="@style/discovery_heading" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/discovery_featured"/>
-                    <TextView android:id="@+id/discovery_map" style="@style/discovery_link" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/discovery_map"/>
+
+                <TextView
+                    android:id="@+id/discovery_active_summary"
+                    style="@style/discovery_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:id="@+id/discovery_loading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/discovery_card_background"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="24dp"
+                    android:visibility="gone">
+
+                    <ProgressBar
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        style="@style/discovery_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:text="@string/discovery_loading_body" />
                 </LinearLayout>
-                <FrameLayout android:id="@+id/discovery_featured_container" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-                <LinearLayout android:id="@+id/discovery_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp" android:layout_marginTop="12dp" android:background="@drawable/discovery_card_background" android:gravity="center" android:visibility="gone">
-                    <TextView style="@style/discovery_heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="@string/discovery_empty_title"/>
-                    <TextView style="@style/discovery_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center" android:text="@string/discovery_empty_body"/>
-                    <TextView android:id="@+id/discovery_reset" style="@style/discovery_link" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center" android:layout_marginTop="12dp" android:text="@string/discovery_reset"/>
+
+                <LinearLayout
+                    android:id="@+id/discovery_error"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/discovery_card_background"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="24dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/discovery_heading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="@string/discovery_error_title" />
+
+                    <TextView
+                        style="@style/discovery_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:text="@string/discovery_error_body" />
+
+                    <TextView
+                        android:id="@+id/discovery_retry"
+                        style="@style/discovery_link"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:minHeight="48dp"
+                        android:text="@string/discovery_retry" />
                 </LinearLayout>
-                <LinearLayout android:id="@+id/discovery_recommendation_heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:layout_marginTop="18dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView style="@style/discovery_heading" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/discovery_recommendations"/>
-                    <TextView android:id="@+id/discovery_see_all" style="@style/discovery_link" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:text="@string/discovery_all"/>
+
+                <LinearLayout
+                    android:id="@+id/discovery_featured_heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/discovery_heading"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/discovery_featured" />
+
+                    <TextView
+                        android:id="@+id/discovery_map"
+                        style="@style/discovery_link"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:minHeight="48dp"
+                        android:text="@string/discovery_map" />
                 </LinearLayout>
-                <LinearLayout android:id="@+id/discovery_recommendations" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
-                <TextView android:id="@+id/discovery_experiences_heading" style="@style/discovery_heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="22dp" android:layout_marginBottom="14dp" android:text="@string/discovery_experiences"/>
-                <FrameLayout android:id="@+id/discovery_experience_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="160dp" android:background="@drawable/discovery_experience_panel">
-                    <View android:layout_width="150dp" android:layout_height="150dp" android:layout_gravity="end|bottom" android:layout_marginEnd="-38dp" android:layout_marginBottom="-40dp" android:background="@drawable/discovery_ellipse" android:alpha="0.12" android:importantForAccessibility="no"/>
-                    <LinearLayout android:id="@+id/discovery_experience_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="14dp" android:baselineAligned="false"/>
-                </FrameLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="72dp" android:layout_marginTop="18dp" android:orientation="horizontal" android:gravity="center_vertical" android:padding="14dp" android:background="@drawable/discovery_tip_background">
-                    <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp" android:background="@drawable/discovery_tip_icon" android:src="@drawable/ic_sun" app:tint="#FF6B5B" android:importantForAccessibility="no"/>
-                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
-                        <TextView style="@style/discovery_bold" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/coral_text" android:text="@string/discovery_tip_label"/>
-                        <TextView android:id="@+id/discovery_tip" style="@style/discovery_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:textSize="12sp" android:lineSpacingExtra="2dp"/>
+
+                <FrameLayout
+                    android:id="@+id/discovery_featured_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <LinearLayout
+                    android:id="@+id/discovery_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/discovery_card_background"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="24dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/discovery_heading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="@string/discovery_empty_title" />
+
+                    <TextView
+                        style="@style/discovery_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:text="@string/discovery_empty_body" />
+
+                    <TextView
+                        android:id="@+id/discovery_reset"
+                        style="@style/discovery_link"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:minHeight="48dp"
+                        android:text="@string/discovery_reset" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/discovery_recommendation_heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/discovery_heading"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/discovery_recommendations" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/discovery_recommendations"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <LinearLayout
+                    android:id="@+id/discovery_pagination_footer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/discovery_card_background"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:visibility="gone">
+
+                    <ProgressBar
+                        android:id="@+id/discovery_load_more_progress"
+                        style="?android:attr/progressBarStyleSmall"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/discovery_load_more_status"
+                        style="@style/discovery_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:textColor="#547777"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/discovery_load_more_button"
+                        style="@style/discovery_link"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:minHeight="48dp"
+                        android:text="@string/discovery_load_more" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:background="@drawable/discovery_tip_background"
+                    android:gravity="center_vertical"
+                    android:minHeight="72dp"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <ImageView
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="@drawable/discovery_tip_icon"
+                        android:importantForAccessibility="no"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_sun"
+                        app:tint="#FF6B5B" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/discovery_bold"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/discovery_tip_label"
+                            android:textColor="@color/coral_text"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/discovery_tip"
+                            style="@style/discovery_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="5dp"
+                            android:lineSpacingExtra="2dp"
+                            android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-    <include layout="@layout/home_bottom_nav"/>
+
+    <include layout="@layout/home_bottom_nav" />
 </LinearLayout>

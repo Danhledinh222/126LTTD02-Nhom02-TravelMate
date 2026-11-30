@@ -848,8 +848,6 @@ class TripsFragment : Fragment() {
         }
     }
 
-    private fun cover(trip: ManualTrip): Int = TripImages.coverFallback(trip)
-
     private fun horizontalGap(parent: LinearLayout, size: Int) {
         parent.addView(View(requireContext()), LinearLayout.LayoutParams(ui.dp(size), 1))
     }

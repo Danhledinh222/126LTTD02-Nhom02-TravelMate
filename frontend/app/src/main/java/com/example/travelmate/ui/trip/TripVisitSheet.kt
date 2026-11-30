@@ -26,7 +26,6 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
-import com.example.travelmate.data.local.seed.DestinationCatalog
 import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -123,20 +122,15 @@ class TripVisitSheet : BottomSheetDialogFragment() {
             background = ui.rounded(ProfileUi.PALE, 14, 0xFFD8E5E3.toInt())
             setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
         }
-        val spec = if (trip != null && stop != null) DestinationCatalog.resolveStop(trip, stop) else null
-        val fallbackRes = stop?.image?.takeIf { it != 0 }
-            ?: spec?.image?.takeIf { it != 0 }
-            ?: R.drawable.img_da_nang
-
         val thumb = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = ui.rounded(Color.TRANSPARENT, 12)
             clipToOutline = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             if (stop != null) {
-                TripImages.loadStop(this, stop, fallbackRes, 200)
+                TripImages.loadStop(this, stop, size = 200)
             } else {
-                setImageResource(fallbackRes)
+                setImageResource(R.drawable.bg_place_placeholder)
             }
         }
         stopCard.addView(thumb, LinearLayout.LayoutParams(ui.dp(56), ui.dp(56)))

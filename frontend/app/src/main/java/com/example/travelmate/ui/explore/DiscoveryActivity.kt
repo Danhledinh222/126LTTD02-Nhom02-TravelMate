@@ -1,33 +1,24 @@
 package com.example.travelmate.ui.explore
 
-import com.example.travelmate.ui.MainActivity
-import com.example.travelmate.R
-import com.example.travelmate.data.repository.AuthRepository
-import com.example.travelmate.ui.auth.AuthActivity
-import com.example.travelmate.ui.common.TabNav
-import com.example.travelmate.data.local.seed.DestinationCatalog
-import com.example.travelmate.ui.destination.DestinationDetailActivity
-import com.example.travelmate.data.local.seed.DiscoveryCatalog
-import com.example.travelmate.domain.model.DiscoveryExperience
-import com.example.travelmate.domain.model.DiscoveryFilters
-import com.example.travelmate.domain.model.DiscoveryPlace
-import com.example.travelmate.domain.model.DiscoverySort
-import com.example.travelmate.ui.map.InteractiveMapActivity
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.content.ContextCompat
@@ -35,32 +26,45 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.NestedScrollView
-import com.example.travelmate.ui.weather.WeatherUi
 import androidx.core.widget.doAfterTextChanged
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.travelmate.R
+import com.example.travelmate.domain.model.CatalogPlace
+import com.example.travelmate.domain.model.CatalogRegion
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.common.TabNav
+import com.example.travelmate.ui.destination.CatalogDetailFormatter
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.ui.map.InteractiveMapActivity
+import com.example.travelmate.ui.trip.TripImages
+import com.example.travelmate.ui.weather.WeatherUi
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.launch
 
-/** Một mẫu khám phá cho mọi sở thích; các địa điểm luôn lấy từ danh mục đã chọn. */
+/** Màn hình khám phá danh mục địa điểm công khai từ máy chủ, hỗ trợ lọc theo danh mục, khu vực và phân trang. */
 class DiscoveryActivity : AppCompatActivity() {
+    private val viewModel: DiscoveryViewModel by viewModels()
+
     private lateinit var root: View
     private lateinit var scroll: NestedScrollView
     private lateinit var search: AppCompatEditText
-    private var categoryIndex = 0
-    private var filters = DiscoveryFilters()
+
     private var filterDraft: DiscoveryFilterDialogDraft? = null
-    private var filterDialog: androidx.appcompat.app.AlertDialog? = null
-    private var categoryDialog: androidx.appcompat.app.AlertDialog? = null
+    private var filterDialog: AlertDialog? = null
+    private var filterDialogContent: View? = null
     private var pendingOpenFiltersRunnable: Runnable? = null
-    private var allCategories = false
-    private var showAll = false
-    private var changingCategory = false
-    private var matches = emptyList<DiscoveryPlace>()
-    private val category get() = DiscoveryCatalog.category(categoryIndex)
-    private val destinationRepository by lazy { com.example.travelmate.data.repository.DestinationRepository.from(this) }
-    private val authRepository by lazy { AuthRepository.from(this) }
+
+    private var suppressQueryWatcher = false
+    private var renderedPlaceIds: List<String> = emptyList()
+    private var activeCategory: DiscoveryCategory? = null
+    private var activeRegion: DiscoveryRegion? = null
+    private var pendingScrollY: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,75 +74,66 @@ class DiscoveryActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         setContentView(R.layout.discovery_activity)
+
         root = findViewById(R.id.discovery_root)
         scroll = findViewById(R.id.discovery_scroll)
         search = findViewById(R.id.discovery_search)
-        findViewById<View>(R.id.discovery_experience_panel).clipToOutline = true
-        categoryIndex = normalizedCategory(savedInstanceState?.getInt(EXTRA_CATEGORY)
-            ?: intent.getIntExtra(EXTRA_CATEGORY, 0))
-        allCategories = savedInstanceState?.getBoolean(EXTRA_ALL_CATEGORIES)
-            ?: intent.getBooleanExtra(EXTRA_ALL_CATEGORIES, false)
-        filters = DiscoveryFilters(
-            tags = savedInstanceState?.getIntArray(KEY_FILTER)?.toSet().orEmpty(),
-            sort = DiscoverySort.entries.getOrElse(savedInstanceState?.getInt(KEY_SORT) ?: 0) { DiscoverySort.RECOMMENDED },
-            maxCostVnd = savedInstanceState?.getLong(KEY_COST, -1L)?.takeIf { it >= 0 },
-            freeOnly = savedInstanceState?.getBoolean(KEY_FREE) ?: false,
-            minRating = savedInstanceState?.getDouble(KEY_RATING, -1.0)?.takeIf { it >= 0 }
-        )
-        showAll = savedInstanceState?.getBoolean(KEY_ALL) ?: false
-        filterDraft = DiscoveryFilterDialogDraft.fromBundle(savedInstanceState?.getBundle(KEY_FILTER_DIALOG))
+
         configureInsets()
         configureNavigation()
-        bindCategory()
-        search.setText(savedInstanceState?.getString(EXTRA_QUERY) ?: intent.getStringExtra(EXTRA_QUERY).orEmpty())
-        search.setSelection(search.text?.length ?: 0)
-        var previousQuery = search.text.toString()
-        search.doAfterTextChanged {
-            val queryChanged = previousQuery != it.toString()
-            previousQuery = it.toString()
-            if (!changingCategory && queryChanged) {
-                showAll = false
-                renderResults()
+        bindControls()
+
+        filterDraft = DiscoveryFilterDialogDraft.fromBundle(savedInstanceState?.getBundle(KEY_FILTER_DIALOG))
+
+        val initialCategory = if (savedInstanceState != null) {
+            DiscoveryCategory.fromCode(savedInstanceState.getString(KEY_CATEGORY_CODE))
+        } else {
+            resolveLaunchCategory(intent)
+        }
+        val initialQuery = savedInstanceState?.getString(EXTRA_QUERY)
+            ?: intent.getStringExtra(EXTRA_QUERY).orEmpty()
+        val hasSavedRegion = savedInstanceState?.getBoolean(KEY_HAS_SAVED_REGION, false) == true
+        val savedRegion = if (hasSavedRegion) {
+            savedInstanceState?.getString(KEY_REGION_ID)?.takeIf { it.isNotBlank() }?.let { id ->
+                DiscoveryRegion(id, savedInstanceState.getString(KEY_REGION_NAME)?.takeIf { it.isNotBlank() })
             }
+        } else {
+            null
         }
-        search.setOnEditorActionListener { _, action, _ ->
-            if (action == EditorInfo.IME_ACTION_SEARCH) {
-                hideKeyboard()
-                renderResults()
-                true
-            } else false
-        }
-        findViewById<View>(R.id.discovery_filter).setOnClickListener { showFilters() }
-        findViewById<View>(R.id.discovery_map).setOnClickListener { matches.firstOrNull()?.let(::openMap) }
-        findViewById<View>(R.id.discovery_see_all).setOnClickListener {
-            showAll = true
-            hideKeyboard()
-            renderResults()
-            scroll.post { scroll.smoothScrollTo(0, findViewById<View>(R.id.discovery_recommendation_heading).top + dp(20)) }
-        }
-        findViewById<View>(R.id.discovery_clear_query).setOnClickListener { search.setText("") }
-        findViewById<View>(R.id.discovery_scope).setOnClickListener { showCategories() }
-        findViewById<View>(R.id.discovery_reset_filters).setOnClickListener { resetFilters() }
-        findViewById<View>(R.id.discovery_reset).setOnClickListener { resetResults() }
-        renderResults()
-        root.requestFocus()
+
+        setSearchTextQuietly(initialQuery)
+        search.setSelection(search.text?.length ?: 0)
+
+        viewModel.initializeIfNeeded(
+            category = initialCategory,
+            query = initialQuery,
+            savedRegion = savedRegion,
+            useSavedRegion = hasSavedRegion
+        )
+
+        observeState()
+
         if (filterDraft != null || (savedInstanceState == null && intent.getBooleanExtra(EXTRA_OPEN_FILTERS, false))) {
             scheduleOpenFilters()
         }
-        savedInstanceState?.let { state -> scroll.post { scroll.scrollTo(0, state.getInt(KEY_SCROLL)) } }
+        pendingScrollY = savedInstanceState?.getInt(KEY_SCROLL)?.takeIf { it > 0 }
+        root.requestFocus()
+
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) hideKeyboard()
-                else returnBack()
+                if (ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+                    hideKeyboard()
+                } else {
+                    returnBack()
+                }
             }
         })
     }
 
     override fun onResume() {
         super.onResume()
-        // Trang chi tiết dùng chung khóa lưu địa điểm; cập nhật biểu tượng tim mà không xóa bố cục và mất vị trí cuộn.
         val save = findViewById<ImageView>(R.id.discovery_place_save)
-        val featuredPlace = matches.firstOrNull()
+        val featuredPlace = viewModel.searchState.value?.places?.firstOrNull()
         if (save != null && featuredPlace != null) {
             updatePlaceSave(save, featuredPlace)
         }
@@ -147,9 +142,525 @@ class DiscoveryActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val openAll = intent.getBooleanExtra(EXTRA_ALL_CATEGORIES, false)
-        switchCategory(intent.getIntExtra(EXTRA_CATEGORY, 0), intent.getStringExtra(EXTRA_QUERY).orEmpty(), openAll)
-        if (intent.getBooleanExtra(EXTRA_OPEN_FILTERS, false)) scheduleOpenFilters()
+        clearFilterDialog()
+        val category = resolveLaunchCategory(intent)
+        val query = intent.getStringExtra(EXTRA_QUERY).orEmpty()
+        setSearchTextQuietly(query)
+        search.setSelection(search.text?.length ?: 0)
+        viewModel.applyLaunch(category, query)
+        hideKeyboard()
+        scroll.scrollTo(0, 0)
+        if (intent.getBooleanExtra(EXTRA_OPEN_FILTERS, false)) {
+            scheduleOpenFilters()
+        }
+    }
+
+    private fun bindControls() {
+        var previousQuery = search.text?.toString().orEmpty()
+        search.doAfterTextChanged { editable ->
+            val currentText = editable?.toString().orEmpty()
+            val changed = previousQuery != currentText
+            previousQuery = currentText
+            findViewById<View>(R.id.discovery_clear_query).isVisible = currentText.isNotEmpty()
+            if (!suppressQueryWatcher && changed) {
+                viewModel.updateQuery(currentText, debounce = true)
+            }
+        }
+        search.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_SEARCH) {
+                hideKeyboard()
+                viewModel.updateQuery(search.text?.toString().orEmpty(), debounce = false)
+                true
+            } else {
+                false
+            }
+        }
+
+        findViewById<View>(R.id.discovery_clear_query).setOnClickListener {
+            setSearchTextQuietly("")
+            viewModel.updateQuery("", debounce = false)
+        }
+        findViewById<View>(R.id.discovery_filter).setOnClickListener { showFilters() }
+        findViewById<View>(R.id.discovery_scope).setOnClickListener { showFilters() }
+        findViewById<View>(R.id.discovery_reset_filters).setOnClickListener { viewModel.resetFilters() }
+        findViewById<View>(R.id.discovery_reset).setOnClickListener {
+            setSearchTextQuietly("")
+            viewModel.resetAll()
+        }
+        findViewById<View>(R.id.discovery_retry).setOnClickListener { viewModel.retry() }
+        findViewById<View>(R.id.discovery_load_more_button).setOnClickListener {
+            val state = viewModel.searchState.value ?: return@setOnClickListener
+            if (state.status == DiscoveryCatalogSearch.Status.ERROR) {
+                viewModel.retry()
+            } else {
+                viewModel.loadNextPage()
+            }
+        }
+        findViewById<View>(R.id.discovery_map).setOnClickListener {
+            val places = viewModel.searchState.value?.places.orEmpty()
+            if (places.isNotEmpty()) openMap(places)
+        }
+    }
+
+    private fun observeState() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.searchState.collect { state ->
+                        if (state != null) renderSearchState(state)
+                    }
+                }
+                launch {
+                    viewModel.regionsState.collect { regionsState ->
+                        updateScopeDisplay(viewModel.searchState.value?.criteria, regionsState.regions)
+                        updateActiveSummary(viewModel.searchState.value?.criteria, regionsState.regions)
+                        bindFilterDialogRegions(regionsState)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderSearchState(state: DiscoveryCatalogSearch.State) {
+        val criteria = state.criteria
+        activeCategory = criteria.category
+        activeRegion = criteria.region
+
+        bindCategoryHeader(criteria.category)
+        renderCategoryChips(criteria.category)
+
+        val regions = viewModel.regionsState.value.regions
+        updateScopeDisplay(criteria, regions)
+        updateActiveSummary(criteria, regions)
+
+        val queryText = search.text?.toString().orEmpty()
+        findViewById<View>(R.id.discovery_clear_query).isVisible = queryText.isNotEmpty()
+        findViewById<View>(R.id.discovery_reset_filters).apply {
+            val hasFilters = criteria.category != null || criteria.region != null
+            isEnabled = hasFilters
+            isVisible = hasFilters
+        }
+
+        val resultCountView = findViewById<TextView>(R.id.discovery_result_count)
+        resultCountView.text = when {
+            state.places.isEmpty() && state.status == DiscoveryCatalogSearch.Status.LOADING ->
+                getString(R.string.discovery_loading_count)
+            state.places.isEmpty() && state.status == DiscoveryCatalogSearch.Status.ERROR ->
+                getString(R.string.discovery_error_count)
+            state.nextPage != null ->
+                getString(R.string.discovery_loaded_count_more, state.places.size)
+            else ->
+                getString(R.string.discovery_loaded_count, state.places.size)
+        }
+
+        val loadingView = findViewById<View>(R.id.discovery_loading)
+        val errorView = findViewById<View>(R.id.discovery_error)
+        val emptyView = findViewById<View>(R.id.discovery_empty)
+        val featuredHeading = findViewById<View>(R.id.discovery_featured_heading)
+        val featuredContainer = findViewById<FrameLayout>(R.id.discovery_featured_container)
+        val recommendationHeading = findViewById<View>(R.id.discovery_recommendation_heading)
+        val recommendations = findViewById<LinearLayout>(R.id.discovery_recommendations)
+        val paginationFooter = findViewById<View>(R.id.discovery_pagination_footer)
+
+        val places = state.places
+        val mapView = findViewById<View>(R.id.discovery_map)
+        val hasMappablePlaces = places.any {
+            CatalogDetailFormatter.hasValidCoordinates(it.latitude, it.longitude)
+        }
+        mapView.isEnabled = hasMappablePlaces
+        mapView.alpha = if (hasMappablePlaces) 1f else 0.4f
+
+        if (places.isEmpty()) {
+            renderedPlaceIds = emptyList()
+            featuredContainer.removeAllViews()
+            recommendations.removeAllViews()
+
+            featuredHeading.isVisible = false
+            featuredContainer.isVisible = false
+            recommendationHeading.isVisible = false
+            recommendations.isVisible = false
+            paginationFooter.isVisible = false
+
+            loadingView.isVisible = state.status == DiscoveryCatalogSearch.Status.LOADING
+            errorView.isVisible = state.status == DiscoveryCatalogSearch.Status.ERROR
+            emptyView.isVisible = state.status == DiscoveryCatalogSearch.Status.READY
+            return
+        }
+
+        loadingView.isVisible = false
+        errorView.isVisible = false
+        emptyView.isVisible = false
+        featuredHeading.isVisible = true
+        featuredContainer.isVisible = true
+
+        renderPlacesList(places, featuredContainer, recommendations)
+
+        val hasRecommendations = places.size > 1
+        recommendationHeading.isVisible = hasRecommendations
+        recommendations.isVisible = hasRecommendations
+
+        bindPaginationFooter(state)
+
+        pendingScrollY?.let { targetY ->
+            pendingScrollY = null
+            scroll.post { scroll.scrollTo(0, targetY) }
+        }
+    }
+
+    private fun renderPlacesList(
+        places: List<CatalogPlace>,
+        featuredContainer: FrameLayout,
+        recommendations: LinearLayout
+    ) {
+        val newIds = places.map(CatalogPlace::id)
+        if (newIds == renderedPlaceIds) return
+
+        val canAppend = renderedPlaceIds.isNotEmpty() &&
+            newIds.size > renderedPlaceIds.size &&
+            newIds.take(renderedPlaceIds.size) == renderedPlaceIds
+
+        if (!canAppend) {
+            featuredContainer.removeAllViews()
+            recommendations.removeAllViews()
+            bindFeaturedCard(places.first(), featuredContainer)
+            places.drop(1).forEach { place ->
+                recommendations.addView(createRecommendationRow(place, recommendations))
+            }
+        } else {
+            val existingCount = renderedPlaceIds.size
+            places.drop(existingCount).forEach { place ->
+                recommendations.addView(createRecommendationRow(place, recommendations))
+            }
+        }
+        renderedPlaceIds = newIds
+    }
+
+    private fun bindFeaturedCard(place: CatalogPlace, container: FrameLayout) {
+        val card = layoutInflater.inflate(R.layout.discovery_feature_card, container, false)
+        card.clipToOutline = true
+        val image = card.findViewById<ImageView>(R.id.discovery_place_image)
+        image.contentDescription = place.name
+        TripImages.load(image, place.imageUrl, R.drawable.bg_place_placeholder, 900)
+
+        card.findViewById<TextView>(R.id.discovery_match).text = categoryLabel(place.category)
+        card.findViewById<TextView>(R.id.discovery_place_name).text = place.name
+        card.findViewById<TextView>(R.id.discovery_place_location).text = place.regionName
+        card.findViewById<TextView>(R.id.discovery_place_type).text = place.description
+
+        WeatherUi.bindBadge(card.findViewById(R.id.weather_discovery_featured), place)
+
+        val save = card.findViewById<ImageView>(R.id.discovery_place_save)
+        updatePlaceSave(save, place)
+        save.setOnClickListener {
+            toggleSaved(place)
+            updatePlaceSave(save, place)
+        }
+        card.contentDescription = place.name
+        card.setOnClickListener { openDetail(place) }
+        container.addView(card)
+    }
+
+    private fun createRecommendationRow(place: CatalogPlace, parent: LinearLayout): View {
+        val row = layoutInflater.inflate(R.layout.discovery_recommendation_card, parent, false)
+        row.clipToOutline = true
+        val image = row.findViewById<ImageView>(R.id.recommendation_image)
+        image.contentDescription = place.name
+        TripImages.load(image, place.imageUrl, R.drawable.bg_place_placeholder, 600)
+
+        row.findViewById<TextView>(R.id.recommendation_name).text = place.name
+        row.findViewById<TextView>(R.id.recommendation_location).text = place.regionName
+        row.findViewById<TextView>(R.id.recommendation_type).text = place.description
+        row.findViewById<TextView>(R.id.recommendation_category).text = categoryLabel(place.category)
+        row.contentDescription = "${place.name}, ${place.regionName}"
+        row.setOnClickListener { openDetail(place) }
+        return row
+    }
+
+    private fun bindPaginationFooter(state: DiscoveryCatalogSearch.State) {
+        val footer = findViewById<View>(R.id.discovery_pagination_footer)
+        val progress = findViewById<ProgressBar>(R.id.discovery_load_more_progress)
+        val statusText = findViewById<TextView>(R.id.discovery_load_more_status)
+        val actionButton = findViewById<TextView>(R.id.discovery_load_more_button)
+
+        when {
+            state.status == DiscoveryCatalogSearch.Status.LOADING -> {
+                footer.isVisible = true
+                progress.isVisible = true
+                statusText.isVisible = true
+                statusText.setText(R.string.discovery_load_more_loading)
+                actionButton.isVisible = false
+            }
+            state.status == DiscoveryCatalogSearch.Status.ERROR -> {
+                footer.isVisible = true
+                progress.isVisible = false
+                statusText.isVisible = true
+                statusText.setText(R.string.discovery_load_more_error)
+                actionButton.isVisible = true
+                actionButton.setText(R.string.discovery_retry)
+            }
+            state.nextPage != null -> {
+                footer.isVisible = true
+                progress.isVisible = false
+                statusText.isVisible = false
+                actionButton.isVisible = true
+                actionButton.setText(R.string.discovery_load_more)
+            }
+            else -> {
+                footer.isVisible = false
+            }
+        }
+    }
+
+    private fun bindCategoryHeader(category: DiscoveryCategory?) {
+        val titleView = findViewById<TextView>(R.id.discovery_title)
+        val descView = findViewById<TextView>(R.id.discovery_description)
+        val iconView = findViewById<ImageView>(R.id.discovery_category_icon)
+        val tipView = findViewById<TextView>(R.id.discovery_tip)
+
+        when (category) {
+            null -> {
+                titleView.setText(R.string.discovery_all_title)
+                descView.setText(R.string.discovery_all_description)
+                iconView.setImageResource(R.drawable.ic_search)
+                search.setHint(R.string.discovery_all_search_hint)
+                tipView.setText(R.string.discovery_all_tip)
+            }
+            DiscoveryCategory.BEACH -> {
+                titleView.text = getString(R.string.discovery_toolbar_title, getString(R.string.beach))
+                descView.setText(R.string.discovery_cat_beach_desc)
+                iconView.setImageResource(R.drawable.ic_beach)
+                search.setHint(R.string.discovery_cat_beach_hint)
+                tipView.setText(R.string.discovery_cat_beach_tip)
+            }
+            DiscoveryCategory.NATURE -> {
+                titleView.text = getString(R.string.discovery_toolbar_title, getString(R.string.nature))
+                descView.setText(R.string.discovery_cat_nature_desc)
+                iconView.setImageResource(R.drawable.ic_mountain)
+                search.setHint(R.string.discovery_cat_nature_hint)
+                tipView.setText(R.string.discovery_cat_nature_tip)
+            }
+            DiscoveryCategory.FOOD -> {
+                titleView.text = getString(R.string.discovery_toolbar_title, getString(R.string.food))
+                descView.setText(R.string.discovery_cat_food_desc)
+                iconView.setImageResource(R.drawable.ic_food)
+                search.setHint(R.string.discovery_cat_food_hint)
+                tipView.setText(R.string.discovery_cat_food_tip)
+            }
+            DiscoveryCategory.CULTURE -> {
+                titleView.text = getString(R.string.discovery_toolbar_title, getString(R.string.culture))
+                descView.setText(R.string.discovery_cat_culture_desc)
+                iconView.setImageResource(R.drawable.ic_culture)
+                search.setHint(R.string.discovery_cat_culture_hint)
+                tipView.setText(R.string.discovery_cat_culture_tip)
+            }
+        }
+    }
+
+    private fun renderCategoryChips(selectedCategory: DiscoveryCategory?) {
+        val container = findViewById<LinearLayout>(R.id.discovery_chips)
+        container.removeAllViews()
+        val options: List<Pair<DiscoveryCategory?, String>> = listOf(
+            null to getString(R.string.discovery_all_filters),
+            DiscoveryCategory.BEACH to getString(R.string.beach),
+            DiscoveryCategory.NATURE to getString(R.string.nature),
+            DiscoveryCategory.FOOD to getString(R.string.food),
+            DiscoveryCategory.CULTURE to getString(R.string.culture)
+        )
+        options.forEach { (categoryOption, label) ->
+            val chip = layoutInflater.inflate(R.layout.discovery_item_chip, container, false)
+            val selected = categoryOption == selectedCategory
+            chip.isSelected = selected
+            chip.findViewById<ImageView>(R.id.chip_check).isVisible = selected
+            chip.findViewById<TextView>(R.id.chip_text).apply {
+                text = label
+                setTextColor(Color.parseColor(if (selected) "#FFFFFF" else "#547777"))
+            }
+            chip.contentDescription = getString(
+                if (selected) R.string.discovery_selected_filter else R.string.discovery_filter_label,
+                label
+            )
+            ViewCompat.setStateDescription(
+                chip,
+                if (selected) getString(R.string.discovery_selected_filter, label) else null
+            )
+            chip.setOnClickListener {
+                viewModel.selectCategory(categoryOption)
+            }
+            container.addView(chip)
+        }
+    }
+
+    private fun updateScopeDisplay(
+        criteria: DiscoveryCatalogSearch.Criteria?,
+        regions: List<CatalogRegion>
+    ) {
+        val regionLabel = resolveRegionDisplayName(criteria?.region, regions)
+        findViewById<TextView>(R.id.discovery_scope).text =
+            getString(R.string.discovery_scope_value, regionLabel)
+    }
+
+    private fun updateActiveSummary(
+        criteria: DiscoveryCatalogSearch.Criteria?,
+        regions: List<CatalogRegion>
+    ) {
+        val regionLabel = resolveRegionDisplayName(criteria?.region, regions)
+        val categoryLabel = criteria?.category?.let { categoryLabel(it.code) }
+            ?: getString(R.string.discovery_scope_all)
+        findViewById<TextView>(R.id.discovery_active_summary).text =
+            getString(R.string.discovery_summary_format, regionLabel, categoryLabel)
+    }
+
+    private fun resolveRegionDisplayName(
+        region: DiscoveryRegion?,
+        regions: List<CatalogRegion>
+    ): String {
+        if (region == null) return getString(R.string.discovery_region_nationwide)
+        return region.name?.takeIf { it.isNotBlank() }
+            ?: regions.firstOrNull { it.id == region.id }?.name?.takeIf { it.isNotBlank() }
+            ?: region.id
+    }
+
+    private fun categoryLabel(code: String): String = when (DiscoveryCategory.fromCode(code)) {
+        DiscoveryCategory.BEACH -> getString(R.string.beach)
+        DiscoveryCategory.NATURE -> getString(R.string.nature)
+        DiscoveryCategory.FOOD -> getString(R.string.food)
+        DiscoveryCategory.CULTURE -> getString(R.string.culture)
+        null -> code
+    }
+
+    private fun showFilters() {
+        if (filterDialog?.isShowing == true || isFinishing || isDestroyed) return
+        hideKeyboard()
+
+        val currentCriteria = viewModel.searchState.value?.criteria ?: DiscoveryCatalogSearch.Criteria()
+        val draft = filterDraft ?: DiscoveryFilterDialogDraft.fromCriteria(currentCriteria).also {
+            filterDraft = it
+        }
+
+        val regionsState = viewModel.regionsState.value
+        if (regionsState.regions.isEmpty() && !regionsState.loading) {
+            viewModel.loadRegions(forceRefresh = true)
+        }
+
+        val content = layoutInflater.inflate(R.layout.discovery_filter_dialog, null)
+        filterDialogContent = content
+
+        val categoryGroup = content.findViewById<RadioGroup>(R.id.filter_category_group)
+        categoryGroup.check(
+            when (DiscoveryCategory.fromCode(draft.categoryCode)) {
+                DiscoveryCategory.BEACH -> R.id.filter_cat_beach
+                DiscoveryCategory.NATURE -> R.id.filter_cat_nature
+                DiscoveryCategory.FOOD -> R.id.filter_cat_food
+                DiscoveryCategory.CULTURE -> R.id.filter_cat_culture
+                null -> R.id.filter_cat_all
+            }
+        )
+        categoryGroup.setOnCheckedChangeListener { _, checkedId ->
+            draft.categoryCode = when (checkedId) {
+                R.id.filter_cat_beach -> DiscoveryCategory.BEACH.code
+                R.id.filter_cat_nature -> DiscoveryCategory.NATURE.code
+                R.id.filter_cat_food -> DiscoveryCategory.FOOD.code
+                R.id.filter_cat_culture -> DiscoveryCategory.CULTURE.code
+                else -> null
+            }
+        }
+
+        bindFilterDialogRegions(viewModel.regionsState.value)
+
+        filterDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.discovery_filters)
+            .setView(content)
+            .setNeutralButton(R.string.discovery_reset_filters) { dialog, _ ->
+                dialog.dismiss()
+                clearFilterDialog()
+                viewModel.resetFilters()
+            }
+            .setPositiveButton(R.string.discovery_apply) { dialog, _ ->
+                val selectedCategory = draft.appliedCategory()
+                val selectedRegion = draft.appliedRegion()
+                dialog.dismiss()
+                clearFilterDialog()
+                viewModel.applyFilters(selectedCategory, selectedRegion)
+            }
+            .setNegativeButton(R.string.discovery_cancel) { dialog, _ ->
+                dialog.dismiss()
+                clearFilterDialog()
+            }
+            .create().also { dialog ->
+                dialog.setOnCancelListener { clearFilterDialog() }
+                dialog.setOnDismissListener {
+                    if (filterDialog === dialog) {
+                        filterDialog = null
+                        filterDialogContent = null
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun bindFilterDialogRegions(regionsState: DiscoveryViewModel.RegionsState) {
+        val content = filterDialogContent ?: return
+        val draft = filterDraft ?: return
+
+        val statusRow = content.findViewById<View>(R.id.filter_region_status_row)
+        val progress = content.findViewById<View>(R.id.filter_region_progress)
+        val statusText = content.findViewById<TextView>(R.id.filter_region_status)
+        val retryView = content.findViewById<View>(R.id.filter_region_retry)
+        val regionGroup = content.findViewById<RadioGroup>(R.id.filter_region_group)
+
+        when {
+            regionsState.loading -> {
+                statusRow.isVisible = true
+                progress.isVisible = true
+                statusText.setText(R.string.discovery_filter_regions_loading)
+                retryView.isVisible = false
+            }
+            regionsState.error && regionsState.regions.isEmpty() -> {
+                statusRow.isVisible = true
+                progress.isVisible = false
+                statusText.setText(R.string.discovery_filter_regions_error)
+                retryView.isVisible = true
+                retryView.setOnClickListener { viewModel.loadRegions(forceRefresh = true) }
+            }
+            else -> {
+                statusRow.isVisible = false
+            }
+        }
+
+        regionGroup.setOnCheckedChangeListener(null)
+        regionGroup.removeAllViews()
+
+        val options = mutableListOf<DiscoveryRegion?>(null)
+        regionsState.regions.forEach { options += DiscoveryRegion(it.id, it.name) }
+        val draftId = draft.regionId
+        if (draftId != null && regionsState.regions.none { it.id == draftId }) {
+            options += DiscoveryRegion(draftId, draft.regionName)
+        }
+
+        var checkedButtonId = View.NO_ID
+        val buttonToRegion = mutableMapOf<Int, DiscoveryRegion?>()
+        options.forEach { regionOption ->
+            val radioId = View.generateViewId()
+            val label = resolveRegionDisplayName(regionOption, regionsState.regions)
+            val button = RadioButton(this).apply {
+                id = radioId
+                text = label
+                minHeight = dp(48)
+            }
+            buttonToRegion[radioId] = regionOption
+            regionGroup.addView(button)
+            if (regionOption?.id == draftId) {
+                checkedButtonId = radioId
+            }
+        }
+        if (checkedButtonId != View.NO_ID) {
+            regionGroup.check(checkedButtonId)
+        }
+        regionGroup.setOnCheckedChangeListener { _, checkedId ->
+            val picked = buttonToRegion[checkedId]
+            draft.regionId = picked?.id
+            draft.regionName = picked?.name
+        }
     }
 
     private fun scheduleOpenFilters() {
@@ -169,7 +680,51 @@ class DiscoveryActivity : AppCompatActivity() {
         }
     }
 
-    private fun normalizedCategory(index: Int) = index.coerceIn(0, (DiscoveryCatalog.categories.size - 1).coerceAtLeast(0))
+    private fun clearFilterDialog() {
+        cancelPendingOpenFilters()
+        filterDraft = null
+        filterDialog?.let { if (it.isShowing) it.dismiss() }
+        filterDialog = null
+        filterDialogContent = null
+    }
+
+    private fun setSearchTextQuietly(value: String) {
+        suppressQueryWatcher = true
+        search.setText(value)
+        suppressQueryWatcher = false
+        findViewById<View>(R.id.discovery_clear_query).isVisible = value.isNotEmpty()
+    }
+
+    private fun openDetail(place: CatalogPlace) {
+        hideKeyboard()
+        startActivity(DestinationDetailActivity.catalogIntent(this, place.id))
+    }
+
+    private fun openMap(places: List<CatalogPlace>) {
+        hideKeyboard()
+        startActivity(
+            InteractiveMapActivity.catalogIntent(
+                this,
+                places.map(CatalogPlace::id),
+                activeRegion?.id
+            )
+        )
+    }
+
+    private fun toggleSaved(place: CatalogPlace) {
+        val saved = viewModel.toggleFavorite(place)
+        message(getString(if (saved) R.string.discovery_saved else R.string.discovery_unsaved))
+    }
+
+    private fun updatePlaceSave(view: ImageView, place: CatalogPlace) {
+        val saved = viewModel.isFavorite(place)
+        view.setImageResource(if (saved) R.drawable.ic_heart_filled else R.drawable.ic_heart)
+        view.isSelected = saved
+        view.contentDescription = getString(
+            if (saved) R.string.discovery_saved_place else R.string.discovery_save_place,
+            place.name
+        )
+    }
 
     private fun configureInsets() {
         val toolbar = findViewById<View>(R.id.discovery_toolbar)
@@ -224,362 +779,6 @@ class DiscoveryActivity : AppCompatActivity() {
         }
     }
 
-    private fun bindCategory() {
-        val data = category
-        if (allCategories) {
-            findViewById<TextView>(R.id.discovery_title).text = getString(R.string.discovery_all_title)
-            findViewById<TextView>(R.id.discovery_description).text = getString(R.string.discovery_all_description)
-            findViewById<ImageView>(R.id.discovery_category_icon).setImageResource(R.drawable.ic_search)
-            search.hint = getString(R.string.discovery_all_search_hint)
-            findViewById<TextView>(R.id.discovery_tip).text = getString(R.string.discovery_all_tip)
-            filters = filters.copy(tags = emptySet())
-        } else {
-            destinationRepository.selectCategory(categoryIndex)
-            findViewById<TextView>(R.id.discovery_title).text = getString(R.string.discovery_toolbar_title, data.title)
-            findViewById<TextView>(R.id.discovery_description).text = data.description
-            findViewById<ImageView>(R.id.discovery_category_icon).setImageResource(data.icon)
-            search.hint = data.searchHint
-            findViewById<TextView>(R.id.discovery_tip).text = data.tip
-            filters = filters.copy(tags = filters.tags.filter { it in data.filters.indices }.toSet())
-        }
-        findViewById<TextView>(R.id.discovery_scope).text = getString(
-            R.string.discovery_scope_value,
-            if (allCategories) getString(R.string.discovery_scope_all) else data.title
-        )
-        findViewById<View>(R.id.discovery_chips_scroll).visibility = if (allCategories) View.GONE else View.VISIBLE
-        renderChips()
-        val experiences = findViewById<LinearLayout>(R.id.discovery_experience_list)
-        experiences.removeAllViews()
-        data.experiences.forEachIndexed { index, experience ->
-            val item = layoutInflater.inflate(R.layout.discovery_item_experience, experiences, false)
-            item.updateLayoutParams<LinearLayout.LayoutParams> { if (index > 0) marginStart = dp(8) }
-            item.findViewById<ImageView>(R.id.experience_icon).apply {
-                setImageResource(experience.icon)
-                imageTintList = ColorStateList.valueOf(Color.WHITE)
-            }
-            item.findViewById<TextView>(R.id.experience_title).text = experience.title
-            item.findViewById<TextView>(R.id.experience_subtitle).text = experience.subtitle
-            item.setOnClickListener { showExperience(experience) }
-            experiences.addView(item)
-        }
-    }
-
-    private fun renderChips() {
-        val container = findViewById<LinearLayout>(R.id.discovery_chips)
-        container.removeAllViews()
-        if (allCategories) return
-        category.filters.forEachIndexed { index, label ->
-            val chip = layoutInflater.inflate(R.layout.discovery_item_chip, container, false)
-            val selected = index in filters.tags
-            chip.isSelected = selected
-            chip.findViewById<ImageView>(R.id.chip_check).visibility = if (selected) View.VISIBLE else View.GONE
-            chip.findViewById<TextView>(R.id.chip_text).apply {
-                text = label
-                setTextColor(Color.parseColor(if (selected) "#FFFFFF" else "#547777"))
-            }
-            chip.contentDescription = getString(if (selected) R.string.discovery_selected_filter else R.string.discovery_filter_label, label)
-            ViewCompat.setStateDescription(chip, if (selected) getString(R.string.discovery_selected_filter, label) else null)
-            chip.setOnClickListener {
-                val updated = if (index in filters.tags) filters.tags - index else filters.tags + index
-                filters = filters.copy(tags = updated)
-                showAll = false
-                renderChips()
-                renderResults()
-            }
-            container.addView(chip)
-        }
-    }
-
-    private fun renderResults() {
-        matches = DiscoveryCatalog.search(if (allCategories) null else category, search.text.toString(), filters)
-        findViewById<TextView>(R.id.discovery_result_count).text = getString(R.string.discovery_result_count, matches.size)
-        findViewById<TextView>(R.id.discovery_active_summary).text = activeSummary()
-        findViewById<View>(R.id.discovery_clear_query).visibility = if (search.text.isNullOrEmpty()) View.GONE else View.VISIBLE
-        val hasActiveFilters = filters != DiscoveryFilters()
-        findViewById<View>(R.id.discovery_reset_filters).apply {
-            isEnabled = hasActiveFilters
-            visibility = if (hasActiveFilters) View.VISIBLE else View.GONE
-        }
-        findViewById<View>(R.id.discovery_map).apply {
-            isEnabled = matches.firstOrNull()?.let { it.latitude != null && it.longitude != null } == true
-            alpha = if (isEnabled) 1f else 0.4f
-        }
-        findViewById<View>(R.id.discovery_experiences_heading).visibility = if (allCategories) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.discovery_experience_panel).visibility = if (allCategories) View.GONE else View.VISIBLE
-        val featured = findViewById<LinearLayout>(R.id.discovery_featured_heading)
-        val container = findViewById<android.widget.FrameLayout>(R.id.discovery_featured_container)
-        val recommendations = findViewById<LinearLayout>(R.id.discovery_recommendations)
-        val heading = findViewById<View>(R.id.discovery_recommendation_heading)
-        container.removeAllViews()
-        recommendations.removeAllViews()
-        val empty = matches.isEmpty()
-        findViewById<View>(R.id.discovery_empty).visibility = if (empty) View.VISIBLE else View.GONE
-        featured.visibility = if (empty) View.GONE else View.VISIBLE
-        container.visibility = if (empty) View.GONE else View.VISIBLE
-        heading.visibility = if (empty) View.GONE else View.VISIBLE
-        if (empty) return
-        val place = matches.first()
-        val card = layoutInflater.inflate(R.layout.discovery_feature_card, container, false)
-        card.clipToOutline = true
-        card.findViewById<ImageView>(R.id.discovery_place_image).setImageResource(place.image)
-        card.findViewById<TextView>(R.id.discovery_match).text = place.match
-        card.findViewById<TextView>(R.id.discovery_place_name).text = place.name
-        card.findViewById<TextView>(R.id.discovery_place_price).text = place.price
-        card.findViewById<TextView>(R.id.discovery_place_location).text = place.location
-        card.findViewById<TextView>(R.id.discovery_place_type).text = place.type
-        card.findViewById<TextView>(R.id.discovery_place_rating).text = getString(R.string.discovery_rating, place.rating)
-        WeatherUi.bindBadge(
-            card.findViewById<TextView>(R.id.weather_discovery_featured),
-            destinationRepository.resolveDiscoverySpec(place, category.title)
-        )
-        val save = card.findViewById<ImageView>(R.id.discovery_place_save)
-        updatePlaceSave(save, place)
-        save.setOnClickListener {
-            toggleSaved(place)
-            updatePlaceSave(save, place)
-        }
-        card.setOnClickListener { showPreview(place) }
-        container.addView(card)
-        val suggested = matches.drop(1).let { if (showAll) it else it.take(3) }
-        heading.visibility = if (suggested.isEmpty()) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.discovery_see_all).visibility = if (!showAll) View.VISIBLE else View.GONE
-        suggested.forEach { destination ->
-            val row = layoutInflater.inflate(R.layout.discovery_recommendation_card, recommendations, false)
-            row.clipToOutline = true
-            row.findViewById<ImageView>(R.id.recommendation_image).setImageResource(destination.image)
-            row.findViewById<TextView>(R.id.recommendation_name).text = destination.name
-            row.findViewById<TextView>(R.id.recommendation_rating).text = getString(R.string.discovery_rating, destination.rating)
-            row.findViewById<TextView>(R.id.recommendation_location).text = destination.location
-            row.findViewById<TextView>(R.id.recommendation_type).text = destination.type
-            row.findViewById<TextView>(R.id.recommendation_price).text = destination.price
-            WeatherUi.bindBadge(
-                row.findViewById<TextView>(R.id.weather_discovery_recommendation),
-                destinationRepository.resolveDiscoverySpec(destination, category.title)
-            )
-            row.setOnClickListener { showPreview(destination) }
-            recommendations.addView(row)
-        }
-    }
-
-    private fun activeSummary(): String {
-        val parts = mutableListOf<String>()
-        if (!allCategories) parts += filters.tags.sorted().mapNotNull { category.filters.getOrNull(it) }
-        if (filters.freeOnly) parts += getString(R.string.discovery_filter_free)
-        else filters.maxCostVnd?.let { parts += getString(R.string.discovery_filter_under_amount, it / 1_000) }
-        filters.minRating?.let { parts += getString(R.string.discovery_filter_min_rating_value, it) }
-        if (filters.sort != DiscoverySort.RECOMMENDED) parts += sortLabel(filters.sort)
-        return if (parts.isEmpty()) getString(R.string.discovery_summary_default) else parts.joinToString(" · ")
-    }
-
-    private fun sortLabel(sort: DiscoverySort) = when (sort) {
-        DiscoverySort.RECOMMENDED -> getString(R.string.discovery_sort_recommended)
-        DiscoverySort.RATING -> getString(R.string.discovery_sort_rating)
-        DiscoverySort.COST_ASCENDING -> getString(R.string.discovery_sort_cost)
-    }
-
-    private fun resetFilters() {
-        clearFilterDialog()
-        filters = DiscoveryFilters()
-        showAll = false
-        renderChips()
-        renderResults()
-    }
-
-    private fun resetResults(all: Boolean = false) {
-        clearFilterDialog()
-        changingCategory = true
-        search.setText("")
-        changingCategory = false
-        filters = DiscoveryFilters()
-        showAll = all
-        hideKeyboard()
-        renderChips()
-        renderResults()
-    }
-
-    private fun switchCategory(index: Int, query: String = "", allScope: Boolean = false) {
-        clearFilterDialog()
-        allCategories = allScope
-        categoryIndex = normalizedCategory(index)
-        filters = DiscoveryFilters()
-        showAll = false
-        changingCategory = true
-        search.setText(query)
-        changingCategory = false
-        bindCategory()
-        renderResults()
-        hideKeyboard()
-        scroll.scrollTo(0, 0)
-    }
-
-    private fun showCategories() {
-        hideKeyboard()
-        val items = listOf(getString(R.string.discovery_scope_all)) + DiscoveryCatalog.categories.map { it.title }
-        if (categoryDialog?.isShowing == true) return
-        val checked = if (allCategories) 0 else categoryIndex + 1
-        categoryDialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.discovery_category_picker)
-            .setSingleChoiceItems(items.toTypedArray(), checked) { dialog, choice ->
-                val keepQuery = search.text.toString()
-                val commonFilters = filters.copy(tags = emptySet())
-                if (choice == 0) switchCategory(categoryIndex, keepQuery, allScope = true)
-                else switchCategory(choice - 1, keepQuery, allScope = false)
-                filters = commonFilters
-                renderResults()
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.discovery_close, null)
-            .create().also { dialog ->
-                dialog.setOnDismissListener { if (categoryDialog === dialog) categoryDialog = null }
-                dialog.show()
-            }
-    }
-
-    private fun showFilters() {
-        if (filterDialog?.isShowing == true || isFinishing || isDestroyed) return
-        hideKeyboard()
-        val draft = filterDraft ?: DiscoveryFilterDialogDraft.fromFilters(filters).also { filterDraft = it }
-        val content = layoutInflater.inflate(R.layout.discovery_filter_dialog, null)
-        val sortGroup = content.findViewById<android.widget.RadioGroup>(R.id.filter_sort_group)
-        val costGroup = content.findViewById<android.widget.RadioGroup>(R.id.filter_cost_group)
-        val ratingGroup = content.findViewById<android.widget.RadioGroup>(R.id.filter_rating_group)
-        val tagsLabel = content.findViewById<View>(R.id.filter_tags_label)
-        val tagsContainer = content.findViewById<LinearLayout>(R.id.filter_tags_container)
-
-        sortGroup.check(draft.sortId)
-        costGroup.check(draft.costId)
-        ratingGroup.check(draft.ratingId)
-        sortGroup.setOnCheckedChangeListener { _, id -> draft.sortId = id }
-        costGroup.setOnCheckedChangeListener { _, id -> draft.costId = id }
-        ratingGroup.setOnCheckedChangeListener { _, id -> draft.ratingId = id }
-
-        val selectedTags = draft.tags
-        if (allCategories) {
-            tagsLabel.visibility = View.GONE
-            tagsContainer.visibility = View.GONE
-        } else {
-            tagsLabel.visibility = View.VISIBLE
-            tagsContainer.visibility = View.VISIBLE
-            category.filters.forEachIndexed { index, label ->
-                val check = android.widget.CheckBox(this).apply {
-                    text = label
-                    minHeight = dp(48)
-                    isChecked = index in selectedTags
-                    setOnCheckedChangeListener { _, isChecked ->
-                        if (isChecked) selectedTags.add(index) else selectedTags.remove(index)
-                    }
-                }
-                tagsContainer.addView(check)
-            }
-        }
-
-        filterDialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.discovery_filters)
-            .setView(content)
-            .setNeutralButton(R.string.discovery_reset_filters) { dialog, _ ->
-                dialog.dismiss()
-                resetFilters()
-            }
-            .setPositiveButton(R.string.discovery_apply) { dialog, _ ->
-                filters = draft.appliedFilters(allCategories)
-                dialog.dismiss()
-                clearFilterDialog()
-                showAll = false
-                renderChips()
-                renderResults()
-            }
-            .setNegativeButton(R.string.discovery_cancel) { dialog, _ ->
-                dialog.dismiss()
-                clearFilterDialog()
-            }
-            .create().also { dialog ->
-                dialog.setOnCancelListener { clearFilterDialog() }
-                dialog.setOnDismissListener {
-                    if (filterDialog === dialog) {
-                        filterDialog = null
-                    }
-                }
-                dialog.show()
-            }
-    }
-
-    private fun clearFilterDialog() {
-        cancelPendingOpenFilters()
-        filterDraft = null
-        filterDialog?.let {
-            if (it.isShowing) it.dismiss()
-        }
-        filterDialog = null
-    }
-
-    private fun showExperience(experience: DiscoveryExperience) {
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(experience.title)
-            .setMessage(getString(R.string.discovery_experience_demo, experience.description))
-            .setNegativeButton(R.string.discovery_close, null)
-        if (experience.filter in category.filters.indices || experience.query.isNotBlank()) {
-            dialog.setPositiveButton(R.string.discovery_try_filter) { _, _ ->
-                changingCategory = true
-                search.setText(experience.query)
-                changingCategory = false
-                allCategories = false
-                filters = DiscoveryFilters(tags = if (experience.filter >= 0) setOf(experience.filter) else emptySet())
-                showAll = true
-                bindCategory()
-                renderResults()
-                scroll.smoothScrollTo(0, 0)
-            }
-        }
-        dialog.show()
-    }
-
-    private fun showPreview(place: DiscoveryPlace) {
-        hideKeyboard()
-        startActivity(DestinationDetailActivity.intent(this, place.id))
-    }
-
-    private fun openMap(place: DiscoveryPlace) {
-        hideKeyboard()
-        startActivity(InteractiveMapActivity.placeIntent(this, place.id))
-    }
-
-    private fun toggleSaved(place: DiscoveryPlace) {
-        val saved = destinationRepository.toggleFavorite(place.id)
-        message(getString(if (saved) R.string.discovery_saved else R.string.discovery_unsaved))
-    }
-
-    private fun updatePlaceSave(view: ImageView, place: DiscoveryPlace) {
-        val saved = destinationRepository.isFavorite(place.id)
-        view.setImageResource(if (saved) R.drawable.ic_heart_filled else R.drawable.ic_heart)
-        view.isSelected = saved
-        view.contentDescription = getString(if (saved) R.string.discovery_saved_place else R.string.discovery_save_place, place.name)
-    }
-
-    private fun showAccount() {
-        val name = authRepository.currentName()
-        val dialog = MaterialAlertDialogBuilder(this)
-        if (name != null) {
-            dialog.setTitle(name)
-                .setMessage(getString(R.string.account_signed_body, authRepository.currentEmail().orEmpty()))
-                .setPositiveButton(R.string.account_logout) { _, _ ->
-                    authRepository.logout()
-                    openAuth()
-                }
-        } else {
-            dialog.setTitle(R.string.account_guest_title)
-                .setMessage(R.string.account_guest_body)
-                .setPositiveButton(R.string.account_signin) { _, _ -> openAuth() }
-        }
-        dialog.setNegativeButton(R.string.account_close, null).show()
-    }
-
-    private fun openAuth() {
-        startActivity(Intent(this, AuthActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        })
-        finish()
-    }
-
     private fun openHome() {
         hideKeyboard()
         TabNav.openTab(this, MainActivity::class.java, finishCurrent = true)
@@ -597,7 +796,7 @@ class DiscoveryActivity : AppCompatActivity() {
 
     private fun message(text: String) {
         Snackbar.make(root, text, Snackbar.LENGTH_SHORT)
-            .setAnchorView(findViewById<View>(R.id.bottom_navigation).takeIf { it.visibility == View.VISIBLE })
+            .setAnchorView(findViewById<View>(R.id.bottom_navigation).takeIf { it.isVisible })
             .setBackgroundTint(Color.parseColor("#173F43"))
             .setTextColor(Color.WHITE)
             .show()
@@ -610,23 +809,17 @@ class DiscoveryActivity : AppCompatActivity() {
         filterDialog?.setOnDismissListener(null)
         filterDialog?.dismiss()
         filterDialog = null
-        categoryDialog?.setOnDismissListener(null)
-        categoryDialog?.dismiss()
-        categoryDialog = null
+        filterDialogContent = null
         super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         filterDraft?.let { outState.putBundle(KEY_FILTER_DIALOG, it.toBundle()) }
-        outState.putInt(EXTRA_CATEGORY, categoryIndex)
-        outState.putBoolean(EXTRA_ALL_CATEGORIES, allCategories)
-        outState.putString(EXTRA_QUERY, search.text.toString())
-        outState.putIntArray(KEY_FILTER, filters.tags.toIntArray())
-        outState.putInt(KEY_SORT, filters.sort.ordinal)
-        outState.putLong(KEY_COST, filters.maxCostVnd ?: -1L)
-        outState.putBoolean(KEY_FREE, filters.freeOnly)
-        outState.putDouble(KEY_RATING, filters.minRating ?: -1.0)
-        outState.putBoolean(KEY_ALL, showAll)
+        outState.putString(KEY_CATEGORY_CODE, activeCategory?.code)
+        outState.putBoolean(KEY_HAS_SAVED_REGION, true)
+        outState.putString(KEY_REGION_ID, activeRegion?.id)
+        outState.putString(KEY_REGION_NAME, activeRegion?.name)
+        outState.putString(EXTRA_QUERY, search.text?.toString().orEmpty())
         outState.putInt(KEY_SCROLL, scroll.scrollY)
         super.onSaveInstanceState(outState)
     }
@@ -639,18 +832,43 @@ class DiscoveryActivity : AppCompatActivity() {
         const val EXTRA_QUERY = "discovery_query"
         const val EXTRA_ALL_CATEGORIES = "all_categories"
         const val EXTRA_OPEN_FILTERS = "open_filters"
-        private const val KEY_FILTER = "discovery_filter"
+
+        private const val EXTRA_CATALOG_CATEGORY = "discovery_catalog_category"
+        private const val KEY_CATEGORY_CODE = "discovery_category_code"
+        private const val KEY_HAS_SAVED_REGION = "discovery_has_saved_region"
+        private const val KEY_REGION_ID = "discovery_region_id"
+        private const val KEY_REGION_NAME = "discovery_region_name"
         private const val KEY_FILTER_DIALOG = "discovery_filter_dialog_draft"
-        private const val KEY_SORT = "discovery_sort"
-        private const val KEY_COST = "discovery_cost"
-        private const val KEY_FREE = "discovery_free"
-        private const val KEY_RATING = "discovery_rating"
-        private const val KEY_ALL = "discovery_show_all"
         private const val KEY_SCROLL = "discovery_scroll_position"
 
-        fun intent(context: Context, category: Int, query: String = "") =
+        fun intent(context: Context, category: Int, query: String = ""): Intent =
             Intent(context, DiscoveryActivity::class.java)
                 .putExtra(EXTRA_CATEGORY, category)
                 .putExtra(EXTRA_QUERY, query)
+
+        fun catalogIntent(
+            context: Context,
+            category: String? = null,
+            query: String = "",
+            openFilters: Boolean = false
+        ): Intent {
+            val resolved = DiscoveryCategory.fromCode(category)
+            return Intent(context, DiscoveryActivity::class.java).apply {
+                putExtra(EXTRA_ALL_CATEGORIES, resolved == null)
+                putExtra(EXTRA_QUERY, query)
+                putExtra(EXTRA_OPEN_FILTERS, openFilters)
+                if (resolved != null) {
+                    putExtra(EXTRA_CATALOG_CATEGORY, resolved.code)
+                    putExtra(EXTRA_CATEGORY, resolved.ordinal)
+                }
+            }
+        }
+
+        internal fun resolveLaunchCategory(intent: Intent): DiscoveryCategory? =
+            DiscoveryCategory.fromLaunch(
+                allCategories = intent.getBooleanExtra(EXTRA_ALL_CATEGORIES, false),
+                catalogCode = intent.getStringExtra(EXTRA_CATALOG_CATEGORY),
+                legacyIndex = intent.getIntExtra(EXTRA_CATEGORY, 0)
+            )
     }
 }

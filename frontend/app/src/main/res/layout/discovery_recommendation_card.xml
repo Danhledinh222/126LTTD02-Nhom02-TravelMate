@@ -4,23 +4,23 @@
     android:id="@+id/recommendation_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="118dp"
     android:layout_marginBottom="12dp"
     android:background="@drawable/discovery_round18"
-    android:elevation="0dp"
-    android:stateListAnimator="@null"
     android:clickable="true"
+    android:elevation="0dp"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    android:orientation="horizontal">
+    android:minHeight="112dp"
+    android:orientation="horizontal"
+    android:stateListAnimator="@null">
 
     <ImageView
         android:id="@+id/recommendation_image"
         android:layout_width="122dp"
         android:layout_height="match_parent"
-        android:minHeight="118dp"
-        android:scaleType="centerCrop"
-        android:importantForAccessibility="no" />
+        android:importantForAccessibility="no"
+        android:minHeight="112dp"
+        android:scaleType="centerCrop" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -28,8 +28,8 @@
         android:layout_weight="1"
         android:orientation="vertical"
         android:paddingStart="12dp"
-        android:paddingEnd="13dp"
         android:paddingTop="11dp"
+        android:paddingEnd="13dp"
         android:paddingBottom="11dp">
 
         <TextView
@@ -37,68 +37,46 @@
             style="@style/discovery_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="16sp"
-            android:textColor="#0D2F35" />
+            android:textColor="#0D2F35"
+            android:textSize="16sp" />
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/recommendation_location"
+            style="@style/discovery_semibold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/recommendation_rating"
-                style="@style/discovery_bold"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textSize="11sp"
-                android:textColor="#F05A4A" />
-
-            <TextView
-                android:id="@+id/recommendation_location"
-                style="@style/discovery_text"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:textSize="11sp"
-                android:textColor="#547777"
-                android:singleLine="false" />
-        </LinearLayout>
+            android:singleLine="false"
+            android:textColor="#0A5C6B"
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/recommendation_type"
             style="@style/discovery_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:textSize="11sp"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="2"
             android:textColor="#547777"
-            android:singleLine="false" />
-
-        <TextView
-            android:id="@+id/weather_discovery_recommendation"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:importantForAccessibility="yes" />
+            android:textSize="11sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
-                android:id="@+id/recommendation_price"
-                style="@style/discovery_bold"
+                android:id="@+id/recommendation_category"
+                style="@style/discovery_semibold"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textSize="13sp"
-                android:textColor="#0A5C6B" />
+                android:textColor="#547777"
+                android:textSize="12sp" />
 
             <FrameLayout
                 android:layout_width="26dp"
@@ -109,9 +87,9 @@
                     android:layout_width="14dp"
                     android:layout_height="14dp"
                     android:layout_gravity="center"
+                    android:importantForAccessibility="no"
                     android:src="@drawable/ic_arrow_up_right"
-                    app:tint="#0A5C6B"
-                    android:importantForAccessibility="no" />
+                    app:tint="#0A5C6B" />
             </FrameLayout>
         </LinearLayout>
 

@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleNavDestination(intent: Intent?) {
         val destination = when (intent?.getStringExtra(TabNav.EXTRA_NAV_DESTINATION)) {
+            TabNav.DESTINATION_HOME -> R.id.homeFragment
             TabNav.DESTINATION_EXPLORE -> R.id.exploreFragment
             TabNav.DESTINATION_TRIPS -> R.id.tripsFragment
             TabNav.DESTINATION_PROFILE -> R.id.profileFragment
@@ -50,8 +51,11 @@ class MainActivity : AppCompatActivity() {
         val navHostFragment = supportFragmentManager.findFragmentById(R.id.main) as? NavHostFragment
         val navController = navHostFragment?.navController
         if (navController != null && navController.currentDestination?.id != destination) {
-            navController.navigate(destination)
+            if (destination != R.id.homeFragment || !navController.popBackStack(destination, false)) {
+                navController.navigate(destination)
+            }
         }
+        intent?.removeExtra(TabNav.EXTRA_NAV_DESTINATION)
     }
 
     companion object {

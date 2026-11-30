@@ -243,7 +243,9 @@ public sealed class TripService(
                 Day         = s.Day,
                 Time        = NormalizeTime(s.Time),
                 Description = s.Description?.Trim() ?? string.Empty,
-                PlaceId     = NormalizeOptional(s.PlaceId)
+                PlaceId     = NormalizeOptional(s.PlaceId),
+                Latitude    = s.Latitude,
+                Longitude   = s.Longitude
             });
         }
 
@@ -303,6 +305,12 @@ public sealed class TripService(
                     existingStop.Time        = NormalizeTime(s.Time);
                     existingStop.Description = s.Description?.Trim() ?? string.Empty;
                     existingStop.PlaceId     = NormalizeOptional(s.PlaceId);
+                    // Older clients omit both keys (even for an expense-only PUT). Nulls explicitly clear the pair.
+                    if (s.LatitudeSpecified)
+                    {
+                        existingStop.Latitude = s.Latitude;
+                        existingStop.Longitude = s.Longitude;
+                    }
                 }
                 else
                 {
@@ -323,7 +331,9 @@ public sealed class TripService(
                         Day         = s.Day,
                         Time        = NormalizeTime(s.Time),
                         Description = s.Description?.Trim() ?? string.Empty,
-                        PlaceId     = NormalizeOptional(s.PlaceId)
+                        PlaceId     = NormalizeOptional(s.PlaceId),
+                        Latitude    = s.Latitude,
+                        Longitude   = s.Longitude
                     };
 
                     trip.Stops.Add(newStop);

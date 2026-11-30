@@ -46,6 +46,8 @@ public sealed class TripsController(ITripService tripService) : ControllerBase
     }
 
     /// <summary>Cập nhật toàn bộ nội dung chuyến đi (full replace).</summary>
+    /// <remarks>Với điểm dừng giữ cùng ID, bỏ qua cả latitude và longitude để giữ tọa độ dự kiến;
+    /// gửi cả hai dưới dạng null để xóa. Điểm dừng bị bỏ khỏi danh sách vẫn bị xóa.</remarks>
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(TripResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

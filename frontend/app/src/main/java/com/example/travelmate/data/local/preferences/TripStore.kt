@@ -1,5 +1,6 @@
 package com.example.travelmate.data.local.preferences
-import com.example.travelmate.data.local.seed.TripCatalog
+import com.example.travelmate.data.mapper.putStopCoordinates
+import com.example.travelmate.data.mapper.readStopCoordinates
 import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.validation.TripLifecycle
 import com.example.travelmate.domain.model.ManualTrip
@@ -57,22 +58,31 @@ class TripStore(context: Context) {
                     stop.placeId?.let { put("placeId", it) }
                     stop.imageName?.let { put("imageName", it) }
                     stop.imageUrl?.let { put("imageUrl", it) }
+                    putStopCoordinates(stop.snapshotCoordinates)
                 })
             } })
         }.toString()
 
-        fun decode(json: String): ManualTrip? {
+        fun decode(json: String): ManualTrip? = decodeDraft(json, allowUnselectedDestination = false)
+
+        internal fun decodeEditorState(json: String): ManualTrip? = decodeDraft(json, allowUnselectedDestination = true)
+
+        private fun decodeDraft(json: String, allowUnselectedDestination: Boolean): ManualTrip? {
             val obj = try {
                 JSONObject(json)
             } catch (_: Exception) {
                 return null
             }
-            return decodeTrip(obj, skipInvalidStops = false)
+            return decodeTrip(obj, skipInvalidStops = false, allowUnselectedDestination = allowUnselectedDestination)
         }
 
         internal fun decodeLegacyTrip(obj: JSONObject): ManualTrip? = decodeTrip(obj, skipInvalidStops = true)
 
-        private fun decodeTrip(obj: JSONObject, skipInvalidStops: Boolean): ManualTrip? {
+        private fun decodeTrip(
+            obj: JSONObject,
+            skipInvalidStops: Boolean,
+            allowUnselectedDestination: Boolean = false
+        ): ManualTrip? {
             return try {
                 val interestsJson = obj.optJSONArray("interests") ?: JSONArray()
                 val stopsJson = obj.optJSONArray("stops") ?: JSONArray()
@@ -96,7 +106,7 @@ class TripStore(context: Context) {
                 if (people !in 1..20) return null
                 val name = obj.getString("name")
                 val destinationId = obj.getString("destinationId")
-                if (name.isBlank() || destinationId.isBlank()) return null
+                if (name.isBlank() || (!allowUnselectedDestination && destinationId.isBlank())) return null
 
                 val stops = buildList {
                     for (index in 0 until stopsJson.length()) {
@@ -112,6 +122,7 @@ class TripStore(context: Context) {
                             val persistedPlaceId = stop.optString("placeId").takeIf { it.isNotBlank() && it != "null" }
                             val persistedImageName = stop.optString("imageName").takeIf { it.isNotBlank() && it != "null" }
                             val persistedImageUrl = stop.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" }
+                            val point = stop.readStopCoordinates()
                             TripStop(
                                 id = stop.optString("id").takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString(),
                                 title = stopTitle,
@@ -121,9 +132,11 @@ class TripStore(context: Context) {
                                 day = safeDay,
                                 time = safeTime,
                                 description = stop.optString("description", ""),
-                                placeId = persistedPlaceId ?: TripCatalog.placeId(stopTitle),
+                                placeId = persistedPlaceId,
                                 imageName = persistedImageName,
-                                imageUrl = persistedImageUrl
+                                imageUrl = persistedImageUrl,
+                                latitude = point?.latitude,
+                                longitude = point?.longitude
                             )
                         }.getOrElse { error ->
                             if (skipInvalidStops) null else throw error

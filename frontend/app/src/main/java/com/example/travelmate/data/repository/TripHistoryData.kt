@@ -1,6 +1,4 @@
 package com.example.travelmate.data.repository
-import com.example.travelmate.data.local.seed.TripSamples
-import com.example.travelmate.domain.model.ExpenseItem
 import com.example.travelmate.domain.model.TripReview
 import com.example.travelmate.domain.validation.TripLifecycle
 import com.example.travelmate.domain.model.ManualTrip
@@ -14,8 +12,7 @@ object TripHistoryData {
     fun today(): String = TripDates.iso(Calendar.getInstance())
 
     /**
-     * Liệt kê mọi chuyến đi đã qua, ưu tiên chuyến do người dùng tạo để các chuyến mới thêm
-     * có thể tương tác ngay, đồng thời vẫn giữ các chuyến đi ban đầu.
+     * Liệt kê các chuyến đi đã qua được lưu thực tế trong phạm vi hiện tại.
      */
     fun list(context: Context, today: String = today()): List<ManualTrip> =
         TripData.past(context, today)
@@ -23,18 +20,17 @@ object TripHistoryData {
     fun find(context: Context, id: String): ManualTrip? =
         TripRepository.from(context).resolveTrip(id)?.takeIf { TripLifecycle.isPast(it, today()) }
 
-    fun review(context: Context, trip: ManualTrip): TripReview {
-        val tripRepository = TripRepository.from(context)
-        val hasDefaultFacts = !tripRepository.isFirebaseSessionActive() &&
-            TripSamples.find(trip.id) != null &&
-            tripRepository.findTrip(trip.id) == null
-        val ids = if (hasDefaultFacts) sampleVisitedIds(trip.id) else tripRepository.visitedIds(trip.id)
+    fun review(context: Context, trip: ManualTrip): TripReview =
+        review(trip, TripRepository.from(context), JournalRepository.from(context))
+
+    internal fun review(trip: ManualTrip, tripRepository: TripRepository, journals: JournalRepository): TripReview {
+        val ids = tripRepository.visitedIds(trip.id)
         return TripReview(
             visitedStops = trip.stops.filter { it.id in ids }.distinctBy { it.id }
                 .sortedWith(compareBy<TripStop> { it.day }.thenBy { it.time }),
-            actualEnd = if (hasDefaultFacts) sampleActualEnd(trip.id) else trip.endedOn,
-            expenses = if (hasDefaultFacts) sampleExpenses(trip.id) else tripRepository.expenses(trip.id),
-            hasJournal = JournalRepository.from(context).hasEntries(trip.id)
+            actualEnd = trip.endedOn,
+            expenses = tripRepository.expenses(trip.id),
+            hasJournal = journals.hasEntries(trip.id)
         )
     }
 
@@ -42,28 +38,6 @@ object TripHistoryData {
         trip.endedOn != null && trip.endedOn < trip.endDate -> "Đã kết thúc sớm"
         trip.endedOn != null -> "Đã kết thúc"
         else -> "Đã kết thúc theo lịch"
-    }
-
-    /** Chỉ dùng cho bản xem trước chuyến đi mô phỏng; điểm dừng dự kiến KHÔNG chứng minh đã ghé thăm. */
-    private fun sampleVisitedIds(id: String): Set<String> = when (id) {
-        "sample_hue_da_nang" -> setOf("sample_hdn_1", "sample_hdn_2", "sample_hdn_3", "sample_hdn_4", "sample_hdn_5")
-        "sample_quy_nhon" -> setOf("sample_qn_1", "sample_qn_3")
-        else -> emptySet()
-    }
-
-    private fun sampleActualEnd(id: String): String? = when (id) {
-        "sample_hue_da_nang" -> "2026-08-17"
-        "sample_quy_nhon" -> "2026-07-05"
-        else -> null
-    }
-
-    private fun sampleExpenses(id: String): List<ExpenseItem> = when (id) {
-        "sample_hue_da_nang" -> listOf(
-            ExpenseItem("Lưu trú · 2 đêm", 1_400_000, "17/08/2026"),
-            ExpenseItem("Di chuyển", 1_200_000, "17/08/2026"),
-            ExpenseItem("Ăn uống & vé tham quan", 1_250_000, "17/08/2026")
-        )
-        else -> emptyList()
     }
 
     /** Kế hoạch mới chưa lưu. Lượt ghé thăm, nhật ký và chi phí đã ghi nhận vẫn gắn với ID gốc. */

@@ -51,6 +51,7 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
                 <TextView
+                    android:id="@+id/home_trip_date_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_date"
@@ -58,7 +59,7 @@
                     android:paddingTop="5dp"
                     android:paddingEnd="12dp"
                     android:paddingBottom="5dp"
-                    android:text="@string/trip_date_badge"
+                    android:text="@string/home_trip_empty_badge"
                     android:textColor="@color/white"
                     android:textSize="11sp"
                     android:fontFamily="@font/inter_bold"
@@ -78,26 +79,27 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/home_trip_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="@string/trip_name"
+                android:text="@string/home_trip_empty_title"
                 android:textColor="@color/white"
                 android:textSize="20sp"
                 android:fontFamily="@font/inter_bold"
                 app:fontFamily="@font/inter_bold" />
 
             <TextView
+                android:id="@+id/home_trip_dates"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:text="@string/trip_dates"
+                android:text="@string/home_trip_empty_dates"
                 android:textColor="@color/text_on_teal_secondary"
                 android:textSize="12sp"
                 android:fontFamily="@font/inter_regular"
                 app:fontFamily="@font/inter_regular" />
 
-            <!-- Thanh tiến trình ngân sách -->
             <ProgressBar
                 android:id="@+id/trip_budget_progress"
                 style="?android:attr/progressBarStyleHorizontal"
@@ -105,34 +107,38 @@
                 android:layout_height="6dp"
                 android:layout_marginTop="16dp"
                 android:max="100"
-                android:progress="80"
-                android:progressDrawable="@drawable/bg_progress" />
+                android:progress="0"
+                android:progressDrawable="@drawable/bg_progress"
+                android:visibility="gone" />
 
             <LinearLayout
+                android:id="@+id/home_trip_budget_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:visibility="gone">
                 <TextView
+                    android:id="@+id/home_trip_budget"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="@string/trip_budget"
+                    android:text=""
                     android:textColor="@color/white"
                     android:textSize="12sp"
                     android:fontFamily="@font/inter_bold"
                     app:fontFamily="@font/inter_bold" />
                 <TextView
+                    android:id="@+id/home_trip_remaining"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/trip_remaining"
+                    android:text=""
                     android:textColor="@color/text_on_teal_secondary"
                     android:textSize="12sp"
                     android:fontFamily="@font/inter_regular"
                     app:fontFamily="@font/inter_regular" />
             </LinearLayout>
 
-            <!-- Nút xem lịch trình -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_trip_itinerary"
                 android:layout_width="match_parent"
@@ -141,7 +147,7 @@
                 android:backgroundTint="@color/white"
                 android:fontFamily="@font/inter_bold"
                 app:fontFamily="@font/inter_bold"
-                android:text="@string/trip_itinerary"
+                android:text="@string/home_trip_empty_cta"
                 android:textAllCaps="false"
                 android:textColor="@color/primary"
                 android:textSize="13sp"

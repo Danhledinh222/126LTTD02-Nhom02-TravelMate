@@ -17,6 +17,7 @@ import com.example.travelmate.domain.model.DestinationReview
 import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.model.TravelPlace
+import com.example.travelmate.domain.validation.TripLifecycle
 import com.example.travelmate.ui.trip.TripImages
 import org.json.JSONArray
 import java.io.File
@@ -88,8 +89,11 @@ class ProfileRepository internal constructor(
         val visited: List<TravelPlace>,
         val tripCount: Int,
         val completed: List<ManualTrip>,
-        val upcoming: List<ManualTrip>
-    )
+        val upcoming: List<ManualTrip>,
+        val savedCatalogIds: List<String> = emptyList()
+    ) {
+        val totalSavedCount: Int get() = saved.size + savedCatalogIds.size
+    }
 
     sealed interface ProfileOpResult {
         data class Success(val name: String, val location: String, val avatarUri: String?) : ProfileOpResult
@@ -133,8 +137,7 @@ class ProfileRepository internal constructor(
 
     fun location(): String = withProfiles { accountKey ->
         userProfileDao.find(accountKey)?.location?.takeIf { it.isNotBlank() }
-            ?: authRepository.currentLocation()?.takeIf { it.isNotBlank() }
-            ?: DEFAULT_LOCATION
+            ?: authRepository.currentLocation().orEmpty()
     }
 
     fun avatarUri(): String? = withProfiles { accountKey ->
@@ -205,7 +208,7 @@ class ProfileRepository internal constructor(
                         onComplete(
                             ProfileOpResult.Success(
                                 name = savedEntity.name ?: DEFAULT_NAME,
-                                location = savedEntity.location ?: DEFAULT_LOCATION,
+                                location = savedEntity.location.orEmpty(),
                                 avatarUri = savedEntity.avatarUri
                             )
                         )
@@ -571,6 +574,10 @@ class ProfileRepository internal constructor(
     }
 
     fun dashboard(): Dashboard = tripRepository.runOnIo {
+        // Only persisted trips are personal history, including any genuinely saved legacy trips.
+        val trips = tripRepository.allTrips()
+        val today = TripHistoryData.today()
+        val (completed, upcoming) = trips.partition { TripLifecycle.isPast(it, today) }
         Dashboard(
             name = name(),
             location = location(),
@@ -580,9 +587,10 @@ class ProfileRepository internal constructor(
             reviews = reviewRepository.ownReviews(),
             saved = destinationRepository.saved(),
             visited = destinationRepository.visited(),
-            tripCount = tripRepository.allIncludingDefaults().size,
-            completed = TripHistoryData.list(appContext),
-            upcoming = TripData.upcoming(appContext)
+            tripCount = trips.size,
+            completed = completed,
+            upcoming = upcoming,
+            savedCatalogIds = destinationRepository.savedCatalogIds()
         )
     }
 
@@ -618,7 +626,6 @@ class ProfileRepository internal constructor(
         val NOTIFICATIONS = setOf("trip_reminders", "itinerary_updates", "recommendations")
         private const val GUEST_ACCOUNT_KEY = "guest"
         private const val DEFAULT_NAME = "Khách du lịch"
-        private const val DEFAULT_LOCATION = "Đà Nẵng, Việt Nam"
         private const val DEFAULT_LOCALE = "vi"
         private val mainHandler = Handler(Looper.getMainLooper())
         private val fallbackNetworkExecutor: ExecutorService by lazy {

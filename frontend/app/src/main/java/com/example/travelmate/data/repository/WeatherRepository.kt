@@ -3,13 +3,13 @@ package com.example.travelmate.data.repository
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.example.travelmate.BuildConfig
 import com.example.travelmate.TravelMateApplication
 import com.example.travelmate.data.local.database.TravelMateDatabase
 import com.example.travelmate.data.local.preferences.LegacyPreferencesImporter
 import com.example.travelmate.data.local.preferences.RoomWeatherStore
 import com.example.travelmate.data.local.preferences.WeatherRoomRunner
-import com.example.travelmate.data.remote.weather.OpenWeatherTransport
+import com.example.travelmate.data.remote.TravelMateApiClient
+import com.example.travelmate.data.remote.weather.BackendWeatherTransport
 import com.example.travelmate.data.remote.weather.WeatherTransport
 import com.example.travelmate.domain.model.WeatherLocation
 import com.example.travelmate.domain.model.WeatherResult
@@ -36,12 +36,13 @@ class WeatherRepository internal constructor(
     constructor(
         database: TravelMateDatabase,
         legacyImporter: LegacyPreferencesImporter,
-        tripRepository: TripRepository
+        tripRepository: TripRepository,
+        apiClient: TravelMateApiClient
     ) : this(
         database = database,
         legacyImporter = legacyImporter,
         tripRepository = tripRepository,
-        transport = OpenWeatherTransport { BuildConfig.OPEN_WEATHER_API_KEY },
+        transport = BackendWeatherTransport(apiClient),
         now = System::currentTimeMillis,
         post = mainHandlerPoster()
     )
@@ -88,7 +89,8 @@ class WeatherRepository internal constructor(
             return WeatherRepository(
                 database = database,
                 legacyImporter = LegacyPreferencesImporter(appContext, database),
-                tripRepository = TripRepository.from(appContext)
+                tripRepository = TripRepository.from(appContext),
+                apiClient = TravelMateApiClient.from(appContext)
             )
         }
 

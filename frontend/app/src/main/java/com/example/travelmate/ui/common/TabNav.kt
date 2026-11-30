@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityManager
 object TabNav {
     private const val EXTRA_TAB_SWITCH = "travelmate_tab_switch"
     const val EXTRA_NAV_DESTINATION = "travelmate_nav_destination"
+    const val DESTINATION_HOME = "destination_home"
     const val DESTINATION_EXPLORE = "destination_explore"
     const val DESTINATION_TRIPS = "destination_trips"
     const val DESTINATION_PROFILE = "destination_profile"
@@ -38,6 +39,9 @@ object TabNav {
         val intent = Intent(activity, targetClass).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_TAB_SWITCH, true)
+            if (targetClass == MainActivity::class.java) {
+                putExtra(EXTRA_NAV_DESTINATION, DESTINATION_HOME)
+            }
         }
         val animate = motionEnabled(activity)
         val options = ActivityOptions.makeCustomAnimation(activity,

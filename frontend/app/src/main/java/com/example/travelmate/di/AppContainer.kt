@@ -4,12 +4,14 @@ import android.content.Context
 import com.example.travelmate.BuildConfig
 import com.example.travelmate.data.local.database.TravelMateDatabase
 import com.example.travelmate.data.local.preferences.LegacyPreferencesImporter
+import com.example.travelmate.data.remote.CatalogRemoteGateway
 import com.example.travelmate.data.remote.FirebaseSession
 import com.example.travelmate.data.remote.ProfileRemoteGateway
 import com.example.travelmate.data.remote.TravelMateApiClient
 import com.example.travelmate.data.remote.TripRemoteGateway
 import com.example.travelmate.data.repository.AdminRepository
 import com.example.travelmate.data.repository.AuthRepository
+import com.example.travelmate.data.repository.CatalogRepository
 import com.example.travelmate.data.repository.DestinationRepository
 import com.example.travelmate.data.repository.JournalRepository
 import com.example.travelmate.data.repository.ProfileRepository
@@ -36,6 +38,13 @@ class AppContainer(context: Context) {
     }
 
     val apiClient = TravelMateApiClient(BuildConfig.TRAVELMATE_API_BASE_URL)
+
+    val catalogRepository: CatalogRepository by lazy {
+        CatalogRepository(
+            context = appContext,
+            gateway = CatalogRemoteGateway(apiClient)
+        )
+    }
 
     internal val authDatabase: TravelMateDatabase by lazy {
         TravelMateDatabase.getInstance(appContext)
@@ -137,7 +146,7 @@ class AppContainer(context: Context) {
             database = scopedDb,
             importLegacySharedPrefs = false
         )
-                val tripGateway = TripRemoteGateway(
+        val tripGateway = TripRemoteGateway(
             apiClient = apiClient,
             firebaseSession = firebaseSession,
             resolveDrawableRes = { name ->
@@ -184,7 +193,7 @@ class AppContainer(context: Context) {
             remoteGateway = profileGateway,
             firebaseSession = firebaseSession
         )
-        val weather = WeatherRepository(scopedDb, scopedImporter, trips)
+        val weather = WeatherRepository(scopedDb, scopedImporter, trips, apiClient)
         val admin = AdminRepository(appContext, scopedDb, trips)
         return UserScope(
             scopeKey = scopeKey,

@@ -12,7 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Kho đánh giá cá nhân và cộng đồng theo từng địa điểm, lưu đánh giá cá nhân trong Room. */
+/** Kho đánh giá cá nhân theo từng địa điểm, lưu trong Room. */
 class ReviewRepository(
     context: Context,
     private val database: TravelMateDatabase,
@@ -45,10 +45,7 @@ class ReviewRepository(
         }
     }
 
-    fun reviews(destinationId: String): List<DestinationReview> {
-        val destination = destinationRepository.getDestination(destinationId)
-        return listOfNotNull(ownReview(destinationId)) + destination?.reviews.orEmpty()
-    }
+    fun reviews(destinationId: String): List<DestinationReview> = listOfNotNull(ownReview(destinationId))
 
     fun ownReviews(): List<Pair<DestinationSpec, DestinationReview>> {
         val byId = withReviews {

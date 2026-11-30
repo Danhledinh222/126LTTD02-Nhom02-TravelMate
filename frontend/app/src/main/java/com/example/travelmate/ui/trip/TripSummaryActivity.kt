@@ -1,10 +1,16 @@
 package com.example.travelmate.ui.trip
 import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.data.repository.TripMapData
+import com.example.travelmate.data.repository.JournalRepository
+import com.example.travelmate.ui.journal.JournalRoute
+import com.example.travelmate.ui.journal.JournalRouteActivity
+import com.example.travelmate.ui.journal.JournalRouteActivity.Companion.bindReaderScope
+import com.example.travelmate.ui.journal.TripJournalActivity
+import com.example.travelmate.ui.journal.journalMemoryPreview
 import com.example.travelmate.domain.model.TripReview
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.domain.model.TripStop
-import com.example.travelmate.data.local.seed.TripSamples
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -15,22 +21,21 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.doOnLayout
 import com.example.travelmate.ui.destination.DestinationDetailActivity
 import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 
 /** Bản tổng kết chỉ đọc của MỘT chuyến đi đã kết thúc; dữ liệu dự kiến và thực tế được tách riêng có chủ đích. */
-class TripSummaryActivity : AppCompatActivity() {
+class TripSummaryActivity : JournalRouteActivity() {
     private lateinit var components: TripHistoryUi
     private lateinit var ui: ProfileUi
     private var tripId = ""
-    private var scroll: ScrollView? = null
     private var scrollY = 0
+    private var renderGeneration = 0
     private val refresher = TripScreenRefresh()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +44,9 @@ class TripSummaryActivity : AppCompatActivity() {
         ui = components.ui
         tripId = savedInstanceState?.getString("trip_id") ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
         scrollY = savedInstanceState?.getInt("scroll_y") ?: 0
+        mountReader(ui, components.topBar("Tổng kết chuyến đi", back = ::navigateBack), savedInstanceState) { id ->
+            openJournal(id)
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = navigateBack()
         })
@@ -46,14 +54,14 @@ class TripSummaryActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        scrollY = scroll?.scrollY ?: scrollY
-        refreshTrip()
+        if (checkReaderScope()) refreshTrip()
     }
 
-    private fun refreshTrip() {
-        refresher.refresh(this, tripId) {
-            if (!isFinishing && !isDestroyed) render()
-        }
+    private fun refreshTrip() = refresher.refresh(this, tripId, ::render)
+
+    override fun onPause() {
+        refresher.invalidate()
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -63,7 +71,7 @@ class TripSummaryActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("trip_id", tripId)
-        outState.putInt("scroll_y", scroll?.scrollY ?: scrollY)
+        outState.putInt("scroll_y", scroll.scrollY)
         super.onSaveInstanceState(outState)
     }
 
@@ -75,19 +83,14 @@ class TripSummaryActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val root = ui.column().apply { setBackgroundColor(ProfileUi.PALE) }
-        root.addView(components.topBar("Tổng kết chuyến đi", back = ::navigateBack))
-        val body = ui.column().apply { setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(28)) }
-        val scrollView = ScrollView(this).apply {
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-        }
-        scrollView.addView(body)
-        scroll = scrollView
-        root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (!checkReaderScope()) return
+        val restoreY = if (body.childCount == 0 || !scroll.isLaidOut) scrollY else scroll.scrollY
+        body.removeAllViews()
+        refreshStatus.removeAllViews()
         val trip = TripHistoryData.find(this, tripId)
-        refresher.showStatus(ui, body) { refreshTrip() }
+        refresher.showStatus(ui, refreshStatus, ::refreshTrip)
         if (trip == null) {
+            routeSection.bind(null)
             if (!refresher.isLoading && refresher.error == null) {
                 body.addView(ui.text("Không tìm thấy chuyến đi đã kết thúc.", 16f, true))
                 ui.addGap(body, 10)
@@ -97,6 +100,21 @@ class TripSummaryActivity : AppCompatActivity() {
             }
         } else {
             val review = TripHistoryData.review(this, trip)
+            val route = JournalRoute.from(trip.id, TripMapData.stops(this, trip, visitedOnly = true),
+                JournalRepository.from(this).forTrip(trip.id))
+            if (!checkReaderScope()) return
+            routeSection.bind(trip, route)
+            ui.addGap(body, 16)
+            section(body, "Ký ức chuyến đi")
+            val preview = route.memories.firstOrNull()
+            if (preview != null) {
+                body.addView(journalMemoryPreview(this, preview, ::checkReaderScope, ::openJournal))
+            } else {
+                body.addView(ui.text("Chưa có trang ký ức đã viết cho chuyến đi này.", 13f, color = ProfileUi.MUTED))
+            }
+            ui.addGap(body, 8)
+            body.addView(components.action("Mở nhật ký hành trình", primary = false) { openJournal() })
+            ui.addGap(body, 16)
             body.addView(hero(trip))
             ui.addGap(body, 16)
 
@@ -119,34 +137,28 @@ class TripSummaryActivity : AppCompatActivity() {
             body.addView(budget(trip, review))
             ui.addGap(body, 22)
 
-            section(body, "Bản đồ hành trình")
-            body.addView(mapCard(trip, review))
-            ui.addGap(body, 22)
-
             section(body, "Lịch trình đã lên kế hoạch")
             body.addView(plannedItinerary(trip, review))
             ui.addGap(body, 22)
 
             body.addView(components.action("Tạo chuyến tương tự") {
-                startActivity(ManualTripActivity.intentForDraft(this, TripHistoryData.similarDraft(trip)))
+                if (checkReaderScope()) startActivity(ManualTripActivity.intentForDraft(this, TripHistoryData.similarDraft(trip)))
             })
             ui.addGap(body, 10)
             body.addView(components.action("Chia sẻ", primary = false) { share(trip, review) })
             ui.addGap(body, 10)
-            val hasJournal = review.hasJournal
-            body.addView(components.action(if (hasJournal) "Xem nhật ký" else "Viết nhật ký", primary = false) {
-                if (hasJournal) {
-                    startActivity(com.example.travelmate.ui.journal.TripJournalActivity.intent(this, trip.id))
-                } else {
-                    startActivity(com.example.travelmate.ui.journal.JournalEditActivity.intent(this, trip.id, returnToTrip = true))
-                }
+            body.addView(components.action("Xem lộ trình theo ngày", primary = false) {
+                if (checkReaderScope()) startActivity(TripRouteMapActivity.intent(this, trip.id))
             })
-            ui.addGap(body, 8)
-            body.addView(ui.text("Lưu giữ cảm xúc và hình ảnh cho từng điểm dừng.", 11f, color = ProfileUi.MUTED))
         }
-        setContentView(root)
-        ui.insets(root)
-        scrollView.post { scrollView.scrollTo(0, scrollY) }
+        val binding = ++renderGeneration
+        scroll.doOnLayout {
+            if (binding == renderGeneration && checkReaderScope()) scroll.scrollTo(0, restoreY)
+        }
+    }
+
+    private fun openJournal(entryId: String? = null) {
+        if (checkReaderScope()) startActivity(TripJournalActivity.intent(this, tripId, entryId))
     }
 
     private fun section(parent: LinearLayout, label: String) {
@@ -223,24 +235,6 @@ class TripSummaryActivity : AppCompatActivity() {
         }
     }
 
-    private fun mapCard(trip: ManualTrip, review: TripReview): View = components.card().apply {
-        addView(ui.row().apply {
-            addView(ui.icon(R.drawable.explore_ic_route, 28))
-            ui.addGap(this, 12)
-            addView(ui.column().apply {
-                addView(ui.text("Dấu chân trên hành trình", 15f, true))
-                ui.addGap(this, 4)
-                addView(ui.text(if (review.visitedStops.isEmpty()) "Địa điểm đã tham quan: Chưa ghi nhận" else "${review.visitedStops.size} địa điểm đã ghi nhận · Xem theo ngày", 12f, color = ProfileUi.MUTED))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-        })
-        ui.addGap(this, 14)
-        addView(ui.text("Sơ đồ lộ trình di chuyển giữa các điểm dừng.", 11.5f, color = ProfileUi.MUTED))
-        ui.addGap(this, 14)
-        addView(components.action("Xem bản đồ") {
-            startActivity(TripRouteMapActivity.intent(this@TripSummaryActivity, trip.id))
-        })
-    }
-
     private fun plannedItinerary(trip: ManualTrip, review: TripReview): View = components.card().apply {
         addView(ui.text("${trip.stops.size} hoạt động dự kiến · Không đồng nghĩa đã tham quan", 12f, color = ProfileUi.MUTED))
         trip.stops.sortedWith(compareBy<TripStop> { it.day }.thenBy { it.time }).groupBy { it.day }.forEach { (day, stops) ->
@@ -256,7 +250,7 @@ class TripSummaryActivity : AppCompatActivity() {
                     contentDescription = stop.title
                     setOnClickListener { stopAction() }
                     addView(ImageView(this@TripSummaryActivity).apply {
-                        TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 180)
+                        TripImages.loadStop(this, stop, size = 180)
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         background = ui.rounded(TripHistoryUi.MINT, 10)
                         clipToOutline = true
@@ -283,6 +277,7 @@ class TripSummaryActivity : AppCompatActivity() {
     }
 
     private fun share(trip: ManualTrip, review: TripReview) {
+        if (!checkReaderScope()) return
         val visited = review.visitedStops.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.title } ?: "Chưa ghi nhận"
         val text = buildString {
             append("Tổng kết chuyến đi: ${trip.name}\nĐiểm đến: ${trip.destinationName}\n")
@@ -305,6 +300,6 @@ class TripSummaryActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_TRIP_ID = "extra_trip_id"
         fun intent(context: Context, tripId: String): Intent =
-            Intent(context, TripSummaryActivity::class.java).putExtra(EXTRA_TRIP_ID, tripId)
+            Intent(context, TripSummaryActivity::class.java).bindReaderScope(context).putExtra(EXTRA_TRIP_ID, tripId)
     }
 }

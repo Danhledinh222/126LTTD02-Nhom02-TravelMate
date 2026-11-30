@@ -53,8 +53,21 @@ class TravelMateApiClient internal constructor(
         val openStream: () -> InputStream
     )
 
+    internal class ResponseTooLargeException : IOException("Phản hồi từ máy chủ vượt quá giới hạn kích thước.")
+
     internal interface HttpTransport {
         fun execute(method: String, url: String, idToken: String, body: String?): ApiResponse
+        fun executeBounded(
+            method: String,
+            url: String,
+            idToken: String,
+            body: String?,
+            maxResponseChars: Int
+        ): ApiResponse = execute(method, url, idToken, body).also {
+            if (it.body.length > maxResponseChars) {
+                throw ResponseTooLargeException()
+            }
+        }
         fun executeMultipart(
             method: String,
             url: String,
@@ -73,18 +86,31 @@ class TravelMateApiClient internal constructor(
         method: String,
         path: String,
         idToken: String,
-        body: JSONObject? = null
+        body: JSONObject? = null,
+        maxResponseChars: Int? = null
     ): ApiResponse {
         checkNotMainThread()
         val normalizedMethod = method.trim().uppercase(Locale.ROOT)
         require(normalizedMethod.isNotEmpty()) { "Phương thức HTTP không được để trống." }
         val targetUrl = resolveUrl(path)
-        return transport.execute(
-            method = normalizedMethod,
-            url = targetUrl,
-            idToken = idToken,
-            body = body?.toString()
-        )
+        val serializedBody = body?.toString()
+        return if (maxResponseChars != null) {
+            require(maxResponseChars > 0) { "Giới hạn kích thước phản hồi phải lớn hơn 0." }
+            transport.executeBounded(
+                method = normalizedMethod,
+                url = targetUrl,
+                idToken = idToken,
+                body = serializedBody,
+                maxResponseChars = maxResponseChars
+            )
+        } else {
+            transport.execute(
+                method = normalizedMethod,
+                url = targetUrl,
+                idToken = idToken,
+                body = serializedBody
+            )
+        }
     }
 
     /**
@@ -290,12 +316,30 @@ class TravelMateApiClient internal constructor(
     }
 
     private class UrlConnectionHttpTransport : HttpTransport {
-        override fun execute(method: String, url: String, idToken: String, body: String?): ApiResponse {
+        override fun execute(method: String, url: String, idToken: String, body: String?): ApiResponse =
+            executeInternal(method, url, idToken, body, maxResponseChars = null)
+
+        override fun executeBounded(
+            method: String,
+            url: String,
+            idToken: String,
+            body: String?,
+            maxResponseChars: Int
+        ): ApiResponse = executeInternal(method, url, idToken, body, maxResponseChars = maxResponseChars)
+
+        private fun executeInternal(
+            method: String,
+            url: String,
+            idToken: String,
+            body: String?,
+            maxResponseChars: Int?
+        ): ApiResponse {
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 instanceFollowRedirects = false
                 connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                // Give the planner's bounded 20-second upstream call time to return a backend response.
+                readTimeout = if (url.endsWith(PlannerGateway.PATH_PLANNER_GENERATE)) 30_000 else READ_TIMEOUT_MS
                 useCaches = false
                 setRequestProperty("Accept", "application/json")
                 if (idToken.isNotBlank()) {
@@ -317,10 +361,31 @@ class TravelMateApiClient internal constructor(
                 }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val responseBody = if (maxResponseChars != null) {
+                    readBoundedText(stream, maxResponseChars)
+                } else {
+                    stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                }
                 ApiResponse(statusCode = code, body = responseBody)
             } finally {
                 connection.disconnect()
+            }
+        }
+
+        private fun readBoundedText(stream: InputStream?, maxResponseChars: Int): String {
+            if (stream == null) return ""
+            return stream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val text = StringBuilder()
+                val buffer = CharArray(4096)
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    text.append(buffer, 0, count)
+                    if (text.length > maxResponseChars) {
+                        throw ResponseTooLargeException()
+                    }
+                }
+                text.toString()
             }
         }
 

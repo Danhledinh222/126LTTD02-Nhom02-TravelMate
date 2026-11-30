@@ -33,5 +33,7 @@ data class TripStopEntity(
     val day: Int,
     val time: String,
     val description: String,
-    val placeId: String?
+    val placeId: String?,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
