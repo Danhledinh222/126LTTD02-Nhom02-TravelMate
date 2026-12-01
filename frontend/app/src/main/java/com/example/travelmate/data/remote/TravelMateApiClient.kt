@@ -360,6 +360,7 @@ class TravelMateApiClient internal constructor(
                         // Stream admin mutation bodies once; don't let HttpURLConnection buffer and replay them.
                         if ((method == "POST" || method == "PUT") &&
                             (connection.url.path.endsWith(AdminGateway.PATH_ADMIN_USERS) ||
+                                connection.url.path.contains("${AdminGateway.PATH_ADMIN_USERS}/") ||
                                 connection.url.path.endsWith(AdminGateway.PATH_ADMIN_PLACES) ||
                                 connection.url.path.contains("${AdminGateway.PATH_ADMIN_PLACES}/"))
                         ) {

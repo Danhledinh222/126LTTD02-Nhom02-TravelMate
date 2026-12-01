@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="btn_admin_open_users" type="id" />
+    <item name="btn_admin_users_back" type="id" />
+    <item name="scroll_admin_users" type="id" />
+    <item name="admin_users_content" type="id" />
+    <item name="btn_admin_users_create" type="id" />
+    <item name="et_admin_users_search" type="id" />
+    <item name="btn_admin_users_search" type="id" />
+    <item name="chip_admin_users_role_all" type="id" />
+    <item name="chip_admin_users_role_user" type="id" />
+    <item name="chip_admin_users_role_admin" type="id" />
+    <item name="chip_admin_users_status_all" type="id" />
+    <item name="chip_admin_users_status_active" type="id" />
+    <item name="chip_admin_users_status_locked" type="id" />
+    <item name="chip_admin_users_status_deleted" type="id" />
+    <item name="tv_admin_users_status" type="id" />
+    <item name="btn_admin_users_retry" type="id" />
+    <item name="layout_admin_users_list" type="id" />
+    <item name="btn_admin_users_load_more" type="id" />
+
+    <item name="btn_admin_user_detail_back" type="id" />
+    <item name="tv_admin_user_detail_title" type="id" />
+    <item name="scroll_admin_user_detail" type="id" />
+    <item name="admin_user_detail_content" type="id" />
+    <item name="layout_admin_user_conflict" type="id" />
+    <item name="tv_admin_user_conflict_message" type="id" />
+    <item name="btn_admin_user_reload_latest" type="id" />
+    <item name="tv_admin_user_detail_uid" type="id" />
+    <item name="tv_admin_user_detail_email" type="id" />
+    <item name="tv_admin_user_detail_role" type="id" />
+    <item name="tv_admin_user_detail_status" type="id" />
+    <item name="tv_admin_user_self_notice" type="id" />
+    <item name="tv_admin_user_deleted_notice" type="id" />
+    <item name="et_admin_user_edit_name" type="id" />
+    <item name="et_admin_user_edit_location" type="id" />
+    <item name="btn_admin_user_save_profile" type="id" />
+    <item name="rg_admin_user_role" type="id" />
+    <item name="rb_admin_user_role_user" type="id" />
+    <item name="rb_admin_user_role_admin" type="id" />
+    <item name="btn_admin_user_save_role" type="id" />
+    <item name="btn_admin_user_lock" type="id" />
+    <item name="btn_admin_user_unlock" type="id" />
+    <item name="btn_admin_user_delete" type="id" />
+    <item name="btn_admin_user_restore" type="id" />
+    <item name="tv_admin_user_detail_error" type="id" />
+    <item name="layout_admin_user_detail_pending" type="id" />
+</resources>

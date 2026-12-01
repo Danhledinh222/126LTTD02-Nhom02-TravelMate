@@ -6,8 +6,6 @@ namespace TravelMate.Api.Data;
 /// <summary>DbContext chính của TravelMate kết nối SQL Server qua EF Core.</summary>
 public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) : DbContext(options)
 {
-    private const string FirebaseUidCollation = "Latin1_General_100_BIN2";
-
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<TripStop> TripStops => Set<TripStop>();
@@ -25,7 +23,7 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.HasKey(u => u.Uid);
             entity.Property(u => u.Uid)
                 .HasMaxLength(128)
-                .UseCollation(FirebaseUidCollation)
+                .UseCollation(ExactUserQueries.BinaryCollation)
                 .ValueGeneratedNever();
             entity.Property(u => u.Email).HasMaxLength(256).IsRequired();
             entity.Property(u => u.Name).HasMaxLength(150).IsRequired();
@@ -33,8 +31,16 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(u => u.IsLocked).HasDefaultValue(false);
             entity.Property(u => u.Location).HasMaxLength(200);
             entity.Property(u => u.AvatarUrl).HasMaxLength(500);
-            entity.Property(u => u.UpdatedAt).IsConcurrencyToken();
+            entity.Property(u => u.DeletedAt)
+                .HasConversion(
+                    value => value,
+                    value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null);
+            entity.Property(u => u.UpdatedAt)
+                .IsConcurrencyToken()
+                // SQL stores UTC ticks without DateTime.Kind; restore it for round-trip API versions.
+                .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
             entity.HasIndex(u => u.Email);
+            entity.HasIndex(u => new { u.DeletedAt, u.IsLocked });
         });
 
         modelBuilder.Entity<Trip>(entity =>
@@ -44,7 +50,7 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(t => t.Id).ValueGeneratedNever();
             entity.Property(t => t.OwnerUid)
                 .HasMaxLength(128)
-                .UseCollation(FirebaseUidCollation)
+                .UseCollation(ExactUserQueries.BinaryCollation)
                 .IsRequired();
             entity.Property(t => t.Name).HasMaxLength(200).IsRequired();
             entity.Property(t => t.DestinationId).HasMaxLength(100).IsRequired();

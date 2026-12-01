@@ -20,9 +20,8 @@ public sealed class TripService(
     {
         ownerUid = ValidateOwnerUid(ownerUid);
 
-        var trips = await db.Trips
+        var trips = await db.OwnedTrips(ownerUid)
             .AsNoTracking()
-            .Where(t => t.OwnerUid == ownerUid)
             .OrderByDescending(t => t.UpdatedAt)
             .ToListAsync(cancellationToken);
 
@@ -33,11 +32,11 @@ public sealed class TripService(
     {
         ownerUid = ValidateOwnerUid(ownerUid);
 
-        var trip = await db.Trips
+        var trip = await db.OwnedTrips(ownerUid)
             .AsNoTracking()
             .Include(t => t.Stops)
             .Include(t => t.Expenses)
-            .FirstOrDefaultAsync(t => t.Id == tripId && t.OwnerUid == ownerUid, cancellationToken)
+            .FirstOrDefaultAsync(t => t.Id == tripId, cancellationToken)
             ?? throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy chuyến đi.");
 
         return TripMapper.ToResponse(trip);
@@ -48,9 +47,17 @@ public sealed class TripService(
         ownerUid = ValidateOwnerUid(ownerUid);
         ValidateRequest(request);
 
-        var userExists = await db.Users.AnyAsync(u => u.Uid == ownerUid, cancellationToken);
-        if (!userExists)
+        var candidates = await db.WithExactUid(ownerUid)
+            .AsNoTracking()
+            .Select(u => new { u.Uid, u.IsLocked, u.DeletedAt })
+            .ToListAsync(cancellationToken);
+        var owner = candidates.SingleOrDefault(u => string.Equals(u.Uid, ownerUid, StringComparison.Ordinal));
+        if (owner is null)
             throw new AppServiceException(StatusCodes.Status400BadRequest, "Chưa đồng bộ tài khoản", "Hãy gọi POST /api/auth/login trước.");
+        if (owner.DeletedAt is not null)
+            throw new AppServiceException(StatusCodes.Status403Forbidden, "Tài khoản đã bị xóa", "Tài khoản này đã bị quản trị viên xóa.");
+        if (owner.IsLocked)
+            throw new AppServiceException(StatusCodes.Status403Forbidden, "Tài khoản bị khóa", "Tài khoản này đã bị quản trị viên khóa.");
 
         var tripId = Guid.NewGuid();
         var (stops, stopIdMap) = CreateStopsForNewTrip(tripId, request.Stops);
@@ -90,10 +97,10 @@ public sealed class TripService(
         ownerUid = ValidateOwnerUid(ownerUid);
         ValidateRequest(request);
 
-        var trip = await db.Trips
+        var trip = await db.OwnedTrips(ownerUid)
             .Include(t => t.Stops)
             .Include(t => t.Expenses)
-            .FirstOrDefaultAsync(t => t.Id == tripId && t.OwnerUid == ownerUid, cancellationToken)
+            .FirstOrDefaultAsync(t => t.Id == tripId, cancellationToken)
             ?? throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy chuyến đi.");
 
         var previousUrls = CollectTripImageUrls(trip);
@@ -125,7 +132,7 @@ public sealed class TripService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            var exists = await db.Trips.AsNoTracking().AnyAsync(t => t.Id == tripId && t.OwnerUid == ownerUid, CancellationToken.None);
+            var exists = await db.OwnedTrips(ownerUid).AsNoTracking().AnyAsync(t => t.Id == tripId, CancellationToken.None);
             if (!exists)
                 throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy chuyến đi.");
             throw new AppServiceException(StatusCodes.Status409Conflict, "Xung đột cập nhật", "Chuyến đi vừa được cập nhật đồng thời, vui lòng thử lại.");
@@ -145,9 +152,9 @@ public sealed class TripService(
     {
         ownerUid = ValidateOwnerUid(ownerUid);
 
-        var trip = await db.Trips
+        var trip = await db.OwnedTrips(ownerUid)
             .Include(t => t.Stops)
-            .FirstOrDefaultAsync(t => t.Id == tripId && t.OwnerUid == ownerUid, cancellationToken)
+            .FirstOrDefaultAsync(t => t.Id == tripId, cancellationToken)
             ?? throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy chuyến đi.");
 
         var imageUrls = CollectTripImageUrls(trip);

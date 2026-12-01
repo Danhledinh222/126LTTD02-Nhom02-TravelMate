@@ -12,8 +12,10 @@ public sealed class AdminOverviewService(TravelMateDbContext db) : IAdminOvervie
 
     public async Task<AdminOverviewResponse> GetOverviewAsync(CancellationToken cancellationToken = default)
     {
-        var userCount = await db.Users.AsNoTracking().CountAsync(cancellationToken);
-        var lockedUserCount = await db.Users.AsNoTracking().CountAsync(u => u.IsLocked, cancellationToken);
+        var userCount = await db.Users.AsNoTracking()
+            .CountAsync(u => u.DeletedAt == null, cancellationToken);
+        var lockedUserCount = await db.Users.AsNoTracking()
+            .CountAsync(u => u.DeletedAt == null && u.IsLocked, cancellationToken);
         var categoryCounts = await db.ActivePlaces.AsNoTracking()
             .GroupBy(p => p.Category)
             .Select(g => new { Category = g.Key, Count = g.Count() })
