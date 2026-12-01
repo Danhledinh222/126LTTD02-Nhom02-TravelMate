@@ -34,7 +34,7 @@ public sealed class PlannerService(TravelMateDbContext db, IGeminiClient geminiC
 
         // There is no separate Regions table; the public catalog is the authority for region IDs.
         var regionId = request.RegionId.Trim();
-        var region = db.Places.AsNoTracking().Where(p => p.RegionId == regionId);
+        var region = db.ActivePlaces.AsNoTracking().Where(p => p.RegionId == regionId);
         var categories = request.Interests.Length == 0 ? CategoryCodes : request.Interests;
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var places = await region
@@ -55,9 +55,21 @@ public sealed class PlannerService(TravelMateDbContext db, IGeminiClient geminiC
         var candidates = places.Select(p => new PlannerCandidate(p.Id, p.Name, p.Category)).ToArray();
         var proposedStops = await geminiClient.GenerateAsync(preferences, candidates, cancellationToken);
 
-        var catalog = places.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        if (proposedStops.Count == 0 || proposedStops.Count > Math.Min(catalog.Count, preferences.Days * PlannerPreferences.MaxStopsPerDay))
+        if (proposedStops.Count == 0 || proposedStops.Count > Math.Min(candidates.Length, preferences.Days * PlannerPreferences.MaxStopsPerDay))
             throw GeminiClient.BadGateway();
+
+        // A catalog editor can hide or change a candidate while the external call is in flight.
+        // Re-read only the proposed IDs from the original candidates; never return a stale snapshot.
+        var selectedIds = proposedStops.Select(s => s.PlaceId).Distinct(StringComparer.Ordinal).ToArray();
+        var sentIds = candidates.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        if (selectedIds.Any(id => !sentIds.Contains(id))) throw GeminiClient.BadGateway();
+        var current = await region.Where(p => selectedIds.Contains(p.Id) && categories.Contains(p.Category) &&
+                p.VerifiedOn > DateOnly.MinValue && p.VerifiedOn <= today && p.SourceUrl.StartsWith("https://"))
+            .ToListAsync(cancellationToken);
+        var catalog = current.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        if (catalog.Count != selectedIds.Length)
+            throw new AppServiceException(StatusCodes.Status422UnprocessableEntity, "Danh mục đã thay đổi",
+                "Địa điểm được chọn không còn phù hợp. Hãy tạo lại lịch trình.");
 
         var resolved = new List<PlannerStopResponse>(proposedStops.Count);
         var seenPlaces = new HashSet<string>(StringComparer.Ordinal);

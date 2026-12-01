@@ -41,6 +41,7 @@ public abstract class AuthenticatedApiTestBase : IAsyncLifetime
                     services.AddDbContext<TravelMateDbContext>(options => options.UseSqlite(_connection));
                     services.RemoveAll<ICloudinaryService>();
                     services.AddSingleton<ICloudinaryService>(FakeCloudinary);
+                    ConfigureTestServices(services);
                 });
             });
 
@@ -59,6 +60,10 @@ public abstract class AuthenticatedApiTestBase : IAsyncLifetime
         await _factory.DisposeAsync();
         await _connection.DisposeAsync();
     }
+
+    protected virtual void ConfigureTestServices(IServiceCollection services) { }
+
+    protected IServiceScope CreateScope() => _factory.Services.CreateScope();
 
     protected async Task<HttpResponseMessage> SendJsonAsync(HttpMethod method, string path, string uid, string jsonBody)
     {

@@ -15,12 +15,18 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         if (exception is AppServiceException appEx)
         {
             httpContext.Response.StatusCode = appEx.StatusCode;
-            await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
+            var problem = new ProblemDetails
             {
                 Status = appEx.StatusCode,
                 Title  = appEx.Title,
                 Detail = appEx.Message
-            }, cancellationToken);
+            };
+            if (appEx.Extensions is not null)
+            {
+                foreach (var (key, value) in appEx.Extensions)
+                    problem.Extensions[key] = value;
+            }
+            await httpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
             return true;
         }
 

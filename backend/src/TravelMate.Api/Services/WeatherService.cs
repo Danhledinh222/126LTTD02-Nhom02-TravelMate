@@ -63,7 +63,7 @@ public sealed class WeatherService(
                     "Mã địa điểm không hợp lệ.");
             }
 
-            var placeCoords = await db.Places
+            var placeCoords = await db.ActivePlaces
                 .AsNoTracking()
                 .Where(p => p.Id == trimmedPlaceId)
                 .Select(p => new { p.Latitude, p.Longitude })

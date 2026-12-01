@@ -20,11 +20,25 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
         ArgumentNullException.ThrowIfNull(request);
 
         var (page, pageSize) = ValidatePagination(request.Page, request.PageSize);
+        var query = ApplyListFilters(db.ActivePlaces.AsNoTracking(), request);
+        var rows = await query
+            .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize + 1)
+            .Select(p => ToResponse(p, null))
+            .ToListAsync(cancellationToken);
+
+        var hasMore = rows.Count > pageSize;
+        var items = hasMore ? rows.GetRange(0, pageSize) : rows;
+        return new PlacePageResponse(items, page, pageSize, hasMore);
+    }
+
+    internal static IQueryable<Place> ApplyListFilters(IQueryable<Place> query, PlaceListRequest request)
+    {
         var regionId = NormalizeOptionalFilter(request.RegionId, 100, "Mã khu vực");
         var category = NormalizeOptionalFilter(request.Category, 64, "Mã danh mục");
         var rawQuery = NormalizeOptionalFilter(request.Q, 120, "Từ khóa tìm kiếm");
-
-        var query = db.Places.AsNoTracking();
 
         if (regionId is not null)
         {
@@ -50,18 +64,7 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
             }
         }
 
-        var skip = (page - 1) * pageSize;
-        var rows = await query
-            .OrderBy(p => p.Name)
-            .ThenBy(p => p.Id)
-            .Skip(skip)
-            .Take(pageSize + 1)
-            .Select(p => ToResponse(p, null))
-            .ToListAsync(cancellationToken);
-
-        var hasMore = rows.Count > pageSize;
-        var items = hasMore ? rows.GetRange(0, pageSize) : rows;
-        return new PlacePageResponse(items, page, pageSize, hasMore);
+        return query;
     }
 
     public async Task<PlaceResponse> GetByIdAsync(string id, CancellationToken cancellationToken = default)
@@ -70,7 +73,7 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
         if (string.IsNullOrEmpty(trimmedId) || trimmedId.Length > 120)
             throw new AppServiceException(StatusCodes.Status400BadRequest, "Dữ liệu không hợp lệ", "Mã địa điểm không hợp lệ.");
 
-        var place = await db.Places
+        var place = await db.ActivePlaces
             .AsNoTracking()
             .Where(p => p.Id == trimmedId)
             .Select(p => ToResponse(p, null))
@@ -82,7 +85,7 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
 
     public async Task<IReadOnlyList<PlaceRegionResponse>> GetRegionsAsync(CancellationToken cancellationToken = default)
     {
-        return await db.Places
+        return await db.ActivePlaces
             .AsNoTracking()
             .Select(p => new { p.RegionId, p.RegionName, p.CountryCode })
             .Distinct()
@@ -128,7 +131,7 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
         var minLat = Math.Max(-90.0, latitude - latDelta);
         var maxLat = Math.Min(90.0, latitude + latDelta);
 
-        var query = db.Places
+        var query = db.ActivePlaces
             .AsNoTracking()
             .Where(p => p.Latitude >= minLat && p.Latitude <= maxLat);
 
@@ -187,7 +190,7 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
         return new PlacePageResponse(items, page, pageSize, hasMore);
     }
 
-    private static (int Page, int PageSize) ValidatePagination(int? requestedPage, int? requestedPageSize)
+    internal static (int Page, int PageSize) ValidatePagination(int? requestedPage, int? requestedPageSize)
     {
         var page = requestedPage ?? PlacePageRequest.DefaultPage;
         var pageSize = requestedPageSize ?? PlacePageRequest.DefaultPageSize;

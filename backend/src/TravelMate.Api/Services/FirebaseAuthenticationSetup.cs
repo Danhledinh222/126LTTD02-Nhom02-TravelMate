@@ -20,6 +20,11 @@ public static class FirebaseAuthenticationSetup
                                 && !string.Equals(projectId, "your-firebase-project-id", StringComparison.Ordinal)
                                 && projectId.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
 
+        // Pin provisioning to the same project as JWT validation at startup (including config reloads).
+        // DevAuth may be used with a test stub, but must never authorize writes to real Firebase.
+        services.AddSingleton<Interfaces.IFirebaseUserProvisioner>(_ => new FirebaseUserProvisioner(
+            hasValidProjectId ? projectId : null, Google.Apis.Auth.OAuth2.GoogleCredential.GetApplicationDefaultAsync));
+
         if (!hasValidProjectId)
         {
             if (environment.IsDevelopment() && allowDevAuth)

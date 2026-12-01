@@ -45,6 +45,8 @@ Run all commands from the repository root (`powershell` 5.1+ or `pwsh`).
 
 ### 1. Ensure database schema is migrated
 
+Pause import jobs for rollout. Apply the latest EF migrations, including `ProtectAdminManagedPlaces`, then deploy the updated API to all admin writers before resuming imports with the new script. Older API versions do not mark content edits, and older importers neither honor that mark nor refuse pruning.
+
 ```powershell
 cd backend
 dotnet tool restore
@@ -74,25 +76,32 @@ Apply changes to the default LocalDB target (`$env:ConnectionStrings__TravelMate
 powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/import-places.ps1
 ```
 
-Target a custom connection string or prune rows not present in `places.json` (`-PruneMissing`):
+Use `-ConnectionString` to target a different database, or `-CatalogPath` to select a different validated JSON file.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/import-places.ps1 `
-  -ConnectionString "Server=(localdb)\MSSQLLocalDB;Database=TravelMateDb;Integrated Security=True;TrustServerCertificate=True" `
-  -PruneMissing
-```
+#### What happens to existing places?
+
+| Place in SQL | Result on import |
+|---|---|
+| ID absent from the file | Left alone. Never deleted or hidden. |
+| Inserted by this importer, not content-edited by an admin | Updated only when file content differs. Visibility is always preserved. |
+| Created or content-edited through the admin API | Skipped, even if the file contains its exact ID. Neither content nor version changes. |
+| Already present when `ProtectAdminManagedPlaces` was applied, or inserted directly into SQL with defaults | Protected by default, including old catalog imports. Their prior ownership cannot be established automatically. |
+
+`IsAdminManaged` is a content-write guard, **not** proof of origin. The importer inserts new rows with the flag off. Admin creation and content edits set it on; changing only visibility does not transfer content ownership. For direct SQL maintenance, set the flag on in the same transaction as any content override. Do not bulk clear it based on IDs, prefixes, or current file membership.
+
+**Remove `-PruneMissing` from deployment jobs.** The legacy switch now fails before connecting, including with `-DryRun`. To retire a place, review that individual row and explicitly hide it through the admin interface.
 
 #### Importer Guarantees
 
 - **Pre-flight validation:** Runs `validate-catalog.ps1` before opening a database transaction.
-- **Single-transaction atomicity:** All `SELECT`, `INSERT`, `UPDATE`, and optional `DELETE` (`-PruneMissing`) statements execute inside one `SqlTransaction`; any schema/constraint/parameter error rolls back the entire batch.
-- **Idempotency:** Compares incoming rows against existing `dbo.Places` values (including exact binary comparison on `nvarchar` columns so Vietnamese accent/case drift is detected regardless of SQL collation) so repeated runs report `0 inserted, 0 updated, <N> unchanged, 0 pruned` when no data changed.
+- **Single-transaction atomicity:** Ownership checks, inserts, and eligible updates run inside one `SqlTransaction`; any error rolls back the batch. The ownership decision is made under an update lock so a concurrent admin edit cannot be silently overwritten.
+- **Idempotency:** The importer compares eligible file content, including exact binary comparison for Vietnamese accent/case differences. Only changed rows are updated and get a new version. Results report `Inserted`, `Updated`, `Unchanged`, and `SkippedAdminManaged` for the input rows; the legacy `Pruned` counter is always zero.
 - **Search normalization parity:** Computes `NormalizedName`, `NormalizedRegionName`, and `NormalizedDescription` using the exact `FormD` diacritic-stripping and Vietnamese `Đ`/`đ` -> `d` mapping as `PlaceSearchText.Normalize` in `backend/src/TravelMate.Api/Entities/Place.cs`.
 - **Dynamic schema inspection:** Reads `INFORMATION_SCHEMA.COLUMNS` and `sys.columns` to adapt to nullable/defaulted/computed columns and fail fast if an unmapped `NOT NULL` column without a default exists.
 
 ### 4. Disposable LocalDB Smoke Test
 
-Runs validation, EF Core migrations, dry-run rollback, initial import, idempotent re-import, drift repair, `-PruneMissing`, dynamic schema adaptation probes, mid-batch transaction rollback, and live `/api/places` endpoint assertions against an isolated temporary LocalDB instance and API process (without touching `TravelMateDb`, `(localdb)\MSSQLLocalDB`, or port `5118`):
+Runs EF Core migrations on a populated test table, dry-run rollback, idempotent re-import, file-managed drift repair, prune refusal, schema and rollback checks, and live public/admin API requests. It verifies that both dry-run and committed imports preserve admin-created and admin-edited content on exact ID collisions. The temporary LocalDB instance and API process do not use `TravelMateDb`, `(localdb)\MSSQLLocalDB`, or port `5118`:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-places-catalog.ps1

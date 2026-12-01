@@ -13,6 +13,7 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
     public DbSet<TripStop> TripStops => Set<TripStop>();
     public DbSet<TripExpense> TripExpenses => Set<TripExpense>();
     public DbSet<Place> Places => Set<Place>();
+    internal IQueryable<Place> ActivePlaces => Places.Where(p => !p.IsHidden);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -135,6 +136,13 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(p => p.NormalizedName).HasMaxLength(200).IsRequired();
             entity.Property(p => p.NormalizedRegionName).HasMaxLength(200).IsRequired();
             entity.Property(p => p.NormalizedDescription).HasMaxLength(4000).IsRequired();
+            entity.Property(p => p.IsAdminManaged).HasDefaultValue(true);
+            entity.Property(p => p.IsHidden).HasDefaultValue(false);
+            entity.Property(p => p.UpdatedAt)
+                .IsConcurrencyToken()
+                // SQL stores UTC ticks without DateTime.Kind; restore it for round-trip API versions.
+                .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc))
+                .HasDefaultValueSql(Database.IsSqlServer() ? "GETUTCDATE()" : "CURRENT_TIMESTAMP");
 
             entity.HasIndex(p => new { p.RegionId, p.Category, p.Id });
             entity.HasIndex(p => p.Category);

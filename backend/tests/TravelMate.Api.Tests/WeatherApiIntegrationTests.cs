@@ -115,6 +115,21 @@ public sealed class WeatherApiIntegrationTests : IAsyncLifetime
         await db.SaveChangesAsync();
     }
 
+    [Theory]
+    [InlineData("current")]
+    [InlineData("forecast")]
+    public async Task HiddenPlaceId_IsNotPubliclyResolvable(string action)
+    {
+        await SeedPlaceAsync();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+        var place = await db.Places.SingleAsync();
+        place.IsHidden = true;
+        await db.SaveChangesAsync();
+        using var response = await _client.PostAsJsonAsync($"/api/weather/{action}", new { placeId = place.Id });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Fact]
     public async Task AnonymousCurrentAndForecast_AcceptPlaceIdAndCoordinates_WithFixedUpstreamRoutesAndNoPersistence()
     {

@@ -214,7 +214,7 @@ public static class TripRequestValidator
             && TimeOnly.TryParseExact(trimmed, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
     }
 
-    private static bool IsValidPublicHttpsUrl(string value)
+    internal static bool IsValidPublicHttpsUrl(string value)
     {
         var trimmed = value.Trim();
         if (trimmed.Length == 0 || trimmed.Length > MaxUrlLength)

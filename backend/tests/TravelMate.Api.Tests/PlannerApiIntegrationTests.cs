@@ -102,6 +102,25 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PlaceHiddenDuringGeneration_IsNotReturnedFromAnEarlierSnapshot()
+    {
+        await StartAsync();
+        _reply = async token =>
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            var place = await db.Places.SingleAsync(p => p.Id == FirstPlaceId, token);
+            place.IsHidden = true;
+            await db.SaveChangesAsync(token);
+            return GeminiStops(ValidStops);
+        };
+
+        using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput(["beach"]));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Single(_requests);
+    }
+
+    [Fact]
     public async Task AnonymousGenerate_ReturnsFullVerifiedCatalogPlaces_WithoutPersistingADraft()
     {
         await StartAsync();
