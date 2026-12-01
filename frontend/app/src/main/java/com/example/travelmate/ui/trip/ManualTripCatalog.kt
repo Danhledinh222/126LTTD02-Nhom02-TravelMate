@@ -108,7 +108,7 @@ internal fun List<TripStop>.plannedCostTotal(): Long? =
 
 /** Explicit local identity prevents older draft/Room readers from treating a custom title as a legacy place. */
 internal fun TripStop.withLocalPlaceIdentity(): TripStop =
-    if (!placeId.isNullOrBlank()) this else copy(placeId = if (id.startsWith("custom_")) id else "custom_$id")
+    if (placeId == stablePlaceId) this else copy(placeId = stablePlaceId)
 
 /** Assign times only to newly picked suggestions, keeping custom and previously edited times intact. */
 internal fun List<TripStop>.scheduleNewStops(ids: Set<String>, days: Int): List<TripStop> {

@@ -667,7 +667,8 @@ class TripRepository internal constructor(
                     }
                     return@execute
                 }
-                val updated = normalizeTripForServer(transform(current))
+                // Local stop IDs can predate UUIDs; visits, expenses and memories reference those exact IDs.
+                val updated = transform(current)
                 val validationError = TripStore.validationError(updated)
                 if (validationError != null) {
                     deliverIfSameSession(null) { onResult(RemoteOpResult.Error(validationError)) }

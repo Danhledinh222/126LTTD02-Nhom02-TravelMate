@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using TravelMate.Api.Authorization;
 using TravelMate.Api.Data;
 using TravelMate.Api.Middleware;
 using TravelMate.Api.Services;
@@ -15,6 +17,12 @@ var connectionString = builder.Configuration.GetConnectionString("TravelMate")
 
 builder.Services.AddDbContext<TravelMateDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddFirebaseAuthentication(builder.Configuration, builder.Environment);
+builder.Services.AddAuthorizationBuilder().AddPolicy(AdminRequirement.PolicyName, policy =>
+    policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement()));
+builder.Services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
+builder.Services.AddScoped<IAdminOverviewService, AdminOverviewService>();
+builder.Services.AddScoped<AdminPlaceService>();
+builder.Services.AddScoped<AdminUserService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITripService, TripService>();
 builder.Services.AddScoped<IPlaceService, PlaceService>();

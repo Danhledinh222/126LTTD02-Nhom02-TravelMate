@@ -146,6 +146,8 @@ class ExploreFragment : BaseFragment<FragmentExploreBinding>(FragmentExploreBind
             TripImages.load(card.findViewById(R.id.explore_trend_image), place.imageUrl, R.drawable.bg_place_placeholder, 600)
             card.findViewById<TextView>(R.id.explore_trend_name).text = place.name
             card.findViewById<TextView>(R.id.explore_trend_meta).text = place.regionName
+            card.findViewById<TextView>(R.id.explore_trend_category).text =
+                com.example.travelmate.ui.map.CatalogMapData.categoryLabel(place.category)
             WeatherUi.bindBadge(card.findViewById(R.id.weather_explore_trend), place)
             card.findViewById<ImageView>(R.id.explore_trend_save).also { save ->
                 bindFavorite(save, place)

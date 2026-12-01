@@ -102,8 +102,10 @@ class ProfileRepository internal constructor(
 
     fun isFirebaseSessionActive(): Boolean = currentFirebaseUid() != null
 
+    internal val storageScopeKey get() = scopeKey ?: tripRepository.storageScopeKey
+
     internal fun isScopeCurrent(): Boolean {
-        val key = scopeKey ?: return true
+        val key = storageScopeKey ?: return tripRepository.isScopeCurrent()
         val identity = activeSession()?.activeIdentity() ?: FirebaseSession.Identity.SignedOut
         return TripScope.matches(key, identity)
     }
@@ -125,30 +127,28 @@ class ProfileRepository internal constructor(
         )
     }
 
-    fun name(): String = withProfiles { accountKey ->
+    fun name(): String = withProfiles(DEFAULT_NAME) { accountKey ->
         authRepository.currentName()?.takeIf { it.isNotBlank() }
             ?: userProfileDao.find(accountKey)?.name?.takeIf { it.isNotBlank() }
             ?: DEFAULT_NAME
     }
 
-    fun email(): String = tripRepository.runOnIo {
-        authRepository.currentEmail().orEmpty()
-    }
+    fun email(): String = withProfiles("") { authRepository.currentEmail().orEmpty() }
 
-    fun location(): String = withProfiles { accountKey ->
+    fun location(): String = withProfiles("") { accountKey ->
         userProfileDao.find(accountKey)?.location?.takeIf { it.isNotBlank() }
             ?: authRepository.currentLocation().orEmpty()
     }
 
-    fun avatarUri(): String? = withProfiles { accountKey ->
+    fun avatarUri(): String? = withProfiles(null) { accountKey ->
         userProfileDao.find(accountKey)?.avatarUri?.trim()?.takeIf { it.isNotEmpty() }
             ?: authRepository.currentAvatarUrl()
     }
 
     /** Đồng bộ bản ghi hồ sơ trả về từ backend vào Room theo đúng UID đang hoạt động. */
     internal fun mirrorBackendUser(user: TravelMateApiClient.BackendUser) {
-        val uid = user.uid.trim()
-        if (uid.isEmpty()) return
+        val uid = user.uid
+        if (uid.isBlank() || uid != uid.trim() || uid.length > 128) return
         tripRepository.runOnIo {
             if (!isSessionValid(uid)) return@runOnIo
             upsertMirroredProfile(uid, user)
@@ -160,7 +160,8 @@ class ProfileRepository internal constructor(
         val expectedUid = currentFirebaseUid()
         if (expectedUid == null || !isScopeCurrent()) {
             deliverOnMain {
-                onComplete(ProfileOpResult.Success(name(), location(), avatarUri()))
+                if (!isScopeCurrent()) onComplete(ProfileOpResult.Error("Phiên đăng nhập đã thay đổi.", isUnauthorized = true))
+                else onComplete(ProfileOpResult.Success(name(), location(), avatarUri()))
             }
             return
         }
@@ -430,7 +431,7 @@ class ProfileRepository internal constructor(
     }
 
     private fun saveProfileLocalInternal(trimmedName: String, trimmedLocation: String, avatarUri: String?): Boolean =
-        withProfiles { accountKey ->
+        withProfiles(false) { accountKey ->
             database.runInTransaction(Callable {
                 if (authRepository.isSignedIn() && !authRepository.updateCurrentName(trimmedName)) {
                     return@Callable false
@@ -498,13 +499,14 @@ class ProfileRepository internal constructor(
         }
     }
 
-    fun interests(): Set<String> = withProfiles { accountKey ->
-        decodeSelection(userProfileDao.find(accountKey)?.interestsJson, INTERESTS)
+    fun interests(): Set<String> = withProfiles(emptySet()) { accountKey ->
+        // Categories are choices, not a claim that this person selected every interest.
+        decodeSelection(userProfileDao.find(accountKey)?.interestsJson, INTERESTS, defaultValues = emptySet())
     }
 
     fun saveInterests(values: Set<String>) {
         val encoded = encodeSelection(values, INTERESTS)
-        withProfiles { accountKey ->
+        withProfiles(Unit) { accountKey ->
             database.runInTransaction {
                 val existing = userProfileDao.find(accountKey)
                 userProfileDao.upsert(
@@ -523,13 +525,13 @@ class ProfileRepository internal constructor(
         }
     }
 
-    fun notifications(): Set<String> = withProfiles { accountKey ->
+    fun notifications(): Set<String> = withProfiles(emptySet()) { accountKey ->
         decodeSelection(userProfileDao.find(accountKey)?.notificationsJson, NOTIFICATIONS)
     }
 
     fun saveNotifications(values: Set<String>) {
         val encoded = encodeSelection(values, NOTIFICATIONS)
-        withProfiles { accountKey ->
+        withProfiles(Unit) { accountKey ->
             database.runInTransaction {
                 val existing = userProfileDao.find(accountKey)
                 userProfileDao.upsert(
@@ -548,13 +550,13 @@ class ProfileRepository internal constructor(
         }
     }
 
-    fun locale(): String = withProfiles { accountKey ->
+    fun locale(): String = withProfiles(DEFAULT_LOCALE) { accountKey ->
         userProfileDao.find(accountKey)?.locale?.takeIf { it == "vi" || it == "en" } ?: DEFAULT_LOCALE
     }
 
     fun setLocale(locale: String) {
         if (locale !in setOf("vi", "en")) return
-        withProfiles { accountKey ->
+        withProfiles(Unit) { accountKey ->
             database.runInTransaction {
                 val existing = userProfileDao.find(accountKey)
                 userProfileDao.upsert(
@@ -574,6 +576,7 @@ class ProfileRepository internal constructor(
     }
 
     fun dashboard(): Dashboard = tripRepository.runOnIo {
+        if (!isScopeCurrent()) return@runOnIo emptyDashboard()
         // Only persisted trips are personal history, including any genuinely saved legacy trips.
         val trips = tripRepository.allTrips()
         val today = TripHistoryData.today()
@@ -591,10 +594,17 @@ class ProfileRepository internal constructor(
             completed = completed,
             upcoming = upcoming,
             savedCatalogIds = destinationRepository.savedCatalogIds()
-        )
+        ).takeIf { isScopeCurrent() } ?: emptyDashboard()
     }
 
-    private fun <T> withProfiles(block: (String) -> T): T = tripRepository.runOnIo {
+    private fun emptyDashboard() = Dashboard(
+        name = DEFAULT_NAME, location = "", avatarUri = null, isAdmin = false, interests = emptySet(),
+        reviews = emptyList(), saved = emptyList(), visited = emptyList(), tripCount = 0,
+        completed = emptyList(), upcoming = emptyList()
+    )
+
+    private fun <T> withProfiles(unavailable: T, block: (String) -> T): T = tripRepository.runOnIo {
+        if (!isScopeCurrent()) return@runOnIo unavailable
         legacyImporter.importIfNeeded(
             LegacyPreferencesImporter.Source.AUTH,
             LegacyPreferencesImporter.Source.PROFILE
@@ -602,20 +612,20 @@ class ProfileRepository internal constructor(
         val accountKey = authRepository.currentFirebaseUid()
             ?: authRepository.currentEmail()
             ?: GUEST_ACCOUNT_KEY
-        block(accountKey)
+        if (isScopeCurrent()) block(accountKey) else unavailable
     }
 
     private fun encodeSelection(values: Set<String>, allowed: Set<String>): String =
         JSONArray(values.intersect(allowed).sorted()).toString()
 
-    private fun decodeSelection(json: String?, defaultValues: Set<String>): Set<String> {
+    private fun decodeSelection(json: String?, allowed: Set<String>, defaultValues: Set<String> = allowed): Set<String> {
         if (json == null) return defaultValues.toMutableSet()
         return runCatching {
             val array = JSONArray(json)
             val result = linkedSetOf<String>()
             for (index in 0 until array.length()) {
                 val value = array.optString(index)
-                if (value in defaultValues) result.add(value)
+                if (value in allowed) result.add(value)
             }
             result
         }.getOrDefault(defaultValues.toMutableSet())

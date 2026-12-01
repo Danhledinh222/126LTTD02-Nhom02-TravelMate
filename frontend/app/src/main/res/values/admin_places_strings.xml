@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_places_entry_title">Quản lý danh mục địa điểm</string>
+    <string name="admin_places_entry_desc">Xem, tìm kiếm, thêm mới, chỉnh sửa và ẩn/khôi phục các địa điểm đã xác minh trên máy chủ.</string>
+    <string name="admin_places_open_button">Quản lý địa điểm</string>
+
+    <string name="admin_places_title">Quản lý địa điểm</string>
+    <string name="admin_places_add">+ Thêm địa điểm</string>
+    <string name="admin_places_search_hint">Tìm theo tên, mô tả hoặc khu vực</string>
+    <string name="admin_places_search_action">Tìm</string>
+
+    <string name="admin_places_filter_visibility">Trạng thái hiển thị</string>
+    <string name="admin_places_row_details">%1$s · %2$s</string>
+    <string name="admin_places_visibility_pending">Đang cập nhật trạng thái hiển thị…</string>
+    <string name="admin_places_filter_vis_all">Tất cả</string>
+    <string name="admin_places_filter_vis_active">Đang hiển thị</string>
+    <string name="admin_places_filter_vis_hidden">Đã ẩn</string>
+
+    <string name="admin_places_filter_cat_all">Tất cả</string>
+    <string name="admin_places_filter_cat_beach">Biển</string>
+    <string name="admin_places_filter_cat_nature">Thiên nhiên</string>
+    <string name="admin_places_filter_cat_food">Ẩm thực</string>
+    <string name="admin_places_filter_cat_culture">Văn hóa</string>
+
+    <string name="admin_places_loading">Đang tải danh sách địa điểm…</string>
+    <string name="admin_places_load_error">Không thể tải danh sách địa điểm từ máy chủ.</string>
+    <string name="admin_places_empty">Không tìm thấy địa điểm nào phù hợp.</string>
+    <string name="admin_places_load_more">Tải thêm</string>
+
+    <string name="admin_places_badge_active">Đang hiển thị</string>
+    <string name="admin_places_badge_hidden">Đã ẩn</string>
+    <string name="admin_places_edit">Sửa</string>
+    <string name="admin_places_hide">Ẩn</string>
+    <string name="admin_places_restore">Khôi phục</string>
+
+    <string name="admin_places_confirm_hide_title">Xác nhận ẩn địa điểm</string>
+    <string name="admin_places_confirm_hide_message">Địa điểm \"%1$s\" sẽ bị ẩn khỏi danh mục khám phá của người dùng. Bạn có muốn tiếp tục?</string>
+    <string name="admin_places_confirm_restore_title">Xác nhận khôi phục địa điểm</string>
+    <string name="admin_places_confirm_restore_message">Địa điểm \"%1$s\" sẽ được hiển thị lại trong danh mục khám phá của người dùng. Bạn có muốn tiếp tục?</string>
+    <string name="admin_places_visibility_updated">Đã cập nhật trạng thái hiển thị của địa điểm.</string>
+    <string name="admin_places_visibility_error">Không thể cập nhật trạng thái hiển thị. Vui lòng thử lại.</string>
+    <string name="admin_places_not_found">Địa điểm này không còn tồn tại trên máy chủ.</string>
+    <string name="admin_places_version_conflict_reloaded">Dữ liệu địa điểm đã thay đổi ở phiên khác. Vui lòng kiểm tra danh sách vừa được tải lại trước khi thao tác.</string>
+
+    <string name="admin_place_form_create_title">Thêm địa điểm</string>
+    <string name="admin_place_form_edit_title">Chỉnh sửa địa điểm</string>
+    <string name="admin_place_form_loading">Đang tải thông tin địa điểm…</string>
+    <string name="admin_place_form_load_error">Không thể tải thông tin địa điểm từ máy chủ.</string>
+    <string name="admin_place_form_pending">Đang lưu địa điểm lên máy chủ…</string>
+    <string name="admin_place_form_submit_create">Tạo địa điểm</string>
+    <string name="admin_place_form_submit_save">Lưu thay đổi</string>
+    <string name="admin_place_save_success">Đã lưu địa điểm lên máy chủ.</string>
+
+    <string name="admin_place_field_id_label">Mã địa điểm (ID)</string>
+    <string name="admin_place_field_id_hint">Tùy chọn khi tạo mới (vd: hoan_kiem)</string>
+    <string name="admin_place_field_name_label">Tên địa điểm *</string>
+    <string name="admin_place_field_name_hint">Ví dụ: Hồ Hoàn Kiếm</string>
+    <string name="admin_place_field_desc_label">Mô tả *</string>
+    <string name="admin_place_field_desc_hint">Mô tả ngắn gọn, xác thực về địa điểm</string>
+    <string name="admin_place_field_category_label">Danh mục *</string>
+    <string name="admin_place_field_region_id_label">Mã khu vực (regionId) *</string>
+    <string name="admin_place_field_region_id_hint">Ví dụ: ha_noi</string>
+    <string name="admin_place_field_region_name_label">Tên khu vực (regionName) *</string>
+    <string name="admin_place_field_region_name_hint">Ví dụ: Hà Nội</string>
+    <string name="admin_place_field_country_label">Mã quốc gia *</string>
+    <string name="admin_place_field_country_hint">VN</string>
+    <string name="admin_place_field_lat_label">Vĩ độ (latitude) *</string>
+    <string name="admin_place_field_lat_hint">Ví dụ: 21.0289</string>
+    <string name="admin_place_field_lng_label">Kinh độ (longitude) *</string>
+    <string name="admin_place_field_lng_hint">Ví dụ: 105.8525</string>
+    <string name="admin_place_field_source_url_label">URL nguồn xác minh (HTTPS) *</string>
+    <string name="admin_place_field_source_url_hint">https://...</string>
+    <string name="admin_place_field_verified_on_label">Ngày xác minh (yyyy-MM-dd) *</string>
+    <string name="admin_place_field_verified_on_hint">2026-11-30</string>
+
+    <string name="admin_place_image_section_title">Nguồn ảnh tùy chọn (nhập đủ 4 trường hoặc bỏ trống tất cả)</string>
+    <string name="admin_place_field_image_url_label">URL ảnh HTTPS</string>
+    <string name="admin_place_field_image_url_hint">https://...</string>
+    <string name="admin_place_field_image_source_url_label">URL nguồn ảnh HTTPS</string>
+    <string name="admin_place_field_image_source_url_hint">https://...</string>
+    <string name="admin_place_field_image_credit_label">Tác giả / Nguồn ảnh</string>
+    <string name="admin_place_field_image_credit_hint">Tên tác giả hoặc tổ chức</string>
+    <string name="admin_place_field_image_license_label">Giấy phép ảnh</string>
+    <string name="admin_place_field_image_license_hint">Ví dụ: CC BY-SA 4.0</string>
+
+    <string name="admin_place_conflict_message">Địa điểm đã bị thay đổi bởi quản trị viên khác. Không thể ghi đè phiên bản cũ.</string>
+    <string name="admin_place_reload_latest">Tải lại bản mới nhất</string>
+
+    <string name="admin_place_error_id">Mã địa điểm phải dài 2–120 ký tự, chỉ gồm chữ thường a-z, số, dấu gạch dưới hoặc gạch ngang.</string>
+    <string name="admin_place_error_name">Tên địa điểm không được để trống và tối đa 200 ký tự.</string>
+    <string name="admin_place_error_description">Mô tả không được để trống và tối đa 2000 ký tự.</string>
+    <string name="admin_place_error_category">Vui lòng chọn một trong 4 danh mục hợp lệ.</string>
+    <string name="admin_place_error_region_id">Mã khu vực phải dài 1–100 ký tự, chỉ gồm chữ thường a-z, số, _ hoặc -.</string>
+    <string name="admin_place_error_region_name">Tên khu vực không được để trống và tối đa 150 ký tự.</string>
+    <string name="admin_place_error_country_code">Mã quốc gia phải gồm 2 chữ cái (ví dụ: VN).</string>
+    <string name="admin_place_error_coordinates">Tọa độ phải hợp lệ (vĩ độ -90..90, kinh độ -180..180 và khác (0, 0)).</string>
+    <string name="admin_place_error_source_url">URL nguồn xác minh phải là địa chỉ HTTPS công khai hợp lệ.</string>
+    <string name="admin_place_error_verified_on">Ngày xác minh phải có dạng yyyy-MM-dd, từ 2000-01-01 đến hôm nay (UTC).</string>
+    <string name="admin_place_error_image_incomplete">Nếu cung cấp ảnh, bạn phải nhập đầy đủ cả 4 trường thông tin nguồn ảnh.</string>
+    <string name="admin_place_error_image_url">URL ảnh phải là địa chỉ HTTPS công khai hợp lệ.</string>
+    <string name="admin_place_error_image_source_url">URL nguồn ảnh phải là địa chỉ HTTPS công khai hợp lệ.</string>
+    <string name="admin_place_error_image_credit">Tác giả/nguồn ảnh tối đa 200 ký tự và không chứa ký tự điều khiển.</string>
+    <string name="admin_place_error_image_license">Giấy phép ảnh tối đa 120 ký tự và không chứa ký tự điều khiển.</string>
+
+    <string name="admin_place_error_duplicate_id">Mã địa điểm này đã tồn tại trên máy chủ.</string>
+    <string name="admin_place_error_validation">Dữ liệu địa điểm không được máy chủ chấp nhận. Vui lòng kiểm tra lại.</string>
+    <string name="admin_place_error_not_found">Không tìm thấy địa điểm trên máy chủ.</string>
+    <string name="admin_place_error_unavailable">Dịch vụ quản lý địa điểm tạm thời không khả dụng. Vui lòng thử lại.</string>
+    <string name="admin_place_error_outcome_unknown">Chưa thể xác nhận kết quả lưu. Hãy kiểm tra danh sách trước khi gửi yêu cầu mới.</string>
+    <string name="admin_place_field_https_hint">https://...</string>
+</resources>

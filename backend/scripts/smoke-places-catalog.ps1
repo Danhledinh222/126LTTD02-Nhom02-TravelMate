@@ -63,9 +63,10 @@ function Invoke-SmokeSql {
 }
 
 function Invoke-SmokeApi {
-    param([string]$Method, [string]$Path, [int]$Expected, [hashtable]$Payload = $null, [string]$Note = '')
+    param([string]$Method, [string]$Path, [int]$Expected, [hashtable]$Payload = $null, [string]$Note = '', [string]$DevUid = '')
     $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($Method), $Path)
     try {
+        if ($DevUid) { $request.Headers.Add('X-Dev-Uid', $DevUid) }
         if ($null -ne $Payload) {
             $request.Content = [System.Net.Http.StringContent]::new(($Payload | ConvertTo-Json -Depth 8 -Compress), [Text.Encoding]::UTF8, 'application/json')
         }
@@ -77,7 +78,7 @@ function Invoke-SmokeApi {
             Write-Host "[PASS] $label -> $status"
             if ($status -in @(200, 201)) {
                 $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                return (ConvertFrom-Json -InputObject $body)
+                return (& (Join-Path $PSScriptRoot 'ConvertFrom-SmokeApiJson.ps1') $body)
             }
         } finally {
             $response.Dispose()
@@ -130,30 +131,42 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Could not restore local dotnet-ef tool.' }
         & $dotnet build (Join-Path $projectDir 'TravelMate.Api.csproj') -c Debug --nologo --verbosity quiet
         if ($LASTEXITCODE -ne 0) { throw 'Could not build temporary API copy.' }
+        & $dotnet ef database update AddPlaceVisibilityAndConcurrency --project $projectDir --no-build --connection $connectionString --no-color
+        if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the pre-ownership schema.' }
+        # No trustworthy ownership evidence for legacy rows, even with a catalog-looking ID.
+        $null = Invoke-SmokeSql $db @'
+INSERT dbo.Places (Id, Name, Description, Category, RegionId, RegionName, CountryCode, Latitude, Longitude, SourceUrl, VerifiedOn, NormalizedName, NormalizedRegionName, NormalizedDescription, UpdatedAt)
+VALUES (N'custom_smoke_place', N'Custom', N'Temp row', N'culture', N'smoke_region', N'Smoke Region', N'VN', 21.0, 105.8, N'https://example.org', '2026-11-29', N'custom', N'smoke region', N'temp row', '2001-01-01');
+'@
         & $dotnet ef database update --project $projectDir --no-build --connection $connectionString --no-color
         if ($LASTEXITCODE -ne 0) { throw 'Could not apply EF migrations to disposable LocalDB.' }
     } finally {
         Pop-Location
     }
 
-    # 1. Dry-run leaves table empty
+    # 1. Migration conservatively protects existing data; dry-run leaves that data alone.
+    $legacyQuery = "SELECT COUNT(*) FROM dbo.Places WHERE Id = N'custom_smoke_place' AND Name = N'Custom' AND IsAdminManaged = 1 AND IsHidden = 0 AND UpdatedAt = '2001-01-01';"
+    Assert-Smoke ((Invoke-SmokeSql $db $legacyQuery) -eq 1) 'Migration did not protect the existing row.'
     $dryResult = & $importScript -ConnectionString $connectionString -CatalogPath $catalogPath -DryRun
     Assert-Smoke ($dryResult.DryRun -and $dryResult.Inserted -eq $expectedCount) 'Dry-run did not report planned inserts.'
     $countAfterDryRun = [int](Invoke-SmokeSql $db 'SELECT COUNT(*) FROM dbo.Places;')
-    Assert-Smoke ($countAfterDryRun -eq 0) "Dry-run modified dbo.Places (count=$countAfterDryRun)."
-    Write-Host '[PASS] Dry-run verified 0 persisted rows.'
+    Assert-Smoke ($countAfterDryRun -eq 1 -and (Invoke-SmokeSql $db $legacyQuery) -eq 1) "Dry-run modified dbo.Places (count=$countAfterDryRun)."
+    Write-Host '[PASS] Dry-run inserted no rows and preserved the legacy row.'
 
     # 2. First import inserts all curated rows
     $firstResult = & $importScript -ConnectionString $connectionString -CatalogPath $catalogPath
     Assert-Smoke ($firstResult.Inserted -eq $expectedCount -and $firstResult.Updated -eq 0 -and $firstResult.Unchanged -eq 0) 'Unexpected first import counts.'
-    $countAfterImport = [int](Invoke-SmokeSql $db 'SELECT COUNT(*) FROM dbo.Places;')
-    Assert-Smoke ($countAfterImport -eq $expectedCount) "Expected $expectedCount rows after import, got $countAfterImport."
+    $countAfterImport = [int](Invoke-SmokeSql $db 'SELECT COUNT(*) FROM dbo.Places WHERE IsAdminManaged = 0;')
+    Assert-Smoke ($countAfterImport -eq $expectedCount) "Expected $expectedCount file-managed rows, got $countAfterImport."
     Write-Host "[PASS] Initial import persisted $countAfterImport rows."
 
-    # 3. Second import is idempotent
+    # 3. Second import is idempotent, including a place hidden by an admin.
+    $null = Invoke-SmokeSql $db "UPDATE dbo.Places SET IsHidden = 1, UpdatedAt = '2001-01-01' WHERE Id = N'hoan_kiem';"
     $secondResult = & $importScript -ConnectionString $connectionString -CatalogPath $catalogPath
     Assert-Smoke ($secondResult.Inserted -eq 0 -and $secondResult.Updated -eq 0 -and $secondResult.Unchanged -eq $expectedCount) 'Second import was not idempotent.'
-    Write-Host '[PASS] Second import reported 0 inserted, 0 updated.'
+    $unchangedHidden = Invoke-SmokeSql $db "SELECT COUNT(*) FROM dbo.Places WHERE Id = N'hoan_kiem' AND IsHidden = 1 AND UpdatedAt = '2001-01-01';"
+    Assert-Smoke ($unchangedHidden -eq 1) 'Unchanged catalog import altered visibility or version.'
+    Write-Host '[PASS] Second import reported 0 inserted, 0 updated; hidden flag and version preserved.'
 
     # 4. Modified row is updated and normalized columns are refreshed (including accent/case drift)
     $null = Invoke-SmokeSql $db "UPDATE dbo.Places SET Name = N'Ho Hoan Kiem', NormalizedName = N'stale place' WHERE Id = N'hoan_kiem';"
@@ -161,24 +174,40 @@ try {
     Assert-Smoke ($updateResult.Inserted -eq 0 -and $updateResult.Updated -eq 1 -and $updateResult.Unchanged -eq ($expectedCount - 1)) 'Expected 1 updated row after drift.'
     $restoredNorm = [string](Invoke-SmokeSql $db "SELECT NormalizedName FROM dbo.Places WHERE Id = N'hoan_kiem';")
     Assert-Smoke ($restoredNorm -ceq 'ho hoan kiem') "NormalizedName mismatch after restore: '$restoredNorm'."
-    Write-Host '[PASS] Drifted row restored and NormalizedName verified.'
-
-    # 5. Non-catalog rows are preserved safely during import
-    $null = Invoke-SmokeSql $db @"
-INSERT INTO dbo.Places (Id, Name, Description, Category, RegionId, RegionName, CountryCode, Latitude, Longitude, SourceUrl, VerifiedOn, NormalizedName, NormalizedRegionName, NormalizedDescription)
-VALUES (N'custom_smoke_place', N'Custom', N'Temp row', N'culture', N'ha_noi', N'Ha Noi', N'VN', 21.0, 105.8, N'https://example.org', '2026-11-29', N'custom', N'ha noi', N'temp row');
+    $updatedHidden = Invoke-SmokeSql $db "SELECT COUNT(*) FROM dbo.Places WHERE Id = N'hoan_kiem' AND IsHidden = 1 AND UpdatedAt > '2001-01-01';"
+    Assert-Smoke ($updatedHidden -eq 1) 'Updating catalog content must preserve visibility and advance the version.'
+    Write-Host '[PASS] Drifted row restored and NormalizedName verified; hidden flag preserved and version advanced.'
+    # Exercise equality against the importer's actual SQL expression with a fixed clock;
+    # trying to arrange equal readings of the system clock would make this test flaky.
+    $nextVersion = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'place-next-version.sql')).Trim()
+    $equalAdvance = Invoke-SmokeSql $db @"
+DECLARE @now datetime2(7) = '2100-01-01T00:00:00.1234567';
+SELECT DATEDIFF_BIG(nanosecond, [UpdatedAt], $nextVersion) FROM (VALUES (@now)) p([UpdatedAt]);
 "@
-    $preserveResult = & $importScript -ConnectionString $connectionString -CatalogPath $catalogPath
-    Assert-Smoke ($preserveResult.Inserted -eq 0 -and $preserveResult.Updated -eq 0 -and $preserveResult.Unchanged -eq $expectedCount) 'Unexpected counts when extra row exists.'
-    $countWithExtra = [int](Invoke-SmokeSql $db 'SELECT COUNT(*) FROM dbo.Places;')
-    Assert-Smoke ($countWithExtra -eq ($expectedCount + 1)) 'Importer unexpectedly removed pre-existing row.'
-    $previewPrune = & $importScript -ConnectionString $connectionString -CatalogPath $catalogPath -PruneMissing -DryRun
-    $countAfterPreview = [int](Invoke-SmokeSql $db 'SELECT COUNT(*) FROM dbo.Places;')
-    Assert-Smoke ($previewPrune.Pruned -eq 1 -and $countAfterPreview -eq $countWithExtra) 'Prune dry-run did not preview and roll back the deletion.'
-    $pruneResult = & $importScript -ConnectionString $connectionString -CatalogPath $catalogPath -PruneMissing
-    $countAfterPrune = [int](Invoke-SmokeSql $db 'SELECT COUNT(*) FROM dbo.Places;')
-    Assert-Smoke ($pruneResult.Pruned -eq 1 -and $countAfterPrune -eq $expectedCount) 'Prune did not remove the non-catalog row.'
-    Write-Host '[PASS] Default import preserved the extra row; prune preview rolled back, and explicit prune removed it.'
+    Assert-Smoke ($equalAdvance -eq 100) 'An equal clock reading must advance the version by one 100 ns tick.'
+
+    # Now run the entire importer with a prior version ahead of the real clock.
+    $null = Invoke-SmokeSql $db "UPDATE dbo.Places SET Name = N'Drift', UpdatedAt = '2100-01-01T00:00:00.1234567' WHERE Id = N'hoan_kiem';"
+    $skewResult = & $importScript -ConnectionString $connectionString -CatalogPath $catalogPath
+    $skewQuery = "SELECT COUNT(*) FROM dbo.Places WHERE Id = N'hoan_kiem' AND IsHidden = 1 AND Name <> N'Drift' AND UpdatedAt = '2100-01-01T00:00:00.1234568';"
+    Assert-Smoke ($skewResult.Updated -eq 1 -and (Invoke-SmokeSql $db $skewQuery) -eq 1) 'Clock skew must not rewind the version or change visibility on a content update.'
+    Write-Host '[PASS] Equal/backward clock: version advanced by exactly one tick.'
+    $null = Invoke-SmokeSql $db "UPDATE dbo.Places SET IsHidden = 0 WHERE Id = N'hoan_kiem';"
+
+    # 5. Normal import never touches non-file rows. Legacy prune calls must refuse, even in dry-run.
+    Assert-Smoke ((Invoke-SmokeSql $db $legacyQuery) -eq 1) 'Import removed, hid or changed a SQL-only row.'
+    foreach ($preview in @($true, $false)) {
+        $blocked = $false
+        try {
+            $null = & $importScript -ConnectionString $connectionString -CatalogPath $catalogPath -PruneMissing -DryRun:$preview
+        } catch {
+            if ($_.Exception.Message -notmatch 'Remove -PruneMissing') { throw }
+            $blocked = $true
+        }
+        Assert-Smoke $blocked 'Importer did not refuse unsafe -PruneMissing.'
+        Assert-Smoke ((Invoke-SmokeSql $db $legacyQuery) -eq 1) 'Refused prune altered the SQL-only row.'
+    }
+    Write-Host '[PASS] SQL-only row preserved; legacy prune refused with and without -DryRun.'
 
     # 6. Dynamic schema adaptation checks on separate disposable DB
     $null = Invoke-SmokeSql 'master' "CREATE DATABASE [$schemaDb];"
@@ -201,6 +230,25 @@ CREATE TABLE dbo.Places (
     ImageLicense nvarchar(200) NULL
 );
 '@
+    $blocked = $false
+    try {
+        $null = & $importScript -ConnectionString $schemaConnectionString -CatalogPath $catalogPath
+    } catch {
+        if ($_.Exception.Message -notmatch 'Apply the ProtectAdminManagedPlaces EF migration') { throw }
+        $blocked = $true
+    }
+    Assert-Smoke ($blocked -and (Invoke-SmokeSql $schemaDb 'SELECT COUNT(*) FROM dbo.Places;') -eq 0) 'Importer did not refuse an unmigrated table before writing.'
+    $null = Invoke-SmokeSql $schemaDb 'ALTER TABLE dbo.Places ADD IsAdminManaged bit NOT NULL DEFAULT 1;'
+    $null = Invoke-SmokeSql $schemaDb 'ALTER TABLE dbo.Places ADD UpdatedAt datetime2(3) NULL;'
+    $blocked = $false
+    try {
+        $null = & $importScript -ConnectionString $schemaConnectionString -CatalogPath $catalogPath
+    } catch {
+        if ($_.Exception.Message -notlike '*UpdatedAt must be datetime2(7)*') { throw }
+        $blocked = $true
+    }
+    Assert-Smoke ($blocked -and (Invoke-SmokeSql $schemaDb 'SELECT COUNT(*) FROM dbo.Places;') -eq 0) 'Importer accepted a version column that rounds off a tick.'
+    $null = Invoke-SmokeSql $schemaDb 'ALTER TABLE dbo.Places DROP COLUMN UpdatedAt;'
     $probeResult1 = & $importScript -ConnectionString $schemaConnectionString -CatalogPath $catalogPath
     Assert-Smoke ($probeResult1.Inserted -eq $expectedCount) 'Schema without Normalized* columns failed import.'
     Write-Host '[PASS] Importer adapted to schema without Normalized* columns.'
@@ -278,7 +326,7 @@ ALTER TABLE dbo.Places ADD CONSTRAINT CK_Places_TestRollback CHECK (Id <> N'my_k
 
     $regions = @(Invoke-SmokeApi GET '/api/places/regions' 200)
     $regionIds = @($regions | ForEach-Object { $_.id })
-    Assert-Smoke ($regionIds.Count -eq 3 -and 'ha_noi' -in $regionIds -and 'da_nang' -in $regionIds -and 'can_tho' -in $regionIds) 'Unexpected regions list.'
+    Assert-Smoke ($regionIds.Count -eq 4 -and 'ha_noi' -in $regionIds -and 'da_nang' -in $regionIds -and 'can_tho' -in $regionIds -and 'smoke_region' -in $regionIds) 'Expected the three file regions and the preserved SQL-only region.'
 
     $hnSearch = Invoke-SmokeApi GET '/api/places?regionId=ha_noi&q=hoan%20kiem' 200 -Note '(diacritic-insensitive search)'
     Assert-Smoke (@($hnSearch.items | Where-Object { $_.id -eq 'hoan_kiem' }).Count -eq 1) 'Diacritic-insensitive search failed for hoan kiem.'
@@ -301,6 +349,47 @@ ALTER TABLE dbo.Places ADD CONSTRAINT CK_Places_TestRollback CHECK (Id <> N'my_k
 
     $nearbyCt = Invoke-SmokeApi POST '/api/places/nearby' 200 @{ latitude = 10.033; longitude = 105.788; radiusKm = 15; pageSize = 20 } '(Can Tho nearby)'
     Assert-Smoke (@($nearbyCt.items).Count -ge 5 -and $nearbyCt.items[0].regionId -eq 'can_tho') 'Unexpected Can Tho nearby results.'
+
+    # Exercise actual admin writes (not just SQL-set flags), including a custom ID later added to a file.
+    $null = Invoke-SmokeSql $db @'
+INSERT dbo.Users (Uid, Email, Name, Role, IsLocked, CreatedAt, UpdatedAt)
+VALUES (N'editor', N'editor@example.org', N'Catalog smoke', N'admin', 0, SYSUTCDATETIME(), SYSUTCDATETIME());
+'@
+    $adminPath = '/api/admin/places'
+    $adminInput = @{
+        id = 'city_park'; name = 'Name from editor'; description = 'Description from editor'; category = 'nature';
+        regionId = 'ha_noi'; regionName = 'Ha Noi'; countryCode = 'VN'; latitude = 21.0; longitude = 105.8;
+        sourceUrl = 'https://example.org/park'; verifiedOn = '2026-11-29'
+    }
+    $created = Invoke-SmokeApi POST $adminPath 201 $adminInput -DevUid editor
+    $before = Invoke-SmokeApi GET "$adminPath/hoan_kiem" 200 -DevUid editor
+    $adminInput.Remove('id')
+    # Even with the SQL clock behind, the pre-import token must be stale and the new token usable.
+    $adminInput.version = '2100-01-01T00:00:00.1234567Z'
+    Invoke-SmokeApi PUT "$adminPath/hoan_kiem" 409 $adminInput -Note '(stale pre-import version)' -DevUid editor
+    Assert-Smoke ($before.version -is [string] -and $before.version -ceq '2100-01-01T00:00:00.1234568Z') 'API did not expose the exact next catalog version.'
+    $adminInput.version = $before.version
+    $edited = Invoke-SmokeApi PUT "$adminPath/hoan_kiem" 200 $adminInput -DevUid editor
+
+    # Add two entries to a temporary catalog only: one collides with an admin creation,
+    # the other with a row that predates the migration. ID equality cannot establish ownership.
+    $collisionRows = @(foreach ($id in @('city_park', 'custom_smoke_place')) {
+        $copy = $validatedPlaces[0].PSObject.Copy()
+        $copy.id = $id
+        $copy
+    })
+    $collisionCatalog = Join-Path $workDir 'collisions.json'
+    [IO.File]::WriteAllText($collisionCatalog, (@{ schemaVersion = 1; places = $validatedPlaces + $collisionRows } | ConvertTo-Json -Depth 5))
+    foreach ($preview in @($true, $false)) {
+        $protected = & $importScript -ConnectionString $connectionString -CatalogPath $collisionCatalog -DryRun:$preview
+        Assert-Smoke ($protected.SkippedAdminManaged -eq 3 -and $protected.Unchanged -eq ($expectedCount - 1) -and $protected.Updated -eq 0 -and $protected.Inserted -eq 0) 'Unexpected protected re-import counts.'
+        Assert-Smoke ((Invoke-SmokeSql $db $legacyQuery) -eq 1) 'Import overwrote a protected legacy row on ID collision.'
+        foreach ($expected in @($created, $edited)) {
+            $after = Invoke-SmokeApi GET "$adminPath/$($expected.id)" 200 -DevUid editor
+            Assert-Smoke ($after.version -ceq $expected.version -and $after.name -ceq $expected.name -and -not $after.isHidden) 'Import modified an admin-owned place or its version.'
+        }
+    }
+    Write-Host '[PASS] Re-import skipped admin-edited, admin-created and legacy rows even on exact ID matches.'
 } finally {
     try {
         if ($null -ne $client) { $client.Dispose() }

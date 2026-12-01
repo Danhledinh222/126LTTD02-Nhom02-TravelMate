@@ -33,10 +33,13 @@ class CatalogRepository internal constructor(
     )
 
     private val appContext = context.applicationContext
-    private val placeCache = ConcurrentHashMap<String, CatalogPlace>()
+    private class Cache {
+        val placeCache = ConcurrentHashMap<String, CatalogPlace>()
+        @Volatile var cachedRegions: List<CatalogRegion>? = null
+    }
 
     @Volatile
-    private var cachedRegions: List<CatalogRegion>? = null
+    private var cache = Cache()
 
     private val prefs: SharedPreferences by lazy {
         appContext.getSharedPreferences(PREFS_CATALOG, Context.MODE_PRIVATE)
@@ -96,14 +99,20 @@ class CatalogRepository internal constructor(
             .apply()
     }
 
-    fun cachedPlace(id: String): CatalogPlace? = placeCache[id.trim()]
+    fun cachedPlace(id: String): CatalogPlace? = cache.placeCache[id.trim()]
+
+    /** Đổi cả hai cache cùng lúc; yêu cầu đang chạy không thể ghi đè dữ liệu mới. */
+    fun invalidateCache() {
+        cache = Cache()
+    }
 
     suspend fun regions(forceRefresh: Boolean = false): List<CatalogRegion> {
+        val snapshot = cache
         if (!forceRefresh) {
-            cachedRegions?.let { return it }
+            snapshot.cachedRegions?.let { return it }
         }
         val list = executeAsync { gateway.fetchRegions() }
-        cachedRegions = list
+        snapshot.cachedRegions = list
         return list
     }
 
@@ -114,6 +123,7 @@ class CatalogRepository internal constructor(
         page: Int = 1,
         pageSize: Int = 20
     ): CatalogPage {
+        val snapshot = cache
         val result = executeAsync {
             gateway.fetchPlaces(
                 regionId = regionId,
@@ -123,7 +133,7 @@ class CatalogRepository internal constructor(
                 pageSize = pageSize
             )
         }
-        result.items.forEach { placeCache[it.id] = it }
+        result.items.forEach { snapshot.placeCache[it.id] = it }
         return result
     }
 
@@ -135,6 +145,7 @@ class CatalogRepository internal constructor(
         page: Int = 1,
         pageSize: Int = 20
     ): CatalogPage {
+        val snapshot = cache
         val result = executeAsync {
             gateway.fetchNearby(
                 latitude = latitude,
@@ -145,13 +156,20 @@ class CatalogRepository internal constructor(
                 pageSize = pageSize
             )
         }
-        result.items.forEach { placeCache[it.id] = it }
+        result.items.forEach { snapshot.placeCache[it.id] = it }
         return result
     }
 
     suspend fun place(id: String): CatalogPlace {
-        val result = executeAsync { gateway.fetchPlace(id) }
-        placeCache[result.id] = result
+        val snapshot = cache
+        val result = try {
+            executeAsync { gateway.fetchPlace(id) }
+        } catch (missing: FileNotFoundException) {
+            // A confirmed public 404 must evict a previously cached place, unlike an offline failure.
+            snapshot.placeCache.remove(id.trim())
+            throw missing
+        }
+        snapshot.placeCache[result.id] = result
         return result
     }
 

@@ -12,6 +12,7 @@ internal data class SavedCatalogCollection(
     val missing: Int = 0,
     val failed: Int = 0
 ) {
+    fun place(id: String): CatalogPlace? = byId[id]
     val places: List<CatalogPlace> get() = ids.mapNotNull(byId::get)
     val unresolved: Int get() = ids.size - byId.size - missing - failed
     val isLoading: Boolean get() = unresolved > 0 && !offline

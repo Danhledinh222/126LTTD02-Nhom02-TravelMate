@@ -194,7 +194,14 @@ class ProfileCollectionActivity : AppCompatActivity() {
             content.addView(ui.action("Thử lại", ::retrySavedCatalog), fullWidth())
             ui.addGap(content, 12)
         }
-        state.places.forEach { addCatalogPlaceRow(content, it, large) }
+        state.ids.forEach { id ->
+            val place = state.place(id)
+            if (place != null) addCatalogPlaceRow(content, place, large)
+            else addPlaceRow(content, "Địa điểm đã lưu", "Chưa có thông tin · ID: $id",
+                thumbnail(R.drawable.bg_place_placeholder), large) {
+                startActivity(DestinationDetailActivity.catalogIntent(this, id))
+            }
+        }
         legacy.forEach { addPlaceRow(content, it, large) }
     }
 
@@ -517,7 +524,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
     }
 
     private fun editReview(destinationId: String) {
-        if (supportFragmentManager.isStateSaved) return
+        if (!canRenderScope() || supportFragmentManager.isStateSaved) return
         val existing = supportFragmentManager.findFragmentByTag(REVIEW_TAG) as? WriteReviewSheet
         if (existing != null) {
             existing.onSaved = { render() }

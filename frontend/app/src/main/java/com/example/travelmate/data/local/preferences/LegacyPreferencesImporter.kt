@@ -9,7 +9,6 @@ import com.example.travelmate.data.local.entity.DestinationStateEntity
 import com.example.travelmate.data.local.entity.LegacyImportEntity
 import com.example.travelmate.data.local.entity.TripVisitEntity
 import com.example.travelmate.data.local.entity.UserProfileEntity
-import com.example.travelmate.data.local.seed.DestinationCatalog
 import com.example.travelmate.data.mapper.RoomMappers
 import org.json.JSONArray
 
@@ -24,7 +23,7 @@ class LegacyPreferencesImporter(
     enum class Source(internal val key: String) {
         TRIPS("trips_v1"),
         TRIP_HISTORY("trip_history_v1"),
-        LOCAL_PLACES("local_places_v2"),
+        LOCAL_PLACES("local_places_v3"),
         DESTINATION_STATE("destination_state_v1"),
         DESTINATION_REVIEWS("destination_reviews_v1"),
         WEATHER_CACHE("weather_cache_v1"),
@@ -166,12 +165,9 @@ class LegacyPreferencesImporter(
 
     private fun importLocalPlaces() {
         val localPlaceDao = database.localPlaceDao()
-        // v1 skipped bundled IDs, including some that are no longer in the catalog. On upgrade,
-        // repair only those omissions; don't replay ordinary records already handled by v1.
-        val upgradingFromV1 = database.legacyImportDao().find("local_places_v1") != null
-        val localPlaces = DestinationLocalData.legacyAll(appContext).filter {
-            !upgradingFromV1 || it.id in RETIRED_V1_BUNDLED_IDS || DestinationCatalog.supports(it.id)
-        }
+        // Earlier imports filtered some IDs. Recover every decodable preference record once;
+        // insertMissing keeps newer Room data authoritative even on upgrades from v1/v2.
+        val localPlaces = DestinationLocalData.legacyAll(appContext)
         if (localPlaces.isNotEmpty()) {
             localPlaceDao.insertMissing(localPlaces.map { RoomMappers.toEntity(appContext, it) })
         }
@@ -183,13 +179,13 @@ class LegacyPreferencesImporter(
 
         val favoriteIds = mutableSetOf<String>()
         if (destPrefs[KEY_FAVORITE_DA_NANG] as? Boolean == true) {
-            favoriteIds.add(DestinationCatalog.ID_DA_NANG)
+            favoriteIds.add("da_nang")
         }
         for ((key, value) in discoveryPrefs) {
             if (!key.startsWith(PREFIX_PLACE) || value !is Boolean || !value) continue
             val id = key.removePrefix(PREFIX_PLACE)
             // Khóa Đà Nẵng cũ chỉ đọc từ favorite_da_nang, không lấy place_da_nang.
-            if (id.isNotBlank() && id != DestinationCatalog.ID_DA_NANG) {
+            if (id.isNotBlank() && id != "da_nang") {
                 favoriteIds.add(id)
             }
         }
@@ -288,15 +284,6 @@ class LegacyPreferencesImporter(
     }
 
     companion object {
-
-        // Historical IDs from the sample trips and stops that v1 treated as bundled. Use only
-        // for recovering real preference records; these IDs don't seed or block any places.
-        private val RETIRED_V1_BUNDLED_IDS = setOf(
-            "hue_da_nang", "quy_nhon",
-            "trip_hue_da_nang_0", "trip_hue_da_nang_1", "trip_hue_da_nang_2",
-            "trip_hue_da_nang_4", "trip_hue_da_nang_5",
-            "trip_quy_nhon_0", "trip_quy_nhon_1", "trip_quy_nhon_2", "trip_quy_nhon_3"
-        )
 
         private const val PREFS_TRIPS = "travelmate_trips"
         private const val KEY_TRIPS = "trips"

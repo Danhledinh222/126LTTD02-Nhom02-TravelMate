@@ -24,7 +24,7 @@ class DestinationDetailCatalogTripTest {
     @Test
     fun cacheMissFetchesExactCatalogIdAndPreservesItsMetadata() = runBlocking {
         val requests = mutableListOf<String>()
-        val resolved = resolveCatalogDetail(place.id, false, { null }) { id -> requests.add(id); place }
+        val resolved = resolveCatalogDetail(place.id) { id -> requests.add(id); place }
         assertEquals(listOf("my_khe"), requests)
         assertEquals(place, resolved)
         assertEquals(place.savedStateId, resolved.toTripStop().placeId)
@@ -33,10 +33,10 @@ class DestinationDetailCatalogTripTest {
     @Test
     fun detailDoesNotSubstituteWhenCatalogReturnsWrongIdOrNotFound() {
         assertThrows(IOException::class.java) {
-            runBlocking { resolveCatalogDetail(place.id, false, { null }) { place.copy(id = "other") } }
+            runBlocking { resolveCatalogDetail(place.id) { place.copy(id = "other") } }
         }
         assertThrows(FileNotFoundException::class.java) {
-            runBlocking { resolveCatalogDetail(place.id, false, { null }) { throw FileNotFoundException(it) } }
+            runBlocking { resolveCatalogDetail(place.id) { throw FileNotFoundException(it) } }
         }
     }
 

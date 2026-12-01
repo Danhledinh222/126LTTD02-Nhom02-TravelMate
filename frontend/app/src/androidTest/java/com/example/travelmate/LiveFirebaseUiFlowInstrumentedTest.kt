@@ -41,6 +41,8 @@ import com.example.travelmate.data.remote.AndroidFirebaseAuthGateway
 import com.example.travelmate.data.remote.TravelMateApiClient
 import com.example.travelmate.data.repository.AuthRepository
 import com.example.travelmate.ui.onboarding.OnboardingActivity
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import org.hamcrest.Description
 import org.hamcrest.Matcher
 import org.hamcrest.Matchers.allOf
@@ -48,6 +50,7 @@ import org.hamcrest.Matchers.anyOf
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.TypeSafeMatcher
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -56,21 +59,20 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Calendar
-import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 /**
- * Kiểm thử UI end-to-end khi có Firebase cấu hình thật và backend cục bộ đang chạy:
+ * Kiểm thử UI end-to-end khi có Firebase cấu hình thật (dự án travelmate-5e48c) và API cục bộ cô lập:
  * đăng ký/đăng nhập Email, quản lý chuyến đi giữa hai tài khoản và đồng bộ hồ sơ sau khi đăng nhập lại.
- * Chỉ chạy khi truyền instrumentation argument travelmateLiveSmoke=true: các bài test tạo tài khoản test thật.
+ * Chỉ chạy khi truyền travelmateLiveSmoke=true; tự xóa các tài khoản thử đã gửi đăng ký trong @After.
  */
 @RunWith(AndroidJUnit4::class)
 class LiveFirebaseUiFlowInstrumentedTest {
+    private lateinit var firebase: FirebaseAuth
+    private val submittedAccounts = mutableListOf<LiveFirebaseAccount>()
 
     @Before
     fun verifyLivePrerequisitesAndReset() {
@@ -79,26 +81,47 @@ class LiveFirebaseUiFlowInstrumentedTest {
             InstrumentationRegistry.getArguments().getString("travelmateLiveSmoke") == "true"
         )
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assumeTrue(
-            "Bỏ qua test live Firebase vì chưa cấu hình Firebase client.",
+        assertTrue(
+            "Live Firebase smoke requires a configured Firebase client.",
             AndroidFirebaseAuthGateway(context).isConfigured()
         )
-        assumeTrue(
-            "Bỏ qua test live Firebase vì backend cục bộ chưa phản hồi.",
-            isBackendReachable()
+        val app = FirebaseApp.getInstance()
+        assertTrue(
+            "Live smoke blocked: could not confirm Firebase project travelmate-5e48c. No accounts created.",
+            isPinnedLiveFirebaseProject(context, app)
         )
+        assertTrue("Live smoke requires the isolated emulator API and its Đà Nẵng catalog fixture.", hasLocalCatalogFixture(context))
         AuthRepository.from(context).logout()
         OnboardingStore(context).reset()
+        firebase = FirebaseAuth.getInstance(app)
+    }
+
+    @After
+    fun cleanupSubmittedAccounts() {
+        if (submittedAccounts.isEmpty()) return // Includes skipped or failed preflight.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val failures = submittedAccounts.mapNotNull { account ->
+            try {
+                account.cleanup(context, firebase.app)
+            } catch (_: Exception) {
+                "${account.slot}: could not complete Firebase cleanup"
+            }
+        }.toMutableList()
+        try {
+            AuthRepository.from(context).logout()
+        } catch (_: Exception) {
+            failures += "Could not reset local auth session"
+        }
+        submittedAccounts.clear()
+        if (failures.isNotEmpty()) throw AssertionError(failures.joinToString("; "))
     }
 
     @Test
     fun liveFirebaseEmailAuth_tripCrudAndTwoAccountIsolation_workEndToEnd() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
-        val emailA = "tm.live.a.$suffix@example.com"
-        val emailB = "tm.live.b.$suffix@example.com"
-        val password = "Tm9!${UUID.randomUUID()}"
-        val editedNameA = "Đà Nẵng Live ${suffix.take(5)}"
+        val accountA = LiveFirebaseAccount(LiveFirebaseAccount.Slot.A)
+        val accountB = LiveFirebaseAccount(LiveFirebaseAccount.Slot.B)
+        val editedNameA = "Đà Nẵng Live ${accountA.tag.take(5)}"
 
         val launchIntent = Intent(context, OnboardingActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -110,10 +133,10 @@ class LiveFirebaseUiFlowInstrumentedTest {
             onView(withId(R.id.onboarding_skip)).perform(click())
 
             // 2. Đăng ký tài khoản A qua Firebase + đồng bộ SQL Server
-            registerAccount("Live User A", emailA, password)
+            registerAccount("Live User A", accountA)
 
             // 3. Đăng nhập tài khoản A -> MainActivity
-            loginAccount(emailA, password)
+            loginAccount(accountA)
 
             // 4. Tạo & sửa chuyến đi trên tài khoản A
             waitForView(withId(R.id.tab_trips))
@@ -208,8 +231,8 @@ class LiveFirebaseUiFlowInstrumentedTest {
 
             // 5. Đăng xuất A -> Đăng ký & đăng nhập tài khoản B -> Xác nhận cô lập dữ liệu
             logoutToAuth()
-            registerAccount("Live User B", emailB, password)
-            loginAccount(emailB, password)
+            registerAccount("Live User B", accountB)
+            loginAccount(accountB)
 
             waitForView(withId(R.id.tab_trips))
             onView(withId(R.id.tab_trips)).perform(click())
@@ -218,7 +241,7 @@ class LiveFirebaseUiFlowInstrumentedTest {
 
             // 6. Đăng xuất B -> Đăng nhập lại A -> Xóa chuyến đi A để dọn dữ liệu kiểm thử
             logoutToAuth()
-            loginAccount(emailA, password)
+            loginAccount(accountA)
 
             waitForView(withId(R.id.tab_trips))
             onView(withId(R.id.tab_trips)).perform(click())
@@ -239,9 +262,8 @@ class LiveFirebaseUiFlowInstrumentedTest {
     fun liveFirebaseEmailAuth_defaultAvatarAndEditedProfileRestoreAfterRelogin() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val auth = AuthRepository.from(context)
-        val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
-        val email = "tm.live.profile.$suffix@example.com"
-        val password = "Tm9!${UUID.randomUUID()}"
+        val account = LiveFirebaseAccount(LiveFirebaseAccount.Slot.PROFILE)
+        val suffix = account.tag.take(8)
         val initialName = "Live Profile $suffix"
         val editedName = "Hồ sơ Live $suffix"
         val editedLocation = "Hội An, Việt Nam $suffix"
@@ -252,65 +274,122 @@ class LiveFirebaseUiFlowInstrumentedTest {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
 
-        try {
-            ActivityScenario.launch<OnboardingActivity>(launchIntent).use {
-                waitForView(withId(R.id.onboarding_skip))
-                onView(withId(R.id.onboarding_skip)).perform(click())
-                registerAccount(initialName, email, password)
-                loginAccount(email, password)
-                assertEquals(email, auth.currentEmail())
-                val uid = checkNotNull(auth.currentFirebaseUid()) { "Expected a real Firebase Email session" }
+        ActivityScenario.launch<OnboardingActivity>(launchIntent).use {
+            waitForView(withId(R.id.onboarding_skip))
+            onView(withId(R.id.onboarding_skip)).perform(click())
+            registerAccount(initialName, account)
+            loginAccount(account)
+            assertEquals(account.email, auth.currentEmail())
+            val uid = checkNotNull(auth.currentFirebaseUid()) { "Expected a real Firebase Email session" }
 
-                openProfileSettings()
-                assertDefaultAvatar(R.id.settings_avatar)
-                waitForView(allOf(withId(R.id.settings_profile_name), withText(initialName), isDisplayed()), timeoutMs = 8_000L)
-                pressBack()
-                assertDefaultAvatar(R.id.profile_avatar)
-                waitForView(allOf(withId(R.id.profile_name), withText(initialName), isDisplayed()), timeoutMs = 8_000L)
+            openProfileSettings()
+            assertDefaultAvatar(R.id.settings_avatar)
+            waitForView(allOf(withId(R.id.settings_profile_name), withText(initialName), isDisplayed()), timeoutMs = 8_000L)
+            pressBack()
+            assertDefaultAvatar(R.id.profile_avatar)
+            waitForView(allOf(withId(R.id.profile_name), withText(initialName), isDisplayed()), timeoutMs = 8_000L)
 
-                waitForView(withId(R.id.profile_edit))
-                onView(withId(R.id.profile_edit)).perform(scrollIntoView(), click())
-                assertDefaultAvatar(R.id.profile_edit_avatar)
-                onView(nameField).perform(scrollIntoView(), replaceText(editedName), closeSoftKeyboard())
-                onView(locationField).perform(scrollIntoView(), replaceText(editedLocation), closeSoftKeyboard())
-                onView(withId(R.id.profile_edit_save)).perform(scrollIntoView(), click())
+            waitForView(withId(R.id.profile_edit))
+            onView(withId(R.id.profile_edit)).perform(scrollIntoView(), click())
+            assertDefaultAvatar(R.id.profile_edit_avatar)
+            onView(nameField).perform(scrollIntoView(), replaceText(editedName), closeSoftKeyboard())
+            onView(locationField).perform(scrollIntoView(), replaceText(editedLocation), closeSoftKeyboard())
+            onView(withId(R.id.profile_edit_save)).perform(scrollIntoView(), click())
 
-                assertProfileDetails(editedName, editedLocation)
-                verifyServerProfileByGet(context, uid, editedName, editedLocation)
+            assertProfileDetails(editedName, editedLocation)
+            verifyServerProfileByGet(context, uid, editedName, editedLocation)
 
-                // Giữ tham chiếu DAO của đúng phạm vi UID trước khi đăng xuất; chỉ sửa một dòng cache.
-                assertTrue("Expected a UID-scoped database", auth.activeStorageScopeKey().startsWith("uid_"))
-                val dao = (context.applicationContext as TravelMateApplication).container.database.userProfileDao()
-                logoutToAuth()
-                assertNull(auth.currentFirebaseUid())
-                runOnIoThread {
-                    val cached = checkNotNull(dao.find(uid)) { "Expected a cached profile for the synthetic account" }
-                    dao.upsert(
-                        cached.copy(
-                            name = "Stale name $suffix",
-                            location = "Stale location $suffix",
-                            updatedAt = 0L
-                        )
+            // Giữ tham chiếu DAO của đúng phạm vi UID trước khi đăng xuất; chỉ sửa một dòng cache.
+            assertTrue("Expected a UID-scoped database", auth.activeStorageScopeKey().startsWith("uid_"))
+            val dao = (context.applicationContext as TravelMateApplication).container.database.userProfileDao()
+            logoutToAuth()
+            assertNull(auth.currentFirebaseUid())
+            runOnIoThread {
+                val cached = checkNotNull(dao.find(uid)) { "Expected a cached profile for the synthetic account" }
+                dao.upsert(
+                    cached.copy(
+                        name = "Stale name $suffix",
+                        location = "Stale location $suffix",
+                        updatedAt = 0L
                     )
-                }
-
-                loginAccount(email, password)
-                assertEquals(uid, auth.currentFirebaseUid())
-                waitForView(withId(R.id.tab_profile))
-                onView(withId(R.id.tab_profile)).perform(click())
-                assertProfileDetails(editedName, editedLocation)
-                onView(withId(R.id.profile_admin_entry)).check(doesNotExist())
-
-                onView(withId(R.id.profile_settings)).perform(click())
-                waitForView(allOf(withId(R.id.settings_profile_name), withText(editedName), isDisplayed()), timeoutMs = 10_000L)
-                assertDefaultAvatar(R.id.settings_avatar)
-                onView(withText(R.string.settings_personal)).perform(scrollIntoView(), click())
-                assertDefaultAvatar(R.id.profile_edit_avatar)
-                onView(nameField).perform(scrollIntoView()).check(matches(allOf(withText(editedName), isDisplayed())))
-                onView(locationField).perform(scrollIntoView()).check(matches(allOf(withText(editedLocation), isDisplayed())))
+                )
             }
-        } finally {
-            auth.logout()
+
+            loginAccount(account)
+            assertEquals(uid, auth.currentFirebaseUid())
+            waitForView(withId(R.id.tab_profile))
+            onView(withId(R.id.tab_profile)).perform(click())
+            assertProfileDetails(editedName, editedLocation)
+            onView(withId(R.id.profile_admin_entry)).check(doesNotExist())
+
+            onView(withId(R.id.profile_settings)).perform(click())
+            waitForView(allOf(withId(R.id.settings_profile_name), withText(editedName), isDisplayed()), timeoutMs = 10_000L)
+            assertDefaultAvatar(R.id.settings_avatar)
+            onView(withText(R.string.settings_personal)).perform(scrollIntoView(), click())
+            assertDefaultAvatar(R.id.profile_edit_avatar)
+            onView(nameField).perform(scrollIntoView()).check(matches(allOf(withText(editedName), isDisplayed())))
+            onView(locationField).perform(scrollIntoView()).check(matches(allOf(withText(editedLocation), isDisplayed())))
+        }
+    }
+
+    @Test
+    fun liveAvatar_realEditorSaveAndReloginRestoreGeneratedImage() {
+        val run = InstrumentationRegistry.getArguments().getString("travelmateAvatarRun")
+        assumeTrue("External avatar upload requires -LiveAvatar on the isolated runner.", run != null)
+        val account = LiveFirebaseAccount.forAvatarRun(checkNotNull(run))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val auth = AuthRepository.from(context)
+        val client = TravelMateApiClient.from(context)
+        val marker = client.request("GET", "/smoke/avatar-run", idToken = "", maxResponseChars = 128)
+        check(marker.statusCode == 200 && marker.body == run) { "Disposable API/avatar cleanup preflight not confirmed." }
+
+        fun serverProfile(uid: String): JSONObject {
+            val token = checkNotNull(auth.getFirebaseIdToken(uid, forceRefresh = true))
+            val result = client.request("GET", TravelMateApiClient.PATH_AUTH_ME, token, maxResponseChars = 8_192)
+            check(result.statusCode == 200) { "Authenticated profile GET failed (${result.statusCode})." }
+            return JSONObject(result.body).also { check(account.matchesRegisteredIdentity(it.getString("uid"), it.getString("email"))) }
+        }
+
+        val intent = Intent(context, OnboardingActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        ActivityScenario.launch<OnboardingActivity>(intent).use {
+            waitForView(withId(R.id.onboarding_skip))
+            onView(withId(R.id.onboarding_skip)).perform(click())
+            registerAccount("Live Avatar", account)
+            loginAccount(account)
+            val uid = checkNotNull(auth.currentFirebaseUid())
+            check(serverProfile(uid).isNull("avatarUrl"))
+            onView(withId(R.id.tab_profile)).perform(click())
+            waitForView(withId(R.id.profile_edit))
+            onView(withId(R.id.profile_edit)).perform(scrollIntoView(), click())
+            assertDefaultAvatar(R.id.profile_edit_avatar)
+            GeneratedAvatar.select(context) {
+                onView(withText(R.string.settings_change_avatar)).perform(scrollIntoView(), click())
+                waitForView(allOf(withId(R.id.profile_edit_avatar), GeneratedAvatar.pixels(), isDisplayed()))
+            }
+            onView(withHint(R.string.settings_location_label)).perform(scrollIntoView(), replaceText("Avatar smoke"), closeSoftKeyboard())
+            onView(withId(R.id.profile_edit_save)).perform(scrollIntoView(), click())
+            val renderedProfile = allOf(withId(R.id.profile_avatar), GeneratedAvatar.pixels(), isDisplayed())
+            waitForView(renderedProfile, timeoutMs = 30_000L)
+            val url = serverProfile(uid).getString("avatarUrl")
+            GeneratedAvatar.verifyCloudImage(url, "tm-avatar-$run", uid)
+
+            val dao = (context.applicationContext as TravelMateApplication).container.database.userProfileDao()
+            logoutToAuth()
+            assertNull(auth.currentFirebaseUid())
+            runOnIoThread {
+                val cached = checkNotNull(dao.find(uid))
+                check(cached.avatarUri == url)
+                dao.upsert(cached.copy(avatarUri = null, updatedAt = 0))
+            }
+            loginAccount(account)
+            check(serverProfile(uid).getString("avatarUrl") == url) { "Server lost or changed the saved avatar after relogin." }
+            onView(withId(R.id.tab_profile)).perform(click())
+            waitForView(renderedProfile, timeoutMs = 20_000L)
+            runOnIoThread { check(dao.find(uid)?.avatarUri == url) { "Backend avatar was not restored to the UID-scoped cache." } }
+            // Settings loads the remote image at a different size (different bitmap cache key).
+            openProfileSettings()
+            waitForView(allOf(withId(R.id.settings_avatar), GeneratedAvatar.pixels(), isDisplayed()), timeoutMs = 20_000L)
         }
     }
 
@@ -327,27 +406,34 @@ class LiveFirebaseUiFlowInstrumentedTest {
             .check(matches(allOf(isDisplayed(), hasDrawableResource(R.drawable.ic_default_avatar))))
     }
 
-    private fun registerAccount(name: String, email: String, password: String) {
+    private fun registerAccount(name: String, account: LiveFirebaseAccount) {
         waitForView(withId(R.id.auth_login_register))
         onView(withId(R.id.auth_login_register)).perform(scrollIntoView(), click())
 
         waitForView(withId(R.id.auth_register_name))
         onView(withId(R.id.auth_register_name)).perform(scrollIntoView(), replaceText(name), closeSoftKeyboard())
-        onView(withId(R.id.auth_register_email)).perform(scrollIntoView(), replaceText(email), closeSoftKeyboard())
-        onView(withId(R.id.auth_register_password)).perform(scrollIntoView(), replaceText(password), closeSoftKeyboard())
-        onView(withId(R.id.auth_register_confirm_password)).perform(scrollIntoView(), replaceText(password), closeSoftKeyboard())
+        onView(withId(R.id.auth_register_email)).perform(scrollIntoView(), replaceText(account.email), closeSoftKeyboard())
+        onView(withId(R.id.auth_register_password)).perform(scrollIntoView(), replaceText(account.password), closeSoftKeyboard())
+        onView(withId(R.id.auth_register_confirm_password)).perform(scrollIntoView(), replaceText(account.password), closeSoftKeyboard())
         onView(withId(R.id.auth_register_terms_checkbox)).perform(scrollIntoView(), click())
-        onView(withId(R.id.auth_register_submit)).perform(scrollIntoView(), click())
-
-        waitForView(allOf(withId(R.id.auth_login_error), withText(containsString("Đăng ký thành công!"))), timeoutMs = 20_000L)
+        submittedAccounts += account
+        account.observeRegistration(firebase) {
+            onView(withId(R.id.auth_register_submit)).perform(scrollIntoView(), click())
+            waitForView(allOf(withId(R.id.auth_login_error), withText(containsString("Đăng ký thành công!"))), timeoutMs = 20_000L)
+        }
     }
 
-    private fun loginAccount(email: String, password: String) {
+    private fun loginAccount(account: LiveFirebaseAccount) {
         waitForView(withId(R.id.auth_login_email))
-        onView(withId(R.id.auth_login_email)).perform(scrollIntoView(), replaceText(email), closeSoftKeyboard())
-        onView(withId(R.id.auth_login_password)).perform(scrollIntoView(), replaceText(password), closeSoftKeyboard())
+        onView(withId(R.id.auth_login_email)).perform(scrollIntoView(), replaceText(account.email), closeSoftKeyboard())
+        onView(withId(R.id.auth_login_password)).perform(scrollIntoView(), replaceText(account.password), closeSoftKeyboard())
         onView(withId(R.id.auth_login_submit)).perform(scrollIntoView(), click())
         waitForView(withId(R.id.tab_trips), timeoutMs = 20_000L)
+        val session = AuthRepository.from(InstrumentationRegistry.getInstrumentation().targetContext)
+        assertTrue(
+            "UI login did not restore the registered test identity for ${account.slot}.",
+            account.matchesRegisteredIdentity(session.currentFirebaseUid(), session.currentEmail())
+        )
     }
 
     private fun openProfileSettings() {
@@ -370,28 +456,22 @@ class LiveFirebaseUiFlowInstrumentedTest {
         waitForView(withId(R.id.auth_login_register), timeoutMs = 8_000L)
     }
 
-    private fun isBackendReachable(): Boolean {
-        val executor = Executors.newSingleThreadExecutor()
+    private fun hasLocalCatalogFixture(context: Context): Boolean {
+        // Never send the UI smoke's synthetic users or tokens to a configured remote API.
+        // The isolated runner supplies this exact Android emulator alias and port.
+        if (BuildConfig.TRAVELMATE_API_BASE_URL != "http://10.0.2.2:5118") return false
         return try {
-            val future = executor.submit(Callable {
-                val base = BuildConfig.TRAVELMATE_API_BASE_URL.trimEnd('/')
-                if (base.isEmpty()) return@Callable false
-                val conn = (URL("$base/swagger/v1/swagger.json").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 2_000
-                    readTimeout = 2_000
-                    requestMethod = "GET"
-                }
-                try {
-                    conn.responseCode in 200..299
-                } finally {
-                    conn.disconnect()
-                }
-            })
-            future.get()
+            runOnIoThread {
+                // Swagger is disabled by the isolated backend's Production profile.
+                val response = TravelMateApiClient.from(context)
+                    .request("GET", "/api/places/my_khe", idToken = "", maxResponseChars = 16_384)
+                if (response.statusCode != 200) return@runOnIoThread false
+                val place = JSONObject(response.body)
+                place.optString("id") == "my_khe" && place.optString("name") == "Biển Mỹ Khê" &&
+                    place.optString("regionId") == "da_nang" && place.optString("regionName") == "Đà Nẵng"
+            }
         } catch (_: Exception) {
             false
-        } finally {
-            executor.shutdownNow()
         }
     }
 

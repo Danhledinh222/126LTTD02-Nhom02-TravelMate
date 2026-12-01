@@ -34,7 +34,10 @@ import com.example.travelmate.data.local.preferences.OnboardingStore
 import com.example.travelmate.data.repository.AuthActionResult
 import com.example.travelmate.data.repository.AuthRepository
 import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.admin.AdminCreateUserActivity
 import com.example.travelmate.ui.admin.AdminDashboardActivity
+import com.example.travelmate.ui.admin.AdminPlaceFormActivity
+import com.example.travelmate.ui.admin.AdminPlacesActivity
 import com.example.travelmate.ui.onboarding.OnboardingActivity
 import org.hamcrest.Matcher
 import org.hamcrest.Matchers.allOf
@@ -77,7 +80,10 @@ class GuestUiFlowInstrumentedTest {
             waitForView(withId(R.id.onboarding_skip))
             onView(withId(R.id.onboarding_skip)).perform(click())
 
-            // 2. AuthActivity -> Guest -> MainActivity (Home)
+            // 2. AuthActivity -> kiểm tra không tự điền tài khoản Demo, rồi vào Guest -> MainActivity (Home)
+            waitForView(withId(R.id.auth_login_email))
+            onView(withId(R.id.auth_login_email)).check(matches(withText("")))
+            onView(withId(R.id.auth_login_password)).check(matches(withText("")))
             waitForView(withId(R.id.auth_guest))
             onView(withId(R.id.auth_guest)).perform(scrollIntoView(), click())
 
@@ -205,7 +211,7 @@ class GuestUiFlowInstrumentedTest {
         // 1. Signed-out cannot open AdminDashboardActivity.
         auth.logout()
         assertFalse(auth.isAdmin())
-        assertAdminDashboardRejected(context)
+        assertVerifiedAdminScreensRejected(context)
 
         // 2. Guest cannot see admin entry in Profile and cannot open AdminDashboardActivity.
         auth.enterGuest()
@@ -221,7 +227,7 @@ class GuestUiFlowInstrumentedTest {
             waitForView(withId(R.id.profile_edit))
             onView(withId(R.id.profile_admin_entry)).check(doesNotExist())
         }
-        assertAdminDashboardRejected(context)
+        assertVerifiedAdminScreensRejected(context)
 
         // 3. Offline Demo user cannot see admin entry in Profile and cannot open AdminDashboardActivity.
         val demoResult = auth.loginWithResult(
@@ -241,19 +247,26 @@ class GuestUiFlowInstrumentedTest {
             waitForView(withId(R.id.profile_edit))
             onView(withId(R.id.profile_admin_entry)).check(doesNotExist())
         }
-        assertAdminDashboardRejected(context)
+        assertVerifiedAdminScreensRejected(context)
     }
 
-    private fun assertAdminDashboardRejected(context: android.content.Context) {
-        val intent = Intent(context, AdminDashboardActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        ActivityScenario.launch<AdminDashboardActivity>(intent).use { scenario ->
-            val deadline = System.currentTimeMillis() + 4_000L
-            while (System.currentTimeMillis() < deadline && scenario.state != Lifecycle.State.DESTROYED) {
-                Thread.sleep(50L)
+    private fun assertVerifiedAdminScreensRejected(context: android.content.Context) {
+        for (activityClass in listOf(
+            AdminDashboardActivity::class.java,
+            AdminCreateUserActivity::class.java,
+            AdminPlacesActivity::class.java,
+            AdminPlaceFormActivity::class.java
+        )) {
+            val intent = Intent(context, activityClass).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            assertEquals(Lifecycle.State.DESTROYED, scenario.state)
+            ActivityScenario.launch<android.app.Activity>(intent).use { scenario ->
+                val deadline = System.currentTimeMillis() + 4_000L
+                while (System.currentTimeMillis() < deadline && scenario.state != Lifecycle.State.DESTROYED) {
+                    Thread.sleep(50L)
+                }
+                assertEquals(Lifecycle.State.DESTROYED, scenario.state)
+            }
         }
     }
 

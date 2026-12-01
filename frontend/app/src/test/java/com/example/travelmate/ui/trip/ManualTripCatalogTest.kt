@@ -8,6 +8,7 @@ import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.model.TripDestination
 import com.example.travelmate.domain.model.TripStop
 import com.example.travelmate.ui.destination.catalogPlaceId
+import com.example.travelmate.ui.destination.editorDestination
 import com.example.travelmate.ui.destination.toTripStop
 import com.example.travelmate.ui.explore.DiscoveryCatalogSearch.Criteria
 import com.example.travelmate.ui.explore.DiscoveryCatalogSearch.Status
@@ -201,6 +202,20 @@ class ManualTripCatalogTest {
         assertNull(restored.stops[0].catalogPlaceId)
         assertEquals("catalog:my_khe", restored.stops[1].placeId)
         assertEquals("my_khe", restored.stops[1].catalogPlaceId)
+    }
+
+    @Test
+    fun editorRestoresTheSavedAreaRatherThanLookingUpALegacyId() {
+        val trip = ManualTrip(name = "My trip", destinationId = "da_nang", destinationName = "My saved area",
+            startDate = "2026-12-01", endDate = "2026-12-02", budget = 100L, people = 1,
+            travelType = "", interests = emptyList(), pace = "", stops = listOf(TripStop(title = "My stop", category = "", image = 0)))
+        val restored = requireNotNull(TripStore.decode(TripStore.encode(trip)))
+        val area = restored.editorDestination()
+        assertEquals(trip.destinationId, area.id)
+        assertEquals(trip.destinationName, area.name)
+        assertTrue(area.image == 0 || area.image == com.example.travelmate.R.drawable.bg_place_placeholder)
+        assertNull(area.explicitCatalogRegionId())
+        assertEquals(trip.stops, restored.stops)
     }
 
     @Test

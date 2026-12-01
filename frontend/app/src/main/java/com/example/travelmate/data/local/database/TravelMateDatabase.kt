@@ -6,7 +6,6 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.example.travelmate.data.local.dao.AdminDao
 import com.example.travelmate.data.local.dao.AuthAccountDao
 import com.example.travelmate.data.local.dao.AuthSessionDao
 import com.example.travelmate.data.local.dao.DestinationReviewDao
@@ -19,11 +18,6 @@ import com.example.travelmate.data.local.dao.TripExpenseDao
 import com.example.travelmate.data.local.dao.TripVisitDao
 import com.example.travelmate.data.local.dao.UserProfileDao
 import com.example.travelmate.data.local.dao.WeatherCacheDao
-import com.example.travelmate.data.local.entity.AdminCategoryEntity
-import com.example.travelmate.data.local.entity.AdminDestinationEntity
-import com.example.travelmate.data.local.entity.AdminReviewEntity
-import com.example.travelmate.data.local.entity.AdminSeedMarkerEntity
-import com.example.travelmate.data.local.entity.AdminUserEntity
 import com.example.travelmate.data.local.entity.AuthAccountEntity
 import com.example.travelmate.data.local.entity.AuthSessionEntity
 import com.example.travelmate.data.local.entity.DeletedTripEntity
@@ -58,14 +52,9 @@ import com.example.travelmate.data.local.entity.WeatherCacheEntity
         AuthSessionEntity::class,
         UserProfileEntity::class,
         WeatherCacheEntity::class,
-        AdminDestinationEntity::class,
-        AdminCategoryEntity::class,
-        AdminUserEntity::class,
-        AdminReviewEntity::class,
-        AdminSeedMarkerEntity::class,
         LegacyImportEntity::class
     ],
-    version = 2,
+    version = 4,
     exportSchema = true
 )
 abstract class TravelMateDatabase : RoomDatabase() {
@@ -80,7 +69,6 @@ abstract class TravelMateDatabase : RoomDatabase() {
     abstract fun authSessionDao(): AuthSessionDao
     abstract fun userProfileDao(): UserProfileDao
     abstract fun weatherCacheDao(): WeatherCacheDao
-    abstract fun adminDao(): AdminDao
     internal abstract fun legacyImportDao(): LegacyImportDao
 
     companion object {
@@ -94,9 +82,27 @@ abstract class TravelMateDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Only the isolated illustrative admin tables are retired. Never filter user rows by ID.
+                db.execSQL("DROP TABLE IF EXISTS admin_destinations")
+                db.execSQL("DROP TABLE IF EXISTS admin_categories")
+                db.execSQL("DROP TABLE IF EXISTS admin_users")
+                db.execSQL("DROP TABLE IF EXISTS admin_reviews")
+                db.execSQL("DROP TABLE IF EXISTS admin_seed_marker")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Stop photos belong to occurrences; a same-ID stop need not be this saved place.
+                db.execSQL("ALTER TABLE local_places ADD COLUMN imageUrl TEXT")
+            }
+        }
+
         internal fun open(context: Context, dbName: String): TravelMateDatabase =
             Room.databaseBuilder(context.applicationContext, TravelMateDatabase::class.java, dbName)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
         @Volatile

@@ -314,12 +314,12 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
     fun showSinglePlace(spec: DestinationSpec) {
         resetRoute()
         renderGeneration++
-        val pos = coordinates(spec.latitude, spec.longitude)
+        val pos = if (spec.hasExplicitCoordinates) coordinates(spec.latitude, spec.longitude) else null
         val fallbackRes = spec.image.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder
         fun showAvailability() {
             showMap(pos != null)
             showOverlay(
-                if (pos == null) "Chưa có vị trí cụ thể\nChạm để tìm địa điểm" else null,
+                if (pos == null) "Chưa có tọa độ cho địa điểm này" else null,
                 centered = pos == null
             )
         }
@@ -329,10 +329,22 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
             map.clear()
             showAvailability()
             if (pos != null) {
-                map.addMarker(
+                val generation = renderGeneration
+                val marker = map.addMarker(
                     MarkerOptions().position(pos).title(spec.name)
                         .icon(MapPinRenderer.createPhotoPin(context, fallbackRes, sizeDp = 42f))
                 )
+                val imageUrl = spec.imageUrl?.takeIf { it.isNotBlank() }
+                if (marker != null && imageUrl != null) {
+                    TripImages.fetchBitmapAsync(imageUrl, 160) { bitmap ->
+                        if (bitmap != null && generation == renderGeneration && isAttachedToWindow && googleMap === map) {
+                            try {
+                                marker.setIcon(MapPinRenderer.createPhotoPin(context, bitmap, fallbackRes, sizeDp = 42f))
+                            } catch (_: IllegalArgumentException) {
+                            }
+                        }
+                    }
+                }
                 map.moveCamera(CameraUpdateFactory.newLatLngZoom(pos, 14f))
             }
         }

@@ -1,8 +1,8 @@
 package com.example.travelmate.ui.trip
 import com.example.travelmate.data.repository.AuthRepository
 import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.domain.model.TripDestination
-import com.example.travelmate.data.local.seed.TripCatalog
 import com.example.travelmate.domain.validation.TripCompanions
 import com.example.travelmate.data.local.preferences.TripStore
 import com.example.travelmate.domain.model.ManualTrip
@@ -60,6 +60,8 @@ import com.example.travelmate.ui.destination.catalogPlaceId
 import com.example.travelmate.ui.destination.catalogTripIdError
 import com.example.travelmate.ui.destination.editorDestination
 import kotlinx.coroutines.flow.collect
+import com.example.travelmate.ui.destination.recordedPlace
+import com.example.travelmate.ui.destination.withRecordedPlace
 import com.example.travelmate.ui.destination.toTripSeed
 import com.example.travelmate.ui.destination.toTripStop
 import com.example.travelmate.ui.MainActivity
@@ -128,9 +130,11 @@ class ManualTripActivity : AppCompatActivity() {
     private val generationHandler = Handler(Looper.getMainLooper())
     private val placeDetailLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data ?: return@registerForActivityResult
-        if (result.resultCode == Activity.RESULT_OK) {
+        if (result.resultCode == Activity.RESULT_OK && checkEditorScope()) {
             val stop = if (data.hasExtra(DestinationDetailActivity.EXTRA_SELECTED_CATALOG_PLACE)) {
                 IntentCompat.getSerializableExtra(data, DestinationDetailActivity.EXTRA_SELECTED_CATALOG_PLACE, CatalogTripSeed::class.java)?.stop()
+            } else if (data.hasExtra(DestinationDetailActivity.EXTRA_STOP_SNAPSHOT)) {
+                data.recordedPlace(data.getStringExtra(DestinationDetailActivity.EXTRA_SELECTED_PLACE), boundScopeKey)?.toTripStop()
             } else {
                 data.getStringExtra(DestinationDetailActivity.EXTRA_SELECTED_PLACE)?.let {
                     DestinationRepository.from(this).getDestination(it)?.toTripStop()
@@ -204,15 +208,26 @@ class ManualTripActivity : AppCompatActivity() {
             dirty = true
         } else if (intent.hasExtra(EXTRA_PLACE_ID)) {
             val placeId = intent.getStringExtra(EXTRA_PLACE_ID).orEmpty()
-            selectedDestination = intent.getStringExtra(EXTRA_AREA_ID)?.let(TripCatalog::destination)
-            if (placeId.isNotBlank()) {
-                val stop = DestinationRepository.from(this).getDestination(placeId)
-                    ?.takeIf { it.id == placeId }?.toTripStop()
-                if (stop != null) {
-                    chosenStops.add(stop)
-                    unscheduledIds.add(stop.id)
-                }
+            // Exact saved place or trip-stop snapshot; an ID alone is not enough to create a stop.
+            val hasSnapshot = intent.hasExtra(DestinationDetailActivity.EXTRA_STOP_SNAPSHOT)
+            val place = if (hasSnapshot) {
+                intent.recordedPlace(placeId, boundScopeKey)
+            } else {
+                DestinationRepository.from(this).getDestination(placeId)
             }
+            if (place == null) {
+                toast("Không tìm thấy thông tin địa điểm đã lưu")
+                finish()
+                return
+            }
+            // A bare legacy ID is not a catalog region. Use only the saved area's own label.
+            val areaId = place.areaId
+            if (!areaId.isNullOrBlank() && place.locationArea.isNotBlank() &&
+                (hasSnapshot || areaId == intent.getStringExtra(EXTRA_AREA_ID))) {
+                selectedDestination = TripDestination(areaId, place.locationArea, 0, "")
+            }
+            chosenStops.add(place.toTripStop().also { unscheduledIds.add(it.id) })
+            coverImageUrl = place.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
             stage = if (selectedDestination != null) 1 else 0
             dirty = true
         } else {
@@ -1730,13 +1745,7 @@ class ManualTripActivity : AppCompatActivity() {
                         clipToOutline = true
                         isFocusable = true
                         contentDescription = stop.title
-                        TripImages.loadStop(
-                            this,
-                            stop,
-                            if (stop.catalogPlaceId != null) R.drawable.bg_place_placeholder
-                            else selectedDestination?.image?.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder,
-                            240
-                        )
+                        TripImages.loadStop(this, stop, size = 240)
                         setOnClickListener { openStopDetail(stop) }
                     }
                     card.addView(imgView, LinearLayout.LayoutParams(ui.dp(70), ui.dp(86)))
@@ -2098,7 +2107,7 @@ class ManualTripActivity : AppCompatActivity() {
                             TripStop(
                                 title = customTitle.trim(),
                                 category = customCategory.trim().ifBlank { "Khác" },
-                                image = selectedDestination?.image ?: 0,
+                                image = 0,
                                 cost = amount,
                                 day = safeDay,
                                 time = customTime
@@ -2221,7 +2230,7 @@ class ManualTripActivity : AppCompatActivity() {
             setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4))
         }
         topBadge.addView(ui.icon(R.drawable.ic_map_pin, 12, ProfileUi.TEAL))
-        val destUpper = (selectedDestination?.name ?: "Đà Nẵng").uppercase(Locale.ROOT)
+        val destUpper = selectedDestination?.name.orEmpty().ifBlank { "Chưa chọn điểm đến" }.uppercase(Locale.ROOT)
         topBadge.addView(ui.text(" $destUpper - ${chosenStops.size} ĐỊA ĐIỂM", 10f, true, ProfileUi.TEAL).apply {
             layoutParams = LinearLayout.LayoutParams(-2, -2)
         })
@@ -2461,9 +2470,15 @@ class ManualTripActivity : AppCompatActivity() {
             Intent(context, ManualTripActivity::class.java).putExtra(EXTRA_CATALOG_SEED, place.toTripSeed())
 
         fun intentForPlace(context: Context, placeId: String, areaId: String?): Intent =
-            Intent(context, ManualTripActivity::class.java)
+            intentForScope(context, AuthRepository.from(context).activeStorageScopeKey())
                 .putExtra(EXTRA_PLACE_ID, placeId)
                 .putExtra(EXTRA_AREA_ID, areaId)
+
+        internal fun intentForPlace(context: Context, spec: DestinationSpec, scopeKey: String?): Intent =
+            Intent(context, ManualTripActivity::class.java)
+                .putExtra(EXTRA_STORAGE_SCOPE, scopeKey)
+                .putExtra(EXTRA_PLACE_ID, spec.id)
+                .withRecordedPlace(spec, scopeKey)
 
         private const val BORDER = 0xFFD6E7E4.toInt()
         private const val SELECTED_BG = 0xFFDEF5F2.toInt()
@@ -2472,7 +2487,10 @@ class ManualTripActivity : AppCompatActivity() {
 
         fun intent(context: Context, tripId: String? = null): Intent =
             Intent(context, ManualTripActivity::class.java).apply {
-                tripId?.let { putExtra(EXTRA_TRIP_ID, it) }
+                if (tripId != null) {
+                    putExtra(EXTRA_TRIP_ID, tripId)
+                    putExtra(EXTRA_STORAGE_SCOPE, AuthRepository.from(context).activeStorageScopeKey())
+                }
             }
     }
 }

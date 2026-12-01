@@ -31,17 +31,15 @@ import com.example.travelmate.R
 import com.example.travelmate.ui.common.AppChoiceSheet
 import com.example.travelmate.ui.common.BaseFragment
 import com.example.travelmate.databinding.ActivityDestinationDetailBinding
-import com.example.travelmate.data.local.seed.CoordinateData
-import com.example.travelmate.data.local.seed.DestinationCatalog
 import com.example.travelmate.data.remote.TripRemoteGateway
 import com.example.travelmate.ui.destination.PlaceTripActions
 import com.example.travelmate.ui.map.InlineGoogleMapView
 import com.example.travelmate.ui.map.InteractiveMapActivity
 import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.DestinationReview
+import com.example.travelmate.domain.model.StopCoordinates
 import com.example.travelmate.ui.review.ReviewsActivity
 import com.example.travelmate.ui.review.WriteReviewSheet
-import com.example.travelmate.data.local.seed.TripCatalog
 import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.ui.trip.ManualTripActivity
@@ -63,7 +61,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         get() = if (catalogMode) {
             model.catalogPlace?.regionName?.trim().orEmpty().ifBlank { "khu vực khác" }
         } else {
-            spec.areaId?.let { TripCatalog.destination(it)?.name } ?: spec.locationArea.split("·").first().trim()
+            spec.locationArea.ifBlank { "khu vực khác" }
         }
     private val hostIntent: Intent get() = requireActivity().intent
     private val catalogPlaceId: String? get() = hostIntent.getStringExtra(DestinationDetailActivity.EXTRA_CATALOG_PLACE_ID)
@@ -97,9 +95,13 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             model.loadCatalogPlace(catalogPlaceId.orEmpty())
             return
         }
-        val destId = savedInstanceState?.getString(DestinationCatalog.EXTRA_DESTINATION)
-            ?: hostIntent.getStringExtra(DestinationCatalog.EXTRA_DESTINATION)
-        if (destId.isNullOrBlank() || model.load(destId) == null) {
+        val destId = hostIntent.getStringExtra(DestinationDetailActivity.EXTRA_DESTINATION)
+        val snapshot = hostIntent.recordedPlace(destId, model.scopeKey)
+        val scopeMatches = !hostIntent.hasExtra(DestinationDetailActivity.EXTRA_STORAGE_SCOPE) ||
+            hostIntent.getStringExtra(DestinationDetailActivity.EXTRA_STORAGE_SCOPE) == model.scopeKey
+        if (!scopeMatches || destId.isNullOrBlank() ||
+            (hostIntent.hasExtra(DestinationDetailActivity.EXTRA_STOP_SNAPSHOT) && snapshot == null) ||
+            model.load(destId, snapshot) == null) {
             binding.root.visibility = View.GONE
             android.widget.Toast.makeText(requireContext(), R.string.legacy_destination_not_found, android.widget.Toast.LENGTH_SHORT).show()
             requireActivity().finish()
@@ -121,11 +123,16 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
 
     override fun onResume() {
         super.onResume()
+        if (!model.isScopeCurrent()) {
+            requireActivity().finish()
+            return
+        }
         if (!isBindingAvailable) return
         if (catalogMode) {
             model.refresh()
             model.catalogPlace?.let {
                 updateFavoriteUi(it.name)
+                updateReviewUi()
                 updateAddUi()
             }
             if (model.isFirebaseSession && !editorMode) {
@@ -155,9 +162,6 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        if (!catalogMode) {
-            model.spec?.let { outState.putString(DestinationCatalog.EXTRA_DESTINATION, it.id) }
-        }
         outState.putString(KEY_CHOICE_STEP, model.tripChoiceStep)
         outState.putString(KEY_PENDING_TRIP_ID, model.pendingTripId)
         super.onSaveInstanceState(outState)
@@ -180,43 +184,43 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
 
     private fun bindDestination() {
         requireActivity().title = spec.name
-        // Local stops can carry the user's time, cost and notes. The built-in entries only have estimates.
-        val isSeededPlace = spec === DestinationCatalog.find(spec.id)
         findViewById<com.example.travelmate.ui.weather.WeatherPanelView>(R.id.detail_weather)
             .configure(com.example.travelmate.data.local.seed.WeatherLocations.forSpec(spec))
-        binding.detailHeroImage.setImageResource(spec.image)
+        val fallbackImage = spec.image.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder
+        if (spec.imageUrl.isNullOrBlank()) {
+            binding.detailHeroImage.setImageResource(fallbackImage)
+        } else {
+            TripImages.load(binding.detailHeroImage, spec.imageUrl, fallbackImage, size = 1200)
+        }
         binding.detailHeroImage.contentDescription = spec.name
+        binding.detailRegion.visibility = if (spec.regionBadge.isBlank()) View.GONE else View.VISIBLE
         setText(R.id.detail_region, spec.regionBadge)
         setText(R.id.detail_title, spec.name)
+        binding.detailHighlights.visibility = if (spec.highlights.isBlank()) View.GONE else View.VISIBLE
         setText(R.id.detail_highlights, spec.highlights)
+        findViewById<View>(R.id.detail_description).visibility = if (spec.description.isBlank()) View.GONE else View.VISIBLE
         setText(R.id.detail_description, spec.description)
-        val time = findViewById<TextView>(R.id.detail_time)
-        (time.parent?.parent as? View)?.visibility = if (isSeededPlace) View.GONE else View.VISIBLE
-        if (!isSeededPlace) {
-            time.text = spec.time
-            (findViewById<View>(R.id.detail_duration).parent as? View)?.visibility = View.GONE
-            setText(R.id.detail_cost, spec.budget)
-        }
-        val budget = findViewById<TextView>(R.id.detail_budget)
-        (budget.parent as? View)?.visibility = View.GONE // Local cost, when present, is shown with the stop details.
+        setText(R.id.detail_time, spec.time)
+        setText(R.id.detail_cost, spec.budget)
+        findViewById<View>(R.id.detail_stop_info).visibility =
+            if (spec.time.isBlank() && spec.budget.isBlank()) View.GONE else View.VISIBLE
+        (findViewById<View>(R.id.detail_cost).parent as View).visibility =
+            if (spec.budget.isBlank()) View.GONE else View.VISIBLE
+        (findViewById<View>(R.id.detail_time).parent as View).visibility =
+            if (spec.time.isBlank()) View.GONE else View.VISIBLE
         setText(R.id.detail_location_area, spec.locationArea)
         setText(R.id.detail_location_title, spec.locationTitle)
-        val locationNote = if (isSeededPlace) CoordinateData.lookup(spec.id)?.note.orEmpty() else spec.locationSubtitle
+        val locationNote = spec.locationSubtitle
         findViewById<TextView>(R.id.detail_location_subtitle).apply {
             text = locationNote
             visibility = if (locationNote.isBlank()) View.GONE else View.VISIBLE
         }
         findViewById<View>(R.id.detail_map).contentDescription =
-            getString(R.string.detail_map_destination, spec.locationTitle)
-        findViewById<ImageView>(R.id.detail_map_image).setImageDrawable(null)
-        findViewById<View>(R.id.detail_map_labels).visibility = View.GONE
+            getString(R.string.detail_map_destination, spec.locationTitle.ifBlank { spec.name })
         findViewById<InlineGoogleMapView>(R.id.detail_google_map).showSinglePlace(spec)
-        (binding.detailHeroRating.parent as? View)?.visibility = View.GONE
-        findViewById<View>(R.id.detail_suggestions_header).visibility = View.GONE
-        findViewById<View>(R.id.detail_suggestions_row).visibility = View.GONE
-        (findViewById<View>(R.id.detail_review_rating).parent as? View)?.visibility = View.GONE
-        findViewById<View>(R.id.detail_review_one).visibility = View.GONE
-        findViewById<View>(R.id.detail_review_two).visibility = View.GONE
+        val canAdd = spec.locationTitle.isNotBlank()
+        binding.detailAdd.visibility = if (canAdd) View.VISIBLE else View.GONE
+        binding.detailBottomActionBar.visibility = if (canAdd) View.VISIBLE else View.GONE
     }
 
     private fun setText(id: Int, text: String) {
@@ -288,19 +292,16 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             showMessage(getString(if (visited) R.string.detail_visited_marked else R.string.detail_visited_unmarked))
         }
         binding.detailAdd.setOnClickListener { showAddToTripDialog() }
-        findViewById<View>(R.id.detail_all_reviews).setOnClickListener {
-            startActivity(ReviewsActivity.intent(requireContext(), spec.id))
+        configureReviewInteractions(spec.id)
+        val point = if (spec.hasExplicitCoordinates) StopCoordinates.from(spec.latitude, spec.longitude) else null
+        val mapAction = if (point == null) null else View.OnClickListener {
+            if (model.isScopeCurrent()) startActivity(InteractiveMapActivity.placeIntent(requireContext(), spec, model.scopeKey))
         }
-        findViewById<View>(R.id.detail_write_review).setOnClickListener {
-            if (parentFragmentManager.findFragmentByTag("write_review") == null) {
-                WriteReviewSheet.newInstance(spec.id).apply {
-                    onSaved = { if (isBindingAvailable) updateReviewUi() }
-                }.show(parentFragmentManager, "write_review")
-            }
+        for (id in listOf(R.id.detail_map, R.id.detail_location)) findViewById<View>(id).apply {
+            setOnClickListener(mapAction)
+            isClickable = mapAction != null
+            isFocusable = mapAction != null
         }
-        val openMapAction = View.OnClickListener { openMap() }
-        findViewById<View>(R.id.detail_map).setOnClickListener(openMapAction)
-        findViewById<View>(R.id.detail_location).setOnClickListener(openMapAction)
     }
 
     private fun updateFavoriteUi(placeName: String = currentPlaceName) {
@@ -320,7 +321,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     }
 
     private fun showAddToTripDialog(pickAnotherTrip: Boolean = false) {
-        if (catalogMode && model.catalogPlace == null) return
+        if (!model.isScopeCurrent() || (catalogMode && model.catalogPlace == null)) return
         if (editorMode) {
             if (hostIntent.getBooleanExtra(DestinationDetailActivity.EXTRA_ALREADY_SELECTED, false)) {
                 showMessage("Địa điểm đã có trong lịch trình hiện tại")
@@ -330,7 +331,9 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
                 if (catalogMode) {
                     putExtra(DestinationDetailActivity.EXTRA_SELECTED_CATALOG_PLACE, requireNotNull(model.catalogPlace).toTripSeed())
                 } else {
+                    model.rememberPrivatePlace()
                     putExtra(DestinationDetailActivity.EXTRA_SELECTED_PLACE, spec.id)
+                    withRecordedPlace(spec, model.scopeKey)
                 }
             }
             requireActivity().setResult(Activity.RESULT_OK, selection)
@@ -367,13 +370,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             }
             val trip = model.findContextTrip(contextTripId)
             if (trip == null) {
-                showMessage("Chuyến đi mẫu hoặc đã xóa không thể chỉnh sửa. Hãy tạo bản sao từ màn chuyến đi.")
-            } else if (model.findTrip(contextTripId) == null) {
-                if (tripContainsCurrentPlace(trip)) {
-                    showMessage("$currentPlaceName đã có trong ${trip.name}")
-                } else {
-                    showMessage("Chuyến đi mẫu không thể chỉnh sửa trực tiếp. Hãy tạo bản sao từ màn chuyến đi.")
-                }
+                showMessage("Không tìm thấy chuyến đi để chỉnh sửa.")
             } else {
                 selectTrip(trip)
             }
@@ -460,11 +457,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         fun tripChoice(trip: ManualTrip, sectionHeader: String? = null): AppChoiceSheet.Choice {
             val daysCount = TripDates.days(trip.startDate, trip.endDate)
             val alreadyContains = tripContainsCurrentPlace(trip)
-            val destName = if (trip.destinationId.startsWith(CatalogPlace.SAVED_STATE_PREFIX)) {
-                trip.destinationName
-            } else {
-                TripCatalog.destination(trip.destinationId)?.name ?: trip.destinationName
-            }
+            val destName = trip.destinationName
             return AppChoiceSheet.Choice(
                 title = trip.name,
                 subtitle = "Khởi hành: ${TripDates.label(trip.startDate)} · $daysCount ngày · $destName",
@@ -480,11 +473,13 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             title = "Tạo chuyến đi mới", subtitle = "Lên lịch trình riêng và thêm địa điểm này",
             icon = R.drawable.ic_plus
         ) {
+            if (!model.isScopeCurrent()) return@Choice
             val nextIntent = if (catalogMode) {
                 val place = model.catalogPlace ?: return@Choice
                 ManualTripActivity.intentForCatalogPlace(requireContext(), place)
             } else {
-                ManualTripActivity.intentForPlace(requireContext(), spec.id, currentAreaId)
+                model.rememberPrivatePlace()
+                ManualTripActivity.intentForPlace(requireContext(), spec, model.scopeKey)
             }
             startActivity(nextIntent)
         }
@@ -550,11 +545,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     private fun confirmCrossRegion(trip: ManualTrip) {
         val generation = model.beginTripChoice(STEP_CONFIRM_CROSS, trip.id)
         val placeAreaName = currentAreaName
-        val tripAreaName = if (trip.destinationId.startsWith(CatalogPlace.SAVED_STATE_PREFIX)) {
-            trip.destinationName
-        } else {
-            TripCatalog.destination(trip.destinationId)?.name ?: trip.destinationName
-        }
+        val tripAreaName = trip.destinationName
         crossRegionDialog?.dismiss()
         crossRegionDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Địa điểm khác khu vực")
@@ -574,6 +565,23 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             editorMode -> "Thêm vào lịch trình"
             else -> getString(R.string.detail_add_trip)
         }
+    }
+
+    private fun configureReviewInteractions(id: String) {
+        findViewById<View>(R.id.detail_all_reviews).setOnClickListener {
+            model.rememberPrivatePlace()
+            startActivity(ReviewsActivity.intent(requireContext(), id))
+        }
+        findViewById<View>(R.id.detail_write_review).setOnClickListener {
+            if (parentFragmentManager.findFragmentByTag("write_review") == null) {
+                model.rememberPrivatePlace()
+                WriteReviewSheet.newInstance(id).apply {
+                    onSaved = { if (isBindingAvailable) updateReviewUi() }
+                }.show(parentFragmentManager, "write_review")
+            }
+        }
+        (parentFragmentManager.findFragmentByTag("write_review") as? WriteReviewSheet)
+            ?.onSaved = { if (isBindingAvailable) updateReviewUi() }
     }
 
     private fun updateReviewUi() {
@@ -601,26 +609,6 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         container.addView(card)
     }
 
-    private fun openMap() {
-        val lat = spec.latitude
-        val lng = spec.longitude
-        if (lat != null && lng != null) {
-            startActivity(InteractiveMapActivity.placeIntent(requireContext(), spec.id))
-            return
-        }
-        val query = if (spec.locationTitle.isNotBlank() && spec.locationTitle != "Chưa cập nhật") {
-            "geo:0,0?q=${Uri.encode("${spec.locationTitle}, ${spec.locationArea}")}"
-        } else {
-            showMessage(getString(R.string.detail_map_unavailable))
-            return
-        }
-        try {
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(query)), getString(R.string.detail_map_chooser)))
-        } catch (_: Exception) {
-            showMessage(getString(R.string.detail_map_unavailable))
-        }
-    }
-
     private fun setupCatalogMode() {
         binding.detailBack.setOnClickListener { requireActivity().finish() }
         binding.detailFavorite.visibility = View.GONE
@@ -628,7 +616,6 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         binding.detailScroll.visibility = View.GONE
 
         binding.detailHeroImage.setImageDrawable(null)
-        findViewById<ImageView>(R.id.detail_map_image).setImageDrawable(null)
         binding.detailRegion.text = ""
         binding.detailTitle.text = ""
         binding.detailHighlights.text = ""
@@ -638,7 +625,8 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         setText(R.id.detail_location_subtitle, "")
         configureCatalogMapClick(enabled = false, place = null)
 
-        hideSampleAndLegacySections()
+        findViewById<View>(R.id.detail_stop_info).visibility = View.GONE
+        findViewById<View>(R.id.detail_visited).visibility = View.GONE
 
         val context = requireContext()
         val overlay = FrameLayout(context).apply {
@@ -779,25 +767,14 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         catalogErrorMessage = errorMsgView
     }
 
-    private fun hideSampleAndLegacySections() {
-        (binding.detailHeroRating.parent as? View)?.visibility = View.GONE
-        (findViewById<View>(R.id.detail_time).parent?.parent as? View)?.visibility = View.GONE
-        findViewById<View>(R.id.detail_suggestions_header).visibility = View.GONE
-        findViewById<View>(R.id.detail_suggestions_row).visibility = View.GONE
-        (findViewById<View>(R.id.detail_all_reviews).parent as? View)?.visibility = View.GONE
-        (findViewById<View>(R.id.detail_review_rating).parent as? View)?.visibility = View.GONE
-        findViewById<View>(R.id.detail_own_review).visibility = View.GONE
-        findViewById<View>(R.id.detail_review_one).visibility = View.GONE
-        findViewById<View>(R.id.detail_review_two).visibility = View.GONE
-        (findViewById<View>(R.id.detail_visited).parent as? View)?.visibility = View.GONE
-    }
-
     private fun renderCatalogState(state: DestinationDetailViewModel.CatalogState) {
         if (!isBindingAvailable) return
         when (state) {
             DestinationDetailViewModel.CatalogState.Idle,
             DestinationDetailViewModel.CatalogState.Loading -> {
                 binding.detailScroll.visibility = View.GONE
+                binding.detailFavorite.visibility = View.GONE
+                binding.detailBottomActionBar.visibility = View.GONE
                 catalogStateOverlay?.visibility = View.VISIBLE
                 catalogLoadingGroup?.visibility = View.VISIBLE
                 catalogErrorGroup?.visibility = View.GONE
@@ -805,6 +782,8 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             }
             is DestinationDetailViewModel.CatalogState.Error -> {
                 binding.detailScroll.visibility = View.GONE
+                binding.detailFavorite.visibility = View.GONE
+                binding.detailBottomActionBar.visibility = View.GONE
                 catalogStateOverlay?.visibility = View.VISIBLE
                 catalogLoadingGroup?.visibility = View.GONE
                 catalogErrorGroup?.visibility = View.VISIBLE
@@ -825,7 +804,8 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     }
 
     private fun bindCatalogPlace(place: CatalogPlace) {
-        hideSampleAndLegacySections()
+        findViewById<View>(R.id.detail_stop_info).visibility = View.GONE
+        findViewById<View>(R.id.detail_visited).visibility = View.GONE
         requireActivity().title = place.name
         binding.detailHeroImage.setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.step_bg))
         val hasValidImageUrl = TripRemoteGateway.isValidPublicHttpsUrl(place.imageUrl)
@@ -878,14 +858,14 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         updateAddUi()
         binding.detailAdd.setOnClickListener { showAddToTripDialog() }
 
-        findViewById<ImageView>(R.id.detail_map_image).setImageDrawable(null)
-        findViewById<View>(R.id.detail_map_labels).visibility = View.GONE
         findViewById<InlineGoogleMapView>(R.id.detail_google_map).showCatalogPlace(place)
         configureCatalogMapClick(
             enabled = CatalogDetailFormatter.hasValidCoordinates(place.latitude, place.longitude),
             place = place
         )
 
+        updateReviewUi()
+        configureReviewInteractions(place.savedStateId)
         bindCatalogAttribution(place)
     }
 

@@ -53,7 +53,9 @@ class TravelMateApiClient internal constructor(
         val openStream: () -> InputStream
     )
 
-    internal class ResponseTooLargeException : IOException("Phản hồi từ máy chủ vượt quá giới hạn kích thước.")
+    internal class ResponseTooLargeException(
+        val statusCode: Int
+    ) : IOException("Phản hồi từ máy chủ vượt quá giới hạn kích thước.")
 
     internal interface HttpTransport {
         fun execute(method: String, url: String, idToken: String, body: String?): ApiResponse
@@ -65,7 +67,7 @@ class TravelMateApiClient internal constructor(
             maxResponseChars: Int
         ): ApiResponse = execute(method, url, idToken, body).also {
             if (it.body.length > maxResponseChars) {
-                throw ResponseTooLargeException()
+                throw ResponseTooLargeException(it.statusCode)
             }
         }
         fun executeMultipart(
@@ -247,15 +249,11 @@ class TravelMateApiClient internal constructor(
 
     private fun parseUserResponse(rawBody: String): BackendUser? = runCatching {
         val json = JSONObject(rawBody)
-        val uid = json.optString("uid", "").trim()
-        if (uid.isEmpty()) return null
+        val uid = json.opt("uid") as? String ?: return null
+        if (uid.isBlank() || uid.length > 128 || uid != uid.trim()) return null
         val email = json.optString("email", "").trim()
         val name = json.optString("name", "").trim()
-        val role = if (!json.has("role") || json.isNull("role")) {
-            "user"
-        } else {
-            json.optString("role", "user").trim().ifEmpty { "user" }
-        }
+        val role = if (json.opt("role") == "admin") "admin" else "user"
         val avatarUrl = if (json.isNull("avatarUrl")) {
             null
         } else {
@@ -344,6 +342,8 @@ class TravelMateApiClient internal constructor(
                 setRequestProperty("Accept", "application/json")
                 if (idToken.isNotBlank()) {
                     setRequestProperty("Authorization", "Bearer $idToken")
+                    setRequestProperty("Cache-Control", "no-store")
+                    setRequestProperty("Pragma", "no-cache")
                 }
                 if (body != null) {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -355,14 +355,25 @@ class TravelMateApiClient internal constructor(
             }
             return try {
                 if (body != null) {
-                    connection.outputStream.use { out ->
-                        out.write(body.toByteArray(Charsets.UTF_8))
+                    val bytes = body.toByteArray(Charsets.UTF_8)
+                    try {
+                        // Stream admin mutation bodies once; don't let HttpURLConnection buffer and replay them.
+                        if ((method == "POST" || method == "PUT") &&
+                            (connection.url.path.endsWith(AdminGateway.PATH_ADMIN_USERS) ||
+                                connection.url.path.endsWith(AdminGateway.PATH_ADMIN_PLACES) ||
+                                connection.url.path.contains("${AdminGateway.PATH_ADMIN_PLACES}/"))
+                        ) {
+                            connection.setFixedLengthStreamingMode(bytes.size)
+                        }
+                        connection.outputStream.use { it.write(bytes) }
+                    } finally {
+                        bytes.fill(0)
                     }
                 }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val responseBody = if (maxResponseChars != null) {
-                    readBoundedText(stream, maxResponseChars)
+                    readBoundedText(stream, maxResponseChars, code)
                 } else {
                     stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 }
@@ -372,7 +383,11 @@ class TravelMateApiClient internal constructor(
             }
         }
 
-        private fun readBoundedText(stream: InputStream?, maxResponseChars: Int): String {
+        private fun readBoundedText(
+            stream: InputStream?,
+            maxResponseChars: Int,
+            statusCode: Int
+        ): String {
             if (stream == null) return ""
             return stream.bufferedReader(Charsets.UTF_8).use { reader ->
                 val text = StringBuilder()
@@ -382,7 +397,7 @@ class TravelMateApiClient internal constructor(
                     if (count < 0) break
                     text.append(buffer, 0, count)
                     if (text.length > maxResponseChars) {
-                        throw ResponseTooLargeException()
+                        throw ResponseTooLargeException(statusCode)
                     }
                 }
                 text.toString()

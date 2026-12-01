@@ -3,6 +3,7 @@ package com.example.travelmate.data.remote
 import com.sun.net.httpserver.HttpServer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -286,5 +287,17 @@ class TravelMateApiClientTest {
         )
         val adminUser = (adminClient.fetchCurrentUser("tok") as TravelMateApiClient.AuthSyncResult.Success).user
         assertEquals("admin", adminUser.role)
+    }
+
+    @Test
+    fun paddedRoleCannotGrantAdminAndPaddedUidCannotResolveAnotherAccount() {
+        fun profile(uid: String, role: String) = TravelMateApiClient(
+            "https://api.travelmate.example", RecordingTransport { _, _, _, _ ->
+                TravelMateApiClient.ApiResponse(200,
+                    JSONObject().put("uid", uid).put("role", role).put("email", "x@y.example").put("name", "Test").toString())
+            }
+        ).fetchCurrentUser("token")
+        assertEquals("user", (profile("exact", " admin ") as TravelMateApiClient.AuthSyncResult.Success).user.role)
+        assertFalse(profile("exact ", "admin") is TravelMateApiClient.AuthSyncResult.Success)
     }
 }

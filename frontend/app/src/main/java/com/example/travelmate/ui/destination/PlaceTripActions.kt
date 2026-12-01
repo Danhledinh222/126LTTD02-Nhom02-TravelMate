@@ -1,8 +1,6 @@
 package com.example.travelmate.ui.destination
 
 import android.content.Context
-import com.example.travelmate.data.local.seed.DiscoveryCatalog
-import com.example.travelmate.data.local.seed.TripCatalog
 import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.DestinationSpec
@@ -10,16 +8,14 @@ import com.example.travelmate.domain.model.ManualTrip
 
 /** Thao tác cập nhật dùng chung cho CTA ở trang chi tiết, hỗ trợ cả phiên khách và phiên Firebase bất đồng bộ. */
 class PlaceTripActions(context: Context) {
-    private val appContext = context.applicationContext
-    private val tripRepository: TripRepository get() = TripRepository.from(appContext)
+    private val tripRepository = TripRepository.from(context.applicationContext)
 
     enum class Result { ADDED, DUPLICATE, MISSING, PAST, INVALID }
 
     data class Outcome(val result: Result, val message: String? = null)
 
     fun contains(trip: ManualTrip, spec: DestinationSpec): Boolean = trip.stops.any {
-        it.catalogPlaceId == null && ((it.placeId ?: TripCatalog.placeId(it.title)) == spec.id ||
-            DiscoveryCatalog.normalize(it.title) == DiscoveryCatalog.normalize(spec.name))
+        it.stablePlaceId == spec.id
     }
 
     fun contains(trip: ManualTrip, place: CatalogPlace): Boolean = trip.stops.any { it.placeId == place.savedStateId }

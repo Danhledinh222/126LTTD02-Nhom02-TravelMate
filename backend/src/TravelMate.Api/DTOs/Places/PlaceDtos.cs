@@ -22,7 +22,7 @@ public class PlacePageRequest
     public int? PageSize { get; init; }
 }
 
-public sealed class PlaceListRequest : PlacePageRequest
+public class PlaceListRequest : PlacePageRequest
 {
     [StringLength(100)]
     public string? RegionId { get; init; }

@@ -159,11 +159,11 @@ object RoomMappers {
             regionBadge = entity.regionBadge,
             image = resolveDrawableId(context, entity.imageRes, entity.imageName),
             highlights = entity.category,
-            rating = "Chưa cập nhật",
-            match = "Địa điểm trong lịch trình",
+
+
             description = entity.description,
             time = entity.time,
-            duration = "Chưa cập nhật",
+
             budget = entity.budget,
             locationArea = entity.area,
             locationTitle = entity.locationTitle,
@@ -172,22 +172,24 @@ object RoomMappers {
             mapFeature = entity.mapFeature,
             latitude = if (hasCoordinates) entity.latitude else null,
             longitude = if (hasCoordinates) entity.longitude else null,
-            reviewCount = 0,
-            reviews = emptyList(),
-            suggestions = emptyList(),
+
+
+
             category = entity.category,
             areaId = entity.areaId,
+            imageUrl = entity.imageUrl?.trim()?.takeIf { it.isNotEmpty() },
             hasExplicitCoordinates = hasCoordinates
         )
     }
 
     fun toEntity(context: Context, spec: DestinationSpec): LocalPlaceEntity {
-        val hasCoordinates = validCoordinates(spec.latitude, spec.longitude)
+        val hasCoordinates = spec.hasExplicitCoordinates && validCoordinates(spec.latitude, spec.longitude)
         return LocalPlaceEntity(
             id = spec.id,
             name = spec.name,
             imageRes = spec.image,
             imageName = drawableEntryName(context, spec.image),
+            imageUrl = spec.imageUrl?.trim()?.takeIf { it.isNotEmpty() },
             description = spec.description,
             category = spec.category,
             area = spec.locationArea,

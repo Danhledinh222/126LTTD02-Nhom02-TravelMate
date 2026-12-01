@@ -31,8 +31,9 @@ class FirebaseSession internal constructor(
 
     internal fun activeIdentity(): Identity {
         val snapshot = identity
-        if (snapshot is Identity.Online && gateway.currentUser()?.uid != snapshot.uid) {
-            return Identity.SignedOut
+        if (snapshot is Identity.Online) {
+            val user = gateway.currentUser()
+            if (user == null || user.isAnonymous || user.uid != snapshot.uid) return Identity.SignedOut
         }
         return if (identity === snapshot) snapshot else Identity.SignedOut
     }

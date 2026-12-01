@@ -45,6 +45,12 @@ class ProfileEditActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = ProfileRepository.from(this)
+        val restoredScope = savedInstanceState?.getString(KEY_SCOPE)
+        // A restored draft belongs to the identity that created it, not the current account.
+        if (!store.isScopeCurrent() || (savedInstanceState != null && restoredScope != store.storageScopeKey)) {
+            finish()
+            return
+        }
         // Chỉ lưu ảnh mới chọn trong bản nháp; không gửi lại ảnh hiện có từ cache.
         existingAvatar = store.avatarUri()
         draftAvatar = savedInstanceState?.getString(KEY_AVATAR)
@@ -132,6 +138,10 @@ class ProfileEditActivity : AppCompatActivity() {
 
         saveButton = SettingsUi.button(this, getString(R.string.settings_save_profile), true) {
             if (isSaving) return@button
+            if (!store.isScopeCurrent()) {
+                finish()
+                return@button
+            }
             val nameText = nameInput.text.toString().trim()
             val locationText = locationInput.text.toString().trim()
             if (nameText.isBlank()) {
@@ -181,6 +191,7 @@ class ProfileEditActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(KEY_SCOPE, store.storageScopeKey)
         outState.putString(KEY_AVATAR, draftAvatar)
         if (::nameInput.isInitialized) outState.putString(KEY_NAME, nameInput.text.toString())
         if (::locationInput.isInitialized) outState.putString(KEY_LOCATION, locationInput.text.toString())
@@ -272,6 +283,7 @@ class ProfileEditActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val KEY_SCOPE = "draft_scope"
         private const val KEY_AVATAR = "draft_avatar"
         private const val KEY_NAME = "draft_name"
         private const val KEY_LOCATION = "draft_location"

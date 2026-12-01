@@ -20,9 +20,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.travelmate.R
-import com.example.travelmate.data.local.seed.DestinationCatalog
-import com.example.travelmate.data.repository.DestinationRepository
+import com.example.travelmate.ui.destination.DestinationDetailActivity
 import com.example.travelmate.data.repository.ReviewRepository
+import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.databinding.ActivityReviewsBinding
 import com.google.android.material.snackbar.Snackbar
 
@@ -30,20 +30,36 @@ import com.google.android.material.snackbar.Snackbar
 class ReviewsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityReviewsBinding
+    private lateinit var tripRepository: TripRepository
     private lateinit var reviewRepository: ReviewRepository
     private lateinit var destinationId: String
+    private var boundScopeKey: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val id = intent.getStringExtra(DestinationCatalog.EXTRA_DESTINATION)
-        val destination = id?.takeIf { it.isNotBlank() }?.let { DestinationRepository.from(this).getDestination(it) }
+        tripRepository = TripRepository.from(this)
+        val currentScopeKey = tripRepository.storageScopeKey
+        if (intent.hasExtra(DestinationDetailActivity.EXTRA_STORAGE_SCOPE) &&
+            intent.getStringExtra(DestinationDetailActivity.EXTRA_STORAGE_SCOPE) != currentScopeKey
+        ) {
+            finish()
+            return
+        }
+        boundScopeKey = if (savedInstanceState?.containsKey(KEY_SCOPE) == true) {
+            savedInstanceState.getString(KEY_SCOPE)
+        } else {
+            currentScopeKey
+        }
+        if (!canRenderScope()) return
+        val id = intent.getStringExtra(DestinationDetailActivity.EXTRA_DESTINATION)
+        reviewRepository = ReviewRepository.from(this)
+        val destination = id?.let(reviewRepository::reviewPlace)
         if (destination == null) {
             Toast.makeText(this, R.string.legacy_destination_not_found, Toast.LENGTH_SHORT).show()
             finish()
             return
         }
         destinationId = destination.id
-        reviewRepository = ReviewRepository.from(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -67,11 +83,14 @@ class ReviewsActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(binding.root)
 
         val onReviewSaved = {
-            render()
-            showPublishSnackbar(destination.name)
+            if (canRenderScope()) {
+                render()
+                showPublishSnackbar(destination.name)
+            }
         }
         binding.reviewsBack.setOnClickListener { finish() }
         binding.reviewsWrite.setOnClickListener {
+            if (!canRenderScope() || supportFragmentManager.isStateSaved) return@setOnClickListener
             if (supportFragmentManager.findFragmentByTag(WRITE_REVIEW_TAG) == null) {
                 WriteReviewSheet.newInstance(destinationId).apply {
                     onSaved = onReviewSaved
@@ -83,7 +102,23 @@ class ReviewsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!canRenderScope()) return
         if (::binding.isInitialized) render()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(KEY_SCOPE, boundScopeKey)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun canRenderScope(): Boolean {
+        if (isFinishing || isDestroyed) return false
+        val current = TripRepository.from(this)
+        if (tripRepository.isScopeCurrent() && current.isScopeCurrent() && boundScopeKey == current.storageScopeKey) {
+            return true
+        }
+        finish()
+        return false
     }
 
     private fun render() {
@@ -138,8 +173,11 @@ class ReviewsActivity : AppCompatActivity() {
 
     companion object {
         private const val WRITE_REVIEW_TAG = "write_review"
+        private const val KEY_SCOPE = "reviews_storage_scope"
 
         fun intent(context: Context, destinationId: String): Intent =
-            Intent(context, ReviewsActivity::class.java).putExtra(DestinationCatalog.EXTRA_DESTINATION, destinationId)
+            Intent(context, ReviewsActivity::class.java)
+                .putExtra(DestinationDetailActivity.EXTRA_DESTINATION, destinationId)
+                .putExtra(DestinationDetailActivity.EXTRA_STORAGE_SCOPE, TripRepository.from(context).storageScopeKey)
     }
 }

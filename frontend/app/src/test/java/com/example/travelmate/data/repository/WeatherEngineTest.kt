@@ -3,7 +3,7 @@ package com.example.travelmate.data.repository
 import com.example.travelmate.data.local.preferences.RawWeather
 import com.example.travelmate.data.local.preferences.WEATHER_STALE_MS
 import com.example.travelmate.data.local.preferences.WeatherStore
-import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.data.local.seed.WeatherLocations
 import com.example.travelmate.data.remote.weather.WeatherFetchException
 import com.example.travelmate.data.remote.weather.WeatherTransport
@@ -150,21 +150,28 @@ class WeatherEngineTest {
                 TripStop(id = "s-1", title = "Hồ Xuân Hương", category = "nature", image = 0, day = 0, time = "09:00")
             )
         )
-        val resolved = WeatherLocations.resolveTripDay(trip, 0) {
-            DestinationCatalog.originalEntries.first().copy(
-                id = "custom_1",
-                name = "Hồ Xuân Hương",
-                areaId = "da_lat",
-                latitude = 11.9416,
-                longitude = 108.4421
-            )
-        }
+        val saved = DestinationSpec(
+            id = "custom_s-1", name = "Hồ Xuân Hương", latitude = 11.9416, longitude = 108.4421,
+            areaId = "da_lat", hasExplicitCoordinates = true
+        )
+        val resolved = WeatherLocations.resolveTripDay(trip, 0) { id -> saved.takeIf { it.id == id } }
+        assertNull(WeatherLocations.resolveTripDay(trip, 0) { saved.copy(id = "other") })
+        assertNull(WeatherLocations.forSpec(saved.copy(hasExplicitCoordinates = false)))
+        assertNull(WeatherLocations.forSpec(saved.copy(latitude = 0.0, longitude = 0.0)))
         assertNotNull(resolved)
         assertNull(resolved!!.placeId)
         assertEquals(11.9416, resolved.latitude!!, 0.0001)
         assertEquals(108.4421, resolved.longitude!!, 0.0001)
 
-        val snapshot = trip.copy(stops = listOf(trip.stops.single().copy(latitude = 11.945, longitude = 108.445)))
+        // Never repair a partial pair with a cached half or a fallback city. An exact saved pair is eligible.
+        val stop = trip.stops.single()
+        for ((lat, lng) in listOf(null to 108.0, 0.0 to 0.0, 91.0 to 108.0, 11.0 to Double.NaN)) {
+            val invalid = trip.copy(stops = listOf(stop.copy(latitude = lat, longitude = lng)))
+            assertNull(WeatherLocations.resolveTripDay(invalid, 0) { null })
+            assertEquals(resolved, WeatherLocations.resolveTripDay(invalid, 0) { saved.takeIf { spec -> spec.id == it } })
+        }
+
+        val snapshot = trip.copy(stops = listOf(stop.copy(latitude = 11.945, longitude = 108.445)))
         val exact = WeatherLocations.resolveTripDay(snapshot, 0) { error("No lookup needed for a stop snapshot") }
         assertEquals(11.945, requireNotNull(exact?.latitude), 0.00001)
         assertEquals(108.445, requireNotNull(exact?.longitude), 0.00001)
@@ -222,9 +229,15 @@ class WeatherEngineTest {
         assertTrue(delivered is WeatherResult.Success)
         assertEquals("ben_ninh_kieu", requestedLocation?.placeId)
 
-        val day1Empty = WeatherLocations.resolveTripDay(catalogTrip, 1) { null }
-        assertNotNull(day1Empty)
-        assertTrue(day1Empty!!.isArea)
-        assertEquals("Cần Thơ", day1Empty.label)
+        // A catalog region or a stop on another day is not a weather location for an empty day.
+        assertNull(WeatherLocations.resolveTripDay(catalogTrip, 1) { null })
+        assertNull(WeatherLocations.resolveTripDay(catalogTrip.copy(destinationId = "da_nang"), 1) { null })
+
+        // A saved coordinate pair wins even when the live catalog has moved or been deleted.
+        val snapshot = catalogTrip.copy(stops = listOf(catalogTrip.stops.single().copy(latitude = 0.0, longitude = 104.5)))
+        val exact = requireNotNull(WeatherLocations.resolveTripDay(snapshot, 0) { error("Unexpected local lookup") })
+        assertNull(exact.placeId)
+        assertEquals(0.0, requireNotNull(exact.latitude), 0.0)
+        assertEquals(104.5, requireNotNull(exact.longitude), 0.0)
     }
 }

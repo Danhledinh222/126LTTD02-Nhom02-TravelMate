@@ -50,6 +50,10 @@ public sealed class Place
     public string? ImageSourceUrl { get; set; }
     public string? ImageCredit { get; set; }
     public string? ImageLicense { get; set; }
+    // Protect existing and non-imported content by default. Only the importer opts new rows out.
+    public bool IsAdminManaged { get; set; } = true;
+    public bool IsHidden { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     internal string NormalizedName { get; private set; } = string.Empty;
     internal string NormalizedRegionName { get; private set; } = string.Empty;

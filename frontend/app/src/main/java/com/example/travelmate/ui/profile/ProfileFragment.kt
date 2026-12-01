@@ -436,15 +436,21 @@ class ProfileFragment : Fragment() {
             Triple("food", R.string.settings_food, R.drawable.ic_food),
             Triple("culture", R.string.settings_culture, R.drawable.ic_culture)
         )
+        if (dashboard.interests.isEmpty()) {
+            content.addView(ui.text("Chưa chọn sở thích du lịch.", 13f, color = ProfileUi.MUTED))
+            return
+        }
         val bgs = listOf(0xFFDEF2EF.toInt(), 0xFFE4F1E5.toInt(), 0xFFFCEEE5.toInt(), 0xFFEFE9F6.toInt())
         val tints = listOf(0xFF0A5C6B.toInt(), 0xFF2B7A3E.toInt(), 0xFFC04B22.toInt(), 0xFF6D3499.toInt())
         content.addView(ui.row().apply {
             categories.forEachIndexed { index, (interestId, title, icon) ->
+                if (interestId !in dashboard.interests) return@forEachIndexed
+                val gap = if (childCount > 0) ui.dp(8) else 0
                 addView(ui.column().apply {
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { if (index > 0) marginStart = ui.dp(8) }
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = gap }
                     gravity = Gravity.CENTER
                     setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(10))
-                    background = ui.rounded(if (interestId in dashboard.interests) bgs[index] else Color.WHITE, 16)
+                    background = ui.rounded(bgs[index], 16)
                     addView(ui.icon(icon, 22, tints[index]).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL })
                     ui.addGap(this, 6)
                     addView(ui.text(getString(title), 10.5f, true, tints[index]).apply {
@@ -463,7 +469,7 @@ class ProfileFragment : Fragment() {
         val dashboard = viewModel.dashboard
         val totalSaved = dashboard.totalSavedCount
         val catalog = CatalogRepository.from(requireContext())
-        val previews = dashboard.savedCatalogIds.asSequence().mapNotNull(catalog::cachedPlace)
+        val previews = dashboard.savedCatalogIds.asSequence().mapNotNull { id -> catalog.cachedPlace(id)?.takeIf { it.id == id } }
             .map { Triple(it.name, it.imageUrl, R.drawable.bg_place_placeholder) }
             .plus(dashboard.saved.asSequence().map { Triple(it.title, null, it.image) })
             .take(3).toList()

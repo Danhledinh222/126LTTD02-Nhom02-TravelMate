@@ -102,6 +102,16 @@ class CatalogRemoteGatewayTest {
     }
 
     @Test
+    fun fetchPlace_rejectsAResponseForAnotherIdRatherThanSubstitutingIt() {
+        val transport = RecordingTransport {
+            TravelMateApiClient.ApiResponse(200, """{"id":"another_id","name":"Returned place","latitude":10,"longitude":106}""")
+        }
+        val result = CatalogRemoteGateway(TravelMateApiClient("https://api.travelmate.test", transport)).fetchPlace("my_khe")
+        assertTrue(result is RemoteResult.Error)
+        assertTrue(transport.calls.single().url.endsWith("/api/places/my_khe"))
+    }
+
+    @Test
     fun fetchNearby_postsCoordinatesWithoutAuthTokenAndParsesDistance() {
         val transport = RecordingTransport {
             TravelMateApiClient.ApiResponse(
