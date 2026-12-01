@@ -4,11 +4,13 @@ import android.content.Context
 import com.example.travelmate.BuildConfig
 import com.example.travelmate.data.local.database.TravelMateDatabase
 import com.example.travelmate.data.local.preferences.LegacyPreferencesImporter
+import com.example.travelmate.data.remote.CatalogRemoteGateway
 import com.example.travelmate.data.remote.FirebaseSession
+import com.example.travelmate.data.remote.ProfileRemoteGateway
 import com.example.travelmate.data.remote.TravelMateApiClient
 import com.example.travelmate.data.remote.TripRemoteGateway
-import com.example.travelmate.data.repository.AdminRepository
 import com.example.travelmate.data.repository.AuthRepository
+import com.example.travelmate.data.repository.CatalogRepository
 import com.example.travelmate.data.repository.DestinationRepository
 import com.example.travelmate.data.repository.JournalRepository
 import com.example.travelmate.data.repository.ProfileRepository
@@ -36,6 +38,13 @@ class AppContainer(context: Context) {
 
     val apiClient = TravelMateApiClient(BuildConfig.TRAVELMATE_API_BASE_URL)
 
+    val catalogRepository: CatalogRepository by lazy {
+        CatalogRepository(
+            context = appContext,
+            gateway = CatalogRemoteGateway(apiClient)
+        )
+    }
+
     internal val authDatabase: TravelMateDatabase by lazy {
         TravelMateDatabase.getInstance(appContext)
     }
@@ -51,7 +60,10 @@ class AppContainer(context: Context) {
             legacyImporter = authLegacyImporter,
             ioExecutor = authExecutor,
             apiClient = apiClient,
-            onScopeChanged = ::syncUserScope
+            onScopeChanged = ::syncUserScope,
+            onProfileSynced = { user ->
+                activeUserScope().profileRepository.mirrorBackendUser(user)
+            }
         )
     }
 
@@ -67,8 +79,7 @@ class AppContainer(context: Context) {
         val destinationRepository: DestinationRepository,
         val reviewRepository: ReviewRepository,
         val profileRepository: ProfileRepository,
-        val weatherRepository: WeatherRepository,
-        val adminRepository: AdminRepository
+        val weatherRepository: WeatherRepository
     )
 
     private val scopeLock = Any()
@@ -100,9 +111,6 @@ class AppContainer(context: Context) {
     val weatherRepository: WeatherRepository
         get() = activeUserScope().weatherRepository
 
-    val adminRepository: AdminRepository
-        get() = activeUserScope().adminRepository
-
     private fun syncUserScope() {
         activeUserScope()
     }
@@ -133,7 +141,7 @@ class AppContainer(context: Context) {
             database = scopedDb,
             importLegacySharedPrefs = false
         )
-                val tripGateway = TripRemoteGateway(
+        val tripGateway = TripRemoteGateway(
             apiClient = apiClient,
             firebaseSession = firebaseSession,
             resolveDrawableRes = { name ->
@@ -163,17 +171,24 @@ class AppContainer(context: Context) {
             legacyPrefsEnabled = false
         )
         val reviews = ReviewRepository(appContext, scopedDb, scopedImporter, destinations, trips)
-        val profiles = ProfileRepository(
-            appContext,
-            scopedDb,
-            scopedImporter,
-            authRepository,
-            destinations,
-            reviews,
-            trips
+        val profileGateway = ProfileRemoteGateway(
+            apiClient = apiClient,
+            firebaseSession = firebaseSession
         )
-        val weather = WeatherRepository(scopedDb, scopedImporter, trips)
-        val admin = AdminRepository(appContext, scopedDb, trips)
+        val profiles = ProfileRepository(
+            context = appContext,
+            database = scopedDb,
+            legacyImporter = scopedImporter,
+            authRepository = authRepository,
+            destinationRepository = destinations,
+            reviewRepository = reviews,
+            tripRepository = trips,
+            scopeKey = scopeKey,
+            networkExecutor = tripsNetworkExecutor,
+            remoteGateway = profileGateway,
+            firebaseSession = firebaseSession
+        )
+        val weather = WeatherRepository(scopedDb, scopedImporter, trips, apiClient)
         return UserScope(
             scopeKey = scopeKey,
             database = scopedDb,
@@ -183,8 +198,7 @@ class AppContainer(context: Context) {
             destinationRepository = destinations,
             reviewRepository = reviews,
             profileRepository = profiles,
-            weatherRepository = weather,
-            adminRepository = admin
+            weatherRepository = weather
         )
     }
 }

@@ -21,5 +21,6 @@ data class LocalPlaceEntity(
     val locationTitle: String,
     val locationSubtitle: String,
     val latitude: Double?,
-    val longitude: Double?
+    val longitude: Double?,
+    val imageUrl: String? = null
 )

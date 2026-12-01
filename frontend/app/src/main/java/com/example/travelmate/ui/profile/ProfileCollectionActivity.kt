@@ -9,14 +9,23 @@ import com.example.travelmate.ui.destination.DestinationDetailActivity
 import com.example.travelmate.ui.review.WriteReviewSheet
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.example.travelmate.R
+import com.example.travelmate.data.repository.CatalogRepository
+import com.example.travelmate.domain.model.CatalogPlace
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -24,47 +33,57 @@ import java.util.TimeZone
 import com.example.travelmate.ui.trip.ManualTripActivity
 import com.example.travelmate.ui.trip.TripImages
 import com.example.travelmate.ui.trip.TripScreenRefresh
-import com.example.travelmate.domain.model.ManualTrip
-import com.example.travelmate.data.local.seed.TripCatalog
-import com.example.travelmate.core.util.TripDates
 
-/** Các bộ sưu tập hồ sơ dựa trên tùy chọn địa điểm đã có, dùng chung trên thiết bị. */
+/** Các bộ sưu tập hồ sơ thuộc phiên người dùng đang hoạt động trên thiết bị. */
 class ProfileCollectionActivity : AppCompatActivity() {
     private lateinit var ui: ProfileUi
-    private lateinit var destinationRepository: DestinationRepository
-    private lateinit var reviewRepository: ReviewRepository
-    private val tripRepository: TripRepository get() = TripRepository.from(this)
+    private val destinationRepository: DestinationRepository get() = savedSources.destinations
+    private val reviewRepository: ReviewRepository by lazy { ReviewRepository.from(this) }
+
+    internal class SavedSources(
+        val trips: TripRepository,
+        val destinations: DestinationRepository,
+        val cached: (String) -> CatalogPlace?,
+        val fetch: suspend (String) -> CatalogPlace,
+        val isOffline: () -> Boolean
+    )
+
+    // Bind the repositories once per activity; a retry must not acquire another account's storage.
+    private val savedSources: SavedSources by lazy {
+        savedSourcesFactoryForTest?.invoke() ?: CatalogRepository.from(this).let { catalog ->
+            SavedSources(
+                TripRepository.from(this), DestinationRepository.from(this), catalog::cachedPlace,
+                catalog::place, ::isDeviceOffline
+            )
+        }
+    }
+    private val tripRepository: TripRepository get() = savedSources.trips
     private var boundScopeKey: String? = null
     private var page = PAGE_SAVED
     private val tripRefresher = TripScreenRefresh()
+    private var savedCatalog = SavedCatalogCollection()
+    private var savedCatalogJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ProfileUi(this)
-        destinationRepository = DestinationRepository.from(this)
-        reviewRepository = ReviewRepository.from(this)
         boundScopeKey = savedInstanceState?.getString("bound_scope_key") ?: tripRepository.storageScopeKey
-        if (savedInstanceState != null && (!tripRepository.isScopeCurrent() || boundScopeKey != tripRepository.storageScopeKey)) {
-            finish()
-            return
-        }
+        if (!canRenderScope()) return
         page = (savedInstanceState?.getString(KEY_PAGE) ?: intent.getStringExtra(EXTRA_PAGE))
             ?.takeIf { it in PAGES } ?: PAGE_SAVED
         attachReviewCallback()
-        render()
     }
 
     override fun onResume() {
         super.onResume()
-        if (!tripRepository.isScopeCurrent() || boundScopeKey != tripRepository.storageScopeKey) {
-            finish()
-            return
-        }
+        if (!canRenderScope()) return
         // Mục yêu thích, lượt ghé thăm và đánh giá có thể đã thay đổi trên màn hình địa điểm.
         if (page == PAGE_TRIPS) {
             tripRefresher.refresh(this) {
                 if (!isFinishing && !isDestroyed) render()
             }
+        } else if (page == PAGE_SAVED || page == PAGE_WISHLIST) {
+            refreshSavedCatalog()
         } else {
             render()
         }
@@ -72,6 +91,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        savedCatalogJob?.cancel()
         tripRefresher.invalidate()
         super.onDestroy()
     }
@@ -82,7 +102,15 @@ class ProfileCollectionActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    private fun canRenderScope(): Boolean {
+        if (isFinishing || isDestroyed) return false
+        if (tripRepository.isScopeCurrent() && boundScopeKey == tripRepository.storageScopeKey) return true
+        finish()
+        return false
+    }
+
     private fun render() {
+        if (!canRenderScope()) return
         val content = ui.column().apply {
             setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(28))
         }
@@ -115,15 +143,78 @@ class ProfileCollectionActivity : AppCompatActivity() {
         ui.mount(title, content)
     }
 
+    private fun isDeviceOffline(): Boolean = getSystemService(ConnectivityManager::class.java)?.activeNetwork == null
+
+    private fun refreshSavedCatalog() = loadSavedCatalog(retry = false)
+
+    private fun retrySavedCatalog() = loadSavedCatalog(retry = true)
+
+    private fun loadSavedCatalog(retry: Boolean) {
+        savedCatalogJob?.cancel()
+        if (!canRenderScope()) return
+        val offline = savedSources.isOffline()
+        val snapshot = if (retry) {
+            savedCatalog.retry(savedSources.cached, offline)
+        } else {
+            SavedCatalogCollection.start(destinationRepository.savedCatalogIds(), savedSources.cached, offline)
+        }
+        savedCatalog = snapshot
+        render()
+        if (!snapshot.isLoading) return
+        savedCatalogJob = lifecycleScope.launch {
+            val resolved = snapshot.resolve({ id ->
+                if (!canRenderScope()) throw CancellationException("Profile scope changed")
+                savedSources.fetch(id)
+            }, savedSources.isOffline)
+            if (savedCatalog !== snapshot || !canRenderScope()) return@launch
+            savedCatalog = resolved
+            render()
+        }
+    }
+
+    private fun showSavedRows(content: LinearLayout, legacy: List<TravelPlace>, large: Boolean = false) {
+        val state = savedCatalog
+        val messages = buildList {
+            if (state.ids.isNotEmpty() && state.offline) {
+                add(when {
+                    state.unresolved > 0 -> "Bạn đang ngoại tuyến. Cần kết nối mạng để tải ${state.unresolved} địa điểm đã lưu."
+                    state.places.isNotEmpty() -> "Bạn đang ngoại tuyến. Đang hiển thị thông tin đã tải trước đó."
+                    else -> "Bạn đang ngoại tuyến."
+                })
+            }
+            if (state.isLoading) add("Đang tải thông tin địa điểm đã lưu…")
+            if (state.missing > 0) add("Không tìm thấy ${state.missing} địa điểm đã lưu trong danh mục. Mục đã lưu vẫn được giữ lại.")
+            if (state.failed > 0) add("Không thể tải thông tin của ${state.failed} địa điểm đã lưu. Vui lòng kiểm tra kết nối và thử lại.")
+        }
+        if (messages.isNotEmpty()) {
+            content.addView(ui.text(messages.joinToString("\n"), 13f, color = MUTED), fullWidth())
+            ui.addGap(content, 10)
+        }
+        if (state.canRetry) {
+            content.addView(ui.action("Thử lại", ::retrySavedCatalog), fullWidth())
+            ui.addGap(content, 12)
+        }
+        state.ids.forEach { id ->
+            val place = state.place(id)
+            if (place != null) addCatalogPlaceRow(content, place, large)
+            else addPlaceRow(content, "Địa điểm đã lưu", "Chưa có thông tin · ID: $id",
+                thumbnail(R.drawable.bg_place_placeholder), large) {
+                startActivity(DestinationDetailActivity.catalogIntent(this, id))
+            }
+        }
+        legacy.forEach { addPlaceRow(content, it, large) }
+    }
+
     private fun showSaved(content: LinearLayout) {
         subtitle(content, "Những nơi bạn muốn khám phá")
-        val places = destinationRepository.saved()
-        banner(content, places.size, "Bộ sưu tập yêu thích", "Lưu cảm hứng cho chuyến đi tiếp theo")
-        section(content, "Địa điểm đã lưu", places.size)
-        if (places.isEmpty()) {
+        val legacyPlaces = destinationRepository.saved()
+        val totalCount = legacyPlaces.size + savedCatalog.ids.size
+        banner(content, totalCount, "Bộ sưu tập yêu thích", "Lưu cảm hứng cho chuyến đi tiếp theo")
+        section(content, "Địa điểm đã lưu", totalCount)
+        if (totalCount == 0) {
             emptyState(content, "Chưa có địa điểm yêu thích", "Chạm vào trái tim ở một địa điểm để lưu cảm hứng cho hành trình tiếp theo.")
         } else {
-            places.forEach { addPlaceRow(content, it) }
+            showSavedRows(content, legacyPlaces)
             link(content, "Xem những nơi muốn đến") { openCollection(PAGE_WISHLIST) }
         }
         localNote(content)
@@ -131,12 +222,13 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     private fun showWishlist(content: LinearLayout) {
         subtitle(content, "Bộ sưu tập đã lưu · TravelMate")
-        val places = destinationRepository.saved()
-        section(content, "Cảm hứng cho chuyến đi", places.size)
-        if (places.isEmpty()) {
+        val legacyPlaces = destinationRepository.saved()
+        val totalCount = legacyPlaces.size + savedCatalog.ids.size
+        section(content, "Cảm hứng cho chuyến đi", totalCount)
+        if (totalCount == 0) {
             emptyState(content, "Bộ sưu tập đang chờ bạn", "Lưu những địa điểm bạn yêu thích khi khám phá TravelMate. Chúng sẽ xuất hiện ở đây.")
         } else {
-            places.forEach { addPlaceRow(content, it, large = true) }
+            showSavedRows(content, legacyPlaces, large = true)
         }
         ui.addGap(content, 8)
         content.addView(ui.text("Tự chọn điểm dừng trong trình tạo chuyến đi; các địa điểm đã lưu không được tự động thêm vào lịch trình.", 13f, color = MUTED), fullWidth())
@@ -247,9 +339,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
             // Mỗi lịch trình tạo thủ công có định danh riêng, ngay cả khi hai chuyến đi trùng tên.
             trips.forEach { trip ->
                 val card = ui.card(12)
-                val fallback = trip.stops.firstOrNull()?.image?.takeIf { it != 0 }
-                    ?: destinationRepository.places().firstOrNull { it.id == trip.destinationId }?.image?.takeIf { it != 0 }
-                    ?: TripImages.coverFallback(trip)
+                val fallback = trip.stops.firstOrNull { it.image != 0 }?.image ?: R.drawable.bg_place_placeholder
                 card.addView(ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(SURFACE, 16)
@@ -314,19 +404,32 @@ class ProfileCollectionActivity : AppCompatActivity() {
         value
     }
 
-    private fun addPlaceRow(content: LinearLayout, place: TravelPlace, large: Boolean = false) {
+    private fun addCatalogPlaceRow(content: LinearLayout, place: CatalogPlace, large: Boolean = false) {
+        val image = thumbnail(R.drawable.bg_place_placeholder)
+        TripImages.load(image, place.imageUrl, R.drawable.bg_place_placeholder, 240)
+        addPlaceRow(content, place.name, place.regionName, image, large) {
+            startActivity(DestinationDetailActivity.catalogIntent(this, place.id))
+        }
+    }
+
+    private fun addPlaceRow(content: LinearLayout, place: TravelPlace, large: Boolean = false) =
+        addPlaceRow(content, place.title, place.subtitle, thumbnail(place.image), large) {
+            startActivity(DestinationDetailActivity.intent(this, place.id))
+        }
+
+    private fun addPlaceRow(content: LinearLayout, title: String, subtitle: String, image: ImageView, large: Boolean, open: () -> Unit) {
         val card = ui.card(12)
         val row = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
         val imageSize = if (large) 104 else 76
-        row.addView(thumbnail(place.image), LinearLayout.LayoutParams(ui.dp(imageSize), ui.dp(if (large) 112 else 76)))
+        row.addView(image, LinearLayout.LayoutParams(ui.dp(imageSize), ui.dp(if (large) 112 else 76)))
         val labels = ui.column().apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)) }
-        labels.addView(ui.text(place.title, if (large) 17f else 16f, true), fullWidth())
+        labels.addView(ui.text(title, if (large) 17f else 16f, true), fullWidth())
         ui.addGap(labels, 6)
-        labels.addView(ui.text(place.subtitle, 12f, color = MUTED).apply { setLineSpacing(ui.dp(2).toFloat(), 1f) }, fullWidth())
+        labels.addView(ui.text(subtitle, 12f, color = MUTED).apply { setLineSpacing(ui.dp(2).toFloat(), 1f) }, fullWidth())
         row.addView(labels, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(chevron())
         card.addView(row, fullWidth())
-        card.setOnClickListener { startActivity(DestinationDetailActivity.intent(this, place.id)) }
+        card.setOnClickListener { if (canRenderScope()) open() }
         content.addView(card, fullWidth())
         ui.addGap(content, 12)
     }
@@ -421,7 +524,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
     }
 
     private fun editReview(destinationId: String) {
-        if (supportFragmentManager.isStateSaved) return
+        if (!canRenderScope() || supportFragmentManager.isStateSaved) return
         val existing = supportFragmentManager.findFragmentByTag(REVIEW_TAG) as? WriteReviewSheet
         if (existing != null) {
             existing.onSaved = { render() }
@@ -438,11 +541,16 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     private fun explore() = startActivity(MainActivity.exploreIntent(this))
 
-    private fun openCollection(target: String) = startActivity(intent(this, target))
+    private fun openCollection(target: String) {
+        if (canRenderScope()) startActivity(intent(this, target))
+    }
 
     private fun fullWidth() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
 
     companion object {
+        @VisibleForTesting
+        @Volatile internal var savedSourcesFactoryForTest: (() -> SavedSources)? = null
+
         private const val EXTRA_PAGE = "profile_collection_page"
         private const val KEY_PAGE = "profile_collection_saved_page"
         private const val REVIEW_TAG = "write_review"

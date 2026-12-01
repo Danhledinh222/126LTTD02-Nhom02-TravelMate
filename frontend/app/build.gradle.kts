@@ -9,8 +9,6 @@ val localConfig = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-val weatherApiKey = providers.environmentVariable("OPEN_WEATHER_API_KEY")
-    .orElse(localConfig.getProperty("OPEN_WEATHER_API_KEY", "")).get()
 val mapsApiKey = providers.environmentVariable("MAPS_API_KEY")
     .orElse(localConfig.getProperty("MAPS_API_KEY", "")).get()
 val apiBaseUrl = providers.environmentVariable("TRAVELMATE_API_BASE_URL")
@@ -42,7 +40,6 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "OPEN_WEATHER_API_KEY", weatherApiKey.asBuildConfigString())
         buildConfigField("String", "TRAVELMATE_API_BASE_URL", apiBaseUrl.trimEnd('/').asBuildConfigString())
         buildConfigField("String", "FIREBASE_PROJECT_ID", firebaseProjectId.asBuildConfigString())
         buildConfigField("String", "FIREBASE_API_KEY", firebaseApiKey.asBuildConfigString())
@@ -53,6 +50,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
 
     buildTypes {
         release {
@@ -85,6 +84,7 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
+    implementation("com.google.code.gson:gson:2.11.0")
     implementation(libs.play.services.maps)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)

@@ -35,6 +35,7 @@
     <string name="settings_email_readonly">Email là địa chỉ đăng nhập và không thể thay đổi tại đây.</string>
     <string name="settings_email_guest">Đăng nhập để liên kết địa chỉ email với hồ sơ.</string>
     <string name="settings_save_profile">Lưu thay đổi</string>
+    <string name="settings_saving_profile">Đang lưu…</string>
     <string name="settings_blank_name">Vui lòng nhập họ và tên.</string>
     <string name="settings_blank_location">Vui lòng nhập nơi sinh sống.</string>
     <string name="settings_save_failed">Không thể lưu hồ sơ. Vui lòng thử lại.</string>

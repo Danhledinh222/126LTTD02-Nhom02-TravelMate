@@ -16,7 +16,7 @@
                 android:clickable="true" android:focusable="true" android:contentDescription="@string/review_close" android:foreground="?attr/selectableItemBackground" />
         </LinearLayout>
         <TextView android:id="@+id/review_sheet_destination" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
-            android:text="@string/da_nang" android:textSize="13sp" android:textColor="@color/primary" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" android:includeFontPadding="false" />
+            android:textSize="13sp" android:textColor="@color/primary" android:fontFamily="@font/inter_semibold" app:fontFamily="@font/inter_semibold" android:includeFontPadding="false" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
             android:text="@string/review_sheet_intro" android:textSize="12sp" android:textColor="@color/text_secondary" android:fontFamily="@font/inter_regular" app:fontFamily="@font/inter_regular" android:includeFontPadding="false" />
         <LinearLayout android:id="@+id/star_container" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:orientation="horizontal" android:baselineAligned="false">

@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TravelMate.Api.Common;
 using TravelMate.Api.DTOs.Media;
-using TravelMate.Api.Services;
+using TravelMate.Api.Helpers;
 using TravelMate.Api.Services.Interfaces;
 
 namespace TravelMate.Api.Controllers;
@@ -12,6 +12,7 @@ namespace TravelMate.Api.Controllers;
 [Authorize]
 public sealed class MediaController(
     ICloudinaryService cloudinaryService,
+    IMediaCleanupService mediaCleanupService,
     IConfiguration configuration) : ControllerBase
 {
     /// <summary>Tải ảnh chuyến đi/điểm dừng lên Cloudinary và trả về URL công khai.</summary>
@@ -32,12 +33,13 @@ public sealed class MediaController(
         return Ok(result);
     }
 
-    /// <summary>Xóa ảnh trên Cloudinary thuộc tài khoản hiện tại.</summary>
+    /// <summary>Xóa ảnh trên Cloudinary thuộc tài khoản hiện tại nếu không còn được tham chiếu.</summary>
     [HttpDelete("images")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DeleteImage(
         [FromQuery] string publicId,
         CancellationToken cancellationToken = default)
@@ -46,43 +48,18 @@ public sealed class MediaController(
             return BadRequest(new { error = "Thiếu publicId." });
 
         var uid        = User.GetRequiredUid();
-        var prefix     = configuration["Cloudinary:FolderPrefix"]?.Trim().Trim('/');
-        var rootFolder = string.IsNullOrWhiteSpace(prefix) ? "travelmate" : prefix;
+        var rootFolder = CloudinaryAssetHelper.GetRootFolder(configuration);
         var trimmedId  = publicId.Trim();
 
-        if (!IsOwnedPublicId(trimmedId, rootFolder, uid))
+        if (!CloudinaryAssetHelper.IsOwnedPublicId(trimmedId, rootFolder, uid))
             return Forbid();
 
-        var deleted = await cloudinaryService.DeleteImageAsync(trimmedId, cancellationToken);
-        return deleted ? NoContent() : NotFound(new { error = "Không tìm thấy ảnh trên Cloudinary." });
-    }
-
-    private static bool IsOwnedPublicId(string publicId, string rootFolder, string uid)
-    {
-        if (publicId.Contains('\\') || publicId.Contains('?') || publicId.Contains('#'))
-            return false;
-
-        var rootSegments = rootFolder.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var segments     = publicId.Split('/', StringSplitOptions.None);
-        if (segments.Length < rootSegments.Length + 3)
-            return false;
-
-        if (segments.Any(s => string.IsNullOrWhiteSpace(s) || s is "." or ".."))
-            return false;
-
-        for (var i = 0; i < rootSegments.Length; i++)
+        var result = await mediaCleanupService.DeleteOwnedAssetIfUnreferencedAsync(uid, trimmedId, cancellationToken);
+        return result switch
         {
-            if (!string.Equals(segments[i], rootSegments[i], StringComparison.Ordinal))
-                return false;
-        }
-
-        var folderSegment = segments[rootSegments.Length];
-        if (!CloudinaryService.AllowedFolders.Contains(folderSegment) ||
-            !string.Equals(folderSegment, folderSegment.ToLowerInvariant(), StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return string.Equals(segments[rootSegments.Length + 1], uid, StringComparison.Ordinal);
+            ManualMediaDeleteResult.Deleted         => NoContent(),
+            ManualMediaDeleteResult.StillReferenced => Conflict(new { error = "Ảnh đang được sử dụng và không thể xóa." }),
+            _                                       => NotFound(new { error = "Không tìm thấy ảnh trên Cloudinary." })
+        };
     }
 }

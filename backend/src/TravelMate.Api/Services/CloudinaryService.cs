@@ -2,12 +2,15 @@ using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
 using TravelMate.Api.Common;
 using TravelMate.Api.DTOs.Media;
+using TravelMate.Api.Helpers;
 using TravelMate.Api.Services.Interfaces;
 
 namespace TravelMate.Api.Services;
 
 /// <summary>Tải và xóa ảnh thực tế trên Cloudinary.</summary>
-public sealed class CloudinaryService(IConfiguration configuration) : ICloudinaryService
+public sealed class CloudinaryService(
+    IConfiguration configuration,
+    ILogger<CloudinaryService> logger) : ICloudinaryService
 {
     private const long MaxFileSizeBytes = 10 * 1024 * 1024; // 10 MB
 
@@ -38,8 +41,7 @@ public sealed class CloudinaryService(IConfiguration configuration) : ICloudinar
             throw new AppServiceException(StatusCodes.Status400BadRequest, "Tệp ảnh không hợp lệ", "Nội dung tệp không khớp định dạng ảnh JPEG, PNG hoặc WebP.");
 
         var normalizedFolder = AllowedFolders.Contains(folder) ? folder.ToLowerInvariant() : "trips";
-        var prefix           = configuration["Cloudinary:FolderPrefix"]?.Trim().Trim('/');
-        var rootFolder       = string.IsNullOrWhiteSpace(prefix) ? "travelmate" : prefix;
+        var rootFolder       = CloudinaryAssetHelper.GetRootFolder(configuration);
         var targetFolder     = $"{rootFolder}/{normalizedFolder}/{ownerUid}";
 
         var cloudinary = CreateClient();
@@ -79,7 +81,7 @@ public sealed class CloudinaryService(IConfiguration configuration) : ICloudinar
 
         cancellationToken.ThrowIfCancellationRequested();
         var cloudinary = CreateClient();
-        var result     = await cloudinary.DestroyAsync(new DeletionParams(publicId.Trim()));
+        var result     = await cloudinary.DestroyAsync(new DeletionParams(publicId.Trim()) { Invalidate = true });
         if (result.Error is not null)
         {
             throw new AppServiceException(
@@ -89,6 +91,91 @@ public sealed class CloudinaryService(IConfiguration configuration) : ICloudinar
         }
 
         return string.Equals(result.Result, "ok", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public Task DeleteOwnedImagesByUrlAsync(
+        string ownerUid,
+        IEnumerable<string?> imageUrls,
+        string? requiredFolder = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(ownerUid) || imageUrls is null)
+            return Task.CompletedTask;
+
+        var publicIds = imageUrls
+            .Select(url => CloudinaryAssetHelper.TryGetOwnedPublicId(url, configuration, ownerUid, requiredFolder))
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return DeleteOwnedPublicIdsAsync(ownerUid, publicIds, cancellationToken);
+    }
+
+    public async Task DeleteOwnedPublicIdsAsync(
+        string ownerUid,
+        IEnumerable<string> publicIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(ownerUid) || publicIds is null)
+            return;
+
+        var rootFolder = CloudinaryAssetHelper.GetRootFolder(configuration);
+        var ownedIds = publicIds
+            .Where(id => CloudinaryAssetHelper.IsOwnedPublicId(id, rootFolder, ownerUid))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (ownedIds.Count == 0)
+            return;
+
+        Cloudinary cloudinary;
+        try
+        {
+            cloudinary = CreateClient();
+        }
+        catch (AppServiceException ex) when (ex.StatusCode == StatusCodes.Status503ServiceUnavailable)
+        {
+            logger.LogWarning("Bỏ qua xóa {Count} ảnh Cloudinary vì chưa cấu hình thông tin kết nối Cloudinary.", ownedIds.Count);
+            return;
+        }
+
+        foreach (var publicId in ownedIds)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning("Dừng dọn ảnh Cloudinary cho {Uid} do hết thời gian chờ nội bộ.", ownerUid);
+                break;
+            }
+
+            try
+            {
+                var result = await cloudinary.DestroyAsync(new DeletionParams(publicId) { Invalidate = true });
+                if (result.Error is not null)
+                {
+                    logger.LogWarning(
+                        "Không thể xóa ảnh Cloudinary {PublicId} của {Uid}: {Error}",
+                        publicId, ownerUid, result.Error.Message);
+                }
+                else if (string.Equals(result.Result, "not found", StringComparison.OrdinalIgnoreCase))
+                {
+                    logger.LogDebug("Ảnh Cloudinary {PublicId} của {Uid} không còn tồn tại khi dọn dẹp.", publicId, ownerUid);
+                }
+                else
+                {
+                    logger.LogInformation("Đã dọn ảnh Cloudinary {PublicId} của {Uid}: {Result}", publicId, ownerUid, result.Result);
+                }
+            }
+            catch (OperationCanceledException ex)
+            {
+                logger.LogWarning(ex, "Tác vụ dọn ảnh Cloudinary {PublicId} của {Uid} bị hủy bởi timeout nội bộ.", publicId, ownerUid);
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Lỗi khi dọn ảnh Cloudinary {PublicId} của {Uid}", publicId, ownerUid);
+            }
+        }
     }
 
     private static async Task<bool> HasValidImageSignatureAsync(
@@ -133,6 +220,13 @@ public sealed class CloudinaryService(IConfiguration configuration) : ICloudinar
         }
 
         var account = new Account(cloudName, apiKey, apiSecret);
-        return new Cloudinary(account) { Api = { Secure = true } };
+        return new Cloudinary(account)
+        {
+            Api =
+            {
+                Secure = true,
+                Timeout = 10_000
+            }
+        };
     }
 }

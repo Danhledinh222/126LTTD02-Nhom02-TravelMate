@@ -1,8 +1,8 @@
 package com.example.travelmate.ui.review
 
 import com.example.travelmate.R
-import com.example.travelmate.data.repository.DestinationRepository
 import com.example.travelmate.data.repository.ReviewRepository
+import com.example.travelmate.data.repository.TripRepository
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -24,13 +24,22 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 class WriteReviewSheet : BottomSheetDialogFragment() {
     var onSaved: (() -> Unit)? = null
     private var selectedStars: Int = 0
-    private var destinationId: String = "da_nang"
+    private var destinationId: String = ""
+    private var boundScopeKey: String? = null
+    private var boundTripRepository: TripRepository? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         destinationId = arguments?.getString(ARG_DESTINATION_ID)
             ?: savedInstanceState?.getString(KEY_DESTINATION_ID)
-            ?: "da_nang"
+            ?: ""
+        val currentTrips = TripRepository.from(requireContext())
+        boundTripRepository = currentTrips
+        boundScopeKey = if (savedInstanceState?.containsKey(KEY_SCOPE_KEY) == true) {
+            savedInstanceState.getString(KEY_SCOPE_KEY)
+        } else {
+            currentTrips.storageScopeKey
+        }
     }
 
     override fun onStart() {
@@ -58,9 +67,15 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_DESTINATION_ID, destinationId)
+        outState.putString(KEY_SCOPE_KEY, boundScopeKey)
         outState.putInt("stars", selectedStars)
         outState.putString("draft", view?.findViewById<AppCompatEditText>(R.id.input_review_text)?.text?.toString())
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isScopeCurrent()) dismissAllowingStateLoss()
     }
 
     override fun onCreateView(
@@ -71,8 +86,15 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val destination = requireNotNull(DestinationRepository.from(requireContext()).getDestination(destinationId))
+        if (!isScopeCurrent()) {
+            dismissAllowingStateLoss()
+            return
+        }
         val reviewRepository = ReviewRepository.from(requireContext())
+        val destination = reviewRepository.reviewPlace(destinationId) ?: run {
+            dismissAllowingStateLoss()
+            return
+        }
         val own = reviewRepository.ownReview(destination.id)
         view.findViewById<TextView>(R.id.review_sheet_destination).text = destination.name
 
@@ -161,6 +183,10 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
         })
 
         submitBtn.setOnClickListener {
+            if (!isScopeCurrent()) {
+                dismissAllowingStateLoss()
+                return@setOnClickListener
+            }
             val comment = input.text?.toString()?.trim().orEmpty()
             if (selectedStars !in 1..5) {
                 errorTxt.text = getString(R.string.wr_error_stars)
@@ -179,9 +205,17 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
         }
     }
 
+    private fun isScopeCurrent(): Boolean {
+        val ctx = context ?: return false
+        val current = TripRepository.from(ctx)
+        val bound = boundTripRepository ?: current
+        return bound.isScopeCurrent() && current.isScopeCurrent() && boundScopeKey == current.storageScopeKey
+    }
+
     companion object {
         private const val ARG_DESTINATION_ID = "review_destination_id"
         private const val KEY_DESTINATION_ID = "review_saved_destination_id"
+        private const val KEY_SCOPE_KEY = "review_saved_scope_key"
 
         fun newInstance(destinationId: String): WriteReviewSheet {
             return WriteReviewSheet().apply {

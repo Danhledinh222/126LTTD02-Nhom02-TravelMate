@@ -17,8 +17,6 @@ import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.WorkerThread
 import com.example.travelmate.R
-import com.example.travelmate.data.local.seed.TripCatalog
-import com.example.travelmate.data.local.seed.TripSamples
 import com.example.travelmate.data.remote.TravelMateApiClient
 import com.example.travelmate.data.remote.TripRemoteGateway
 import com.example.travelmate.domain.model.ManualTrip
@@ -183,27 +181,30 @@ object TripImages {
     }
 
     fun coverFallback(trip: ManualTrip): Int =
-        TripSamples.cover(trip).takeIf { it != 0 }
-            ?: TripCatalog.destination(trip.destinationId)?.image
-            ?: trip.stops.firstOrNull { it.image != 0 }?.image
-            ?: R.drawable.img_da_nang
+        trip.stops.firstOrNull { it.image != 0 }?.image
+            ?: R.drawable.bg_place_placeholder
 
     @SuppressLint("DiscouragedApi")
-    fun stopFallback(context: Context, stop: TripStop, @DrawableRes tripFallback: Int = R.drawable.img_da_nang): Int {
+    fun stopFallback(context: Context, stop: TripStop, @DrawableRes tripFallback: Int = R.drawable.bg_place_placeholder): Int {
         if (stop.image != 0) return stop.image
         val name = stop.imageName?.trim()?.takeIf { it.isNotEmpty() }
         if (name != null) {
             val resolved = context.resources.getIdentifier(name, "drawable", context.packageName)
             if (resolved != 0) return resolved
         }
-        return tripFallback.takeIf { it != 0 } ?: R.drawable.img_da_nang
+        return tripFallback.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder
     }
 
     fun loadCover(imageView: ImageView, trip: ManualTrip, size: Int = 900) {
         load(imageView, trip.coverImageUrl, coverFallback(trip), size)
     }
 
-    fun loadStop(imageView: ImageView, stop: TripStop, @DrawableRes fallbackRes: Int, size: Int = 320) {
+    fun loadStop(
+        imageView: ImageView,
+        stop: TripStop,
+        @DrawableRes fallbackRes: Int = R.drawable.bg_place_placeholder,
+        size: Int = 320
+    ) {
         val resolvedFallback = stopFallback(imageView.context, stop, fallbackRes)
         load(imageView, stop.imageUrl, resolvedFallback, size)
     }
@@ -214,7 +215,7 @@ object TripImages {
             return
         }
         clear(imageView)
-        val safeFallback = if (fallbackRes != 0) fallbackRes else R.drawable.img_da_nang
+        val safeFallback = if (fallbackRes != 0) fallbackRes else R.drawable.bg_place_placeholder
         imageView.setImageResource(safeFallback)
 
         val trimmed = url?.trim()?.takeIf { TripRemoteGateway.isValidPublicHttpsUrl(it) } ?: return
@@ -229,6 +230,37 @@ object TripImages {
         imageView.setTag(R.id.trip_image_request_tag, request)
         imageView.addOnAttachStateChangeListener(request)
         request.start()
+    }
+
+    fun loadAvatar(
+        imageView: ImageView,
+        uriOrUrl: String?,
+        @DrawableRes fallbackRes: Int = R.drawable.ic_default_avatar,
+        size: Int = 256
+    ) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { loadAvatar(imageView, uriOrUrl, fallbackRes, size) }
+            return
+        }
+        val safeFallback = if (fallbackRes != 0) fallbackRes else R.drawable.ic_default_avatar
+        val trimmed = uriOrUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (trimmed == null) {
+            clear(imageView)
+            imageView.setImageResource(safeFallback)
+            return
+        }
+        if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+            load(imageView, trimmed, safeFallback, size)
+            return
+        }
+        clear(imageView)
+        imageView.setImageResource(safeFallback)
+        runCatching {
+            imageView.setImageURI(Uri.parse(trimmed))
+        }
+        if (imageView.drawable == null) {
+            imageView.setImageResource(safeFallback)
+        }
     }
 
     fun fetchBitmapAsync(url: String?, size: Int = 160, onResult: (Bitmap?) -> Unit) {
@@ -363,17 +395,35 @@ object TripImages {
     private fun downloadAndDecode(rawUrl: String, maxSize: Int): Bitmap? {
         var connection: HttpURLConnection? = null
         return try {
-            if (Thread.currentThread().isInterrupted) return null
-            connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                useCaches = true
+            var currentUrl = rawUrl
+            var redirects = 0
+            while (true) {
+                if (Thread.currentThread().isInterrupted) return null
+                connection?.disconnect()
+                connection = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = false
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    useCaches = true
+                    setRequestProperty("User-Agent", "TravelMate/1.0 (Android)")
+                    setRequestProperty("Accept", "image/*")
+                }
+                val code = connection.responseCode
+                if (code in 300..399 && redirects < 2) {
+                    val next = connection.getHeaderField("Location")?.trim()
+                    if (next != null && TripRemoteGateway.isValidPublicHttpsUrl(next)) {
+                        currentUrl = next
+                        redirects++
+                        continue
+                    }
+                    return null
+                }
+                if (code !in 200..299) return null
+                break
             }
-            val code = connection.responseCode
-            if (code !in 200..299) return null
-            val bytes = connection.inputStream.use { input ->
+            val activeConnection = connection ?: return null
+            val bytes = activeConnection.inputStream.use { input ->
                 val buffer = ByteArray(8 * 1024)
                 val out = ByteArrayOutputStream()
                 var total = 0L

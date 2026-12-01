@@ -84,12 +84,12 @@ object JournalImages {
     }
 
     /** Gọi từ luồng UI; việc giải mã luôn chạy trên worker xử lý ảnh có giới hạn. */
-    fun load(imageView: ImageView, reference: String, size: Int = 480) {
+    fun load(imageView: ImageView, reference: String, size: Int = 480, onResult: ((Boolean) -> Unit)? = null) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            main.post { load(imageView, reference, size) }
+            main.post { load(imageView, reference, size, onResult) }
             return
         }
-        loadInto(imageView, reference, size.coerceIn(1, MAX_DIMENSION))
+        loadInto(imageView, reference, size.coerceIn(1, MAX_DIMENSION), onResult)
     }
 
     /** Ảnh toàn màn hình được lấy mẫu (<=1600px), có thao tác đóng dễ tiếp cận và thông báo lỗi. */

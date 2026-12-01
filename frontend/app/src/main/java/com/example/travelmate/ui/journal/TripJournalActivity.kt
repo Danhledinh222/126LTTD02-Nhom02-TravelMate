@@ -1,6 +1,10 @@
 package com.example.travelmate.ui.journal
 
 import com.example.travelmate.data.repository.JournalRepository
+import com.example.travelmate.data.repository.TripHistoryData
+import com.example.travelmate.data.repository.TripMapData
+import com.example.travelmate.domain.validation.TripLifecycle
+import com.example.travelmate.ui.journal.JournalRouteActivity.Companion.bindReaderScope
 import com.example.travelmate.domain.model.*
 import com.example.travelmate.ui.trip.*
 
@@ -15,20 +19,17 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
 import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import com.example.travelmate.domain.model.ManualTrip
-import com.example.travelmate.data.local.seed.TripSamples
 import com.example.travelmate.data.repository.TripRepository
 
 /** Nhật ký của một chuyến đi, sắp theo ngày. Khi xem, nội dung mở rộng tại chỗ; thao tác quay lại luôn đóng màn hình này. */
-class TripJournalActivity : AppCompatActivity() {
+class TripJournalActivity : JournalRouteActivity() {
     private lateinit var components: JournalUi
     private lateinit var ui: ProfileUi
     private lateinit var journalRepository: JournalRepository
@@ -36,8 +37,8 @@ class TripJournalActivity : AppCompatActivity() {
     private var focusedEntryId: String? = null
     private var focusPending = false
     private val expandedEntryIds = linkedSetOf<String>()
-    private var scroll: ScrollView? = null
     private var scrollY = 0
+    private var renderGeneration = 0
     private var deleteDialog: AlertDialog? = null
     private val tripRefresher = TripScreenRefresh()
 
@@ -52,18 +53,23 @@ class TripJournalActivity : AppCompatActivity() {
         focusPending = savedInstanceState?.getBoolean(KEY_FOCUS_PENDING) ?: (focusedEntryId != null)
         expandedEntryIds.addAll(savedInstanceState?.getStringArrayList(KEY_EXPANDED).orEmpty())
         scrollY = savedInstanceState?.getInt(KEY_SCROLL) ?: 0
+        mountReader(ui, components.topBar("Nhật ký hành trình") { finish() }, savedInstanceState,
+            rootId = R.id.journal_browse_trip_root) { id ->
+            focusedEntryId = id
+            focusPending = true
+            render()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        scrollY = scroll?.scrollY ?: scrollY
-        tripRefresher.refresh(this, tripId) {
-            if (!isFinishing && !isDestroyed) render()
-        }
+        if (checkReaderScope()) refreshTrip()
     }
 
+    private fun refreshTrip() = tripRefresher.refresh(this, tripId, ::render)
+
     override fun onPause() {
-        scrollY = scroll?.scrollY ?: scrollY
+        tripRefresher.invalidate()
         super.onPause()
     }
 
@@ -72,7 +78,7 @@ class TripJournalActivity : AppCompatActivity() {
         outState.putString(KEY_FOCUSED, focusedEntryId)
         outState.putBoolean(KEY_FOCUS_PENDING, focusPending)
         outState.putStringArrayList(KEY_EXPANDED, ArrayList(expandedEntryIds))
-        outState.putInt(KEY_SCROLL, scroll?.scrollY ?: scrollY)
+        outState.putInt(KEY_SCROLL, scroll.scrollY)
         super.onSaveInstanceState(outState)
     }
 
@@ -83,27 +89,14 @@ class TripJournalActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val root = ui.column().apply {
-            id = R.id.journal_browse_trip_root
-            setBackgroundColor(Color.WHITE)
-        }
-        root.addView(components.topBar("Nhật ký hành trình") { finish() })
-        val body = ui.column().apply { setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(32)) }
-        val scrollView = ScrollView(this).apply {
-            id = R.id.journal_browse_scroll
-            isSaveEnabled = false
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            setBackgroundColor(JournalUi.PAGE)
-            addView(body)
-        }
-        scroll = scrollView
-        root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (!checkReaderScope()) return
+        val restoreY = if (body.childCount == 0 || !scroll.isLaidOut) scrollY else scroll.scrollY
+        body.removeAllViews()
+        refreshStatus.removeAllViews()
         val trip = TripRepository.from(this).resolveTrip(tripId)
-        tripRefresher.showStatus(ui, body) {
-            tripRefresher.refresh(this, tripId) { if (!isFinishing && !isDestroyed) render() }
-        }
+        tripRefresher.showStatus(ui, refreshStatus, ::refreshTrip)
         if (trip == null) {
+            routeSection.bind(null)
             if (!tripRefresher.isLoading && tripRefresher.error == null) {
                 body.addView(components.card(24).apply {
                     id = R.id.journal_browse_empty
@@ -115,7 +108,14 @@ class TripJournalActivity : AppCompatActivity() {
                 })
             }
         } else {
-            val entries = journalRepository.forTrip(tripId).distinctBy { it.id }
+            val entries = journalRepository.forTrip(tripId).filter { it.tripId == trip.id }.distinctBy { it.id }
+            if (!checkReaderScope()) return
+            if (TripLifecycle.isPast(trip, TripHistoryData.today())) {
+                val stops = TripMapData.stops(this, trip, visitedOnly = true)
+                if (!checkReaderScope()) return
+                routeSection.bind(trip, JournalRoute.from(trip.id, stops, entries))
+                ui.addGap(body, 14)
+            } else routeSection.bind(null)
             expandedEntryIds.retainAll(entries.filterNot { it.isDraft }.map { it.id }.toSet())
             if (focusPending) {
                 entries.firstOrNull { it.id == focusedEntryId && !it.isDraft }?.let {
@@ -152,26 +152,23 @@ class TripJournalActivity : AppCompatActivity() {
             }
             body.addView(timeline)
         }
-        setContentView(root)
-        ui.insets(root)
-        val restoreY = scrollY
-        scrollView.doOnLayout {
-            if (scroll === scrollView) {
-                val target = if (focusPending) focusedEntryId?.let {
-                    body.findViewWithTag<View>("journal_entry:$it")
-                } else null
-                if (target != null) {
-                    val bounds = Rect()
-                    target.getDrawingRect(bounds)
-                    scrollView.offsetDescendantRectToMyCoords(target, bounds)
-                    scrollView.scrollTo(0, (bounds.top - ui.dp(12)).coerceAtLeast(0))
-                } else {
-                    scrollView.scrollTo(0, restoreY)
-                }
-                // Sau đó giữ vị trí cuộn và trạng thái mở rộng của người dùng, kể cả khi màn hình được tạo lại.
+        val binding = ++renderGeneration
+        scroll.doOnLayout {
+            if (binding != renderGeneration || !checkReaderScope()) return@doOnLayout
+            val target = if (focusPending) focusedEntryId?.let {
+                body.findViewWithTag<View>("journal_entry:$it")
+            } else null
+            if (target != null) {
+                val bounds = Rect()
+                target.getDrawingRect(bounds)
+                scroll.offsetDescendantRectToMyCoords(target, bounds)
+                scroll.scrollTo(0, (bounds.top - ui.dp(12)).coerceAtLeast(0))
                 focusPending = false
-                scrollY = scrollView.scrollY
+            } else {
+                scroll.scrollTo(0, restoreY)
+                if (!tripRefresher.isLoading) focusPending = false
             }
+            scrollY = scroll.scrollY
         }
     }
 
@@ -352,12 +349,22 @@ class TripJournalActivity : AppCompatActivity() {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(JournalUi.MINT, 14)
                     clipToOutline = true
+                    visibility = View.INVISIBLE
                     isFocusable = true
                     contentDescription = "Mở ảnh ${index + 1} trên ${entry.photos.size}, ${JournalUi.entryTitle(entry)}"
-                    setOnClickListener { JournalImages.show(this@TripJournalActivity, reference) }
+                    setOnClickListener { if (checkReaderScope()) JournalImages.show(this@TripJournalActivity, reference) }
                 }
                 photos.addView(photo, LinearLayout.LayoutParams(-1, ui.dp(if (expanded) 230 else 150)))
-                JournalImages.load(photo, reference, size = if (expanded) 1000 else 480)
+                val unavailable = ui.text("Không thể tải ảnh ${index + 1} đã lưu.", 12f, color = ProfileUi.MUTED).apply {
+                    visibility = View.GONE
+                }
+                photos.addView(unavailable)
+                JournalImages.load(photo, reference, size = if (expanded) 1000 else 480) { success ->
+                    if (checkReaderScope()) {
+                        photo.visibility = if (success) View.VISIBLE else View.GONE
+                        unavailable.visibility = if (success) View.GONE else View.VISIBLE
+                    }
+                }
                 if (index < shownPhotos.lastIndex) ui.addGap(photos, 10)
             }
             container.addView(photos)
@@ -393,16 +400,16 @@ class TripJournalActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(entry: JournalEntry) {
-        if (deleteDialog?.isShowing == true) return
+        if (!checkReaderScope() || deleteDialog?.isShowing == true) return
         deleteDialog = AlertDialog.Builder(this)
             .setTitle(if (entry.isDraft) "Xóa bản nháp?" else "Xóa trang nhật ký?")
             .setMessage("\"${JournalUi.entryTitle(entry)}\" sẽ bị xóa khỏi nhật ký hành trình. Bạn không thể hoàn tác thao tác này.")
             .setNegativeButton("Giữ lại", null)
             .setPositiveButton("Xóa") { _, _ ->
+                if (!checkReaderScope()) return@setPositiveButton
                 val removed = journalRepository.delete(tripId, entry.id)
                 if (removed) {
                     expandedEntryIds.remove(entry.id)
-                    scrollY = scroll?.scrollY ?: scrollY
                     render()
                     Toast.makeText(this, if (entry.isDraft) "Đã xóa bản nháp" else "Đã xóa trang nhật ký", Toast.LENGTH_SHORT).show()
                 } else {
@@ -413,7 +420,7 @@ class TripJournalActivity : AppCompatActivity() {
     }
 
     private fun edit(entryId: String? = null) {
-        startActivity(JournalEditActivity.intent(this, tripId, entryId))
+        if (checkReaderScope()) startActivity(JournalEditActivity.intent(this, tripId, entryId))
     }
 
     companion object {
@@ -426,7 +433,7 @@ class TripJournalActivity : AppCompatActivity() {
         private const val KEY_SCROLL = "journal_reader_scroll"
 
         fun intent(context: Context, tripId: String, entryId: String? = null): Intent =
-            Intent(context, TripJournalActivity::class.java).apply {
+            Intent(context, TripJournalActivity::class.java).bindReaderScope(context).apply {
                 putExtra(EXTRA_TRIP_ID, tripId)
                 if (entryId != null) putExtra(EXTRA_ENTRY_ID, entryId)
             }

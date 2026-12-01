@@ -2,7 +2,7 @@ using TravelMate.Api.DTOs.Media;
 
 namespace TravelMate.Api.Services.Interfaces;
 
-/// <summary>Tải ảnh lên Cloudinary và trả về đường dẫn HTTPS.</summary>
+/// <summary>Dịch vụ tải lên và xóa ảnh trên Cloudinary.</summary>
 public interface ICloudinaryService
 {
     Task<MediaUploadResponse> UploadImageAsync(
@@ -12,4 +12,15 @@ public interface ICloudinaryService
         CancellationToken cancellationToken = default);
 
     Task<bool> DeleteImageAsync(string publicId, CancellationToken cancellationToken = default);
+
+    Task DeleteOwnedImagesByUrlAsync(
+        string ownerUid,
+        IEnumerable<string?> imageUrls,
+        string? requiredFolder = null,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteOwnedPublicIdsAsync(
+        string ownerUid,
+        IEnumerable<string> publicIds,
+        CancellationToken cancellationToken = default);
 }

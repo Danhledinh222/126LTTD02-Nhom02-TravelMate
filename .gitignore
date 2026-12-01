@@ -30,6 +30,10 @@ render.experimental.xml
 
 # Google Services (e.g. APIs or Firebase)
 google-services.json
+# Server-side credentials; keep the originals outside this checkout.
+*-firebase-adminsdk-*.json
+service-account*.json
+application_default_credentials.json
 
 # Kotlin compiler cache
 .kotlin/

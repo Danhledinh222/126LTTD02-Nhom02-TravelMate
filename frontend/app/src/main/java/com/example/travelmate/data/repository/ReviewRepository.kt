@@ -12,7 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Kho đánh giá cá nhân và cộng đồng theo từng địa điểm, lưu đánh giá cá nhân trong Room. */
+/** Kho đánh giá cá nhân theo từng địa điểm, lưu trong Room. */
 class ReviewRepository(
     context: Context,
     private val database: TravelMateDatabase,
@@ -45,10 +45,7 @@ class ReviewRepository(
         }
     }
 
-    fun reviews(destinationId: String): List<DestinationReview> {
-        val destination = destinationRepository.getDestination(destinationId)
-        return listOfNotNull(ownReview(destinationId)) + destination?.reviews.orEmpty()
-    }
+    fun reviews(destinationId: String): List<DestinationReview> = listOfNotNull(ownReview(destinationId))
 
     fun ownReviews(): List<Pair<DestinationSpec, DestinationReview>> {
         val byId = withReviews {
@@ -56,9 +53,16 @@ class ReviewRepository(
                 toDomain(entity)?.let { entity.destinationId to it }
             }.toMap()
         }
-        return destinationRepository.allDestinationSpecs().mapNotNull { spec ->
-            byId[spec.id]?.let { spec to it }
-        }
+        return destinationRepository.recordedPlaces(byId.keys).map { it to byId.getValue(it.id) }
+    }
+
+    /** Unknown IDs cannot start a review, but recorded private state or a review is evidence even if details are gone. */
+    fun reviewPlace(id: String): DestinationSpec? {
+        if (id.isBlank()) return null
+        return destinationRepository.getDestination(id)
+            ?: destinationRepository.unavailablePlace(id).takeIf {
+                ownReview(id) != null || destinationRepository.isFavorite(id) || destinationRepository.isVisited(id)
+            }
     }
 
     private fun toDomain(entity: DestinationReviewEntity): DestinationReview? {
@@ -71,7 +75,7 @@ class ReviewRepository(
         }
         return DestinationReview(
             author = appContext.getString(R.string.review_you),
-            initials = "M",
+            initials = appContext.getString(R.string.review_you).take(1),
             stars = entity.stars,
             text = text,
             dateLabel = date,

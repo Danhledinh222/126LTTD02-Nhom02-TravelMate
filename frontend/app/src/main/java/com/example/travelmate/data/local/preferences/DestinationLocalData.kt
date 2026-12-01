@@ -1,9 +1,9 @@
 package com.example.travelmate.data.local.preferences
 
 import android.content.Context
-import com.example.travelmate.data.local.seed.DestinationCatalog
 import com.example.travelmate.data.repository.DestinationRepository
 import com.example.travelmate.domain.model.DestinationSpec
+import com.example.travelmate.domain.model.StopCoordinates
 import org.json.JSONObject
 
 /**
@@ -49,11 +49,11 @@ class DestinationLocalData(context: Context) {
                 regionBadge = regionBadge,
                 image = obj.getInt("image"),
                 highlights = obj.getString("category"),
-                rating = "Chưa cập nhật",
-                match = "Địa điểm trong lịch trình",
+
+
                 description = obj.getString("description"),
                 time = time,
-                duration = "Chưa cập nhật",
+
                 budget = obj.getString("budget"),
                 locationArea = area,
                 locationTitle = obj.optString("locationTitle").takeIf { it.isNotBlank() && it != "null" } ?: obj.getString("name"),
@@ -63,19 +63,20 @@ class DestinationLocalData(context: Context) {
                 mapFeature = mapFeature,
                 latitude = if (hasCoordinates) lat else null,
                 longitude = if (hasCoordinates) lng else null,
-                reviewCount = 0,
-                reviews = emptyList(),
-                suggestions = emptyList(),
+
+
+
                 category = obj.getString("category"),
-                areaId = obj.optString("areaId").takeIf { it.isNotBlank() && it != "null" }
+                areaId = obj.optString("areaId").takeIf { it.isNotBlank() && it != "null" },
+                imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" },
+                hasExplicitCoordinates = hasCoordinates
             )
         }.getOrNull()
 
         private fun validCoordinates(lat: Double?, lng: Double?): Boolean =
-            lat != null && lng != null && lat.isFinite() && lng.isFinite() &&
-                lat in -90.0..90.0 && lng in -180.0..180.0
+            StopCoordinates.from(lat, lng) != null
     }
 }
 
 fun destinationSpec(context: Context, id: String): DestinationSpec? =
-    DestinationCatalog.find(id) ?: DestinationRepository.from(context).findLocalPlace(id)
+    DestinationRepository.from(context).getDestination(id)

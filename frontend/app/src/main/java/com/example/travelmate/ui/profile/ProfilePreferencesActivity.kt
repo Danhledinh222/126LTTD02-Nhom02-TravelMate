@@ -24,6 +24,11 @@ class ProfilePreferencesActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = ProfileRepository.from(this)
+        if (!store.isScopeCurrent() || (savedInstanceState != null &&
+                savedInstanceState.getString(KEY_SCOPE) != store.storageScopeKey)) {
+            finish()
+            return
+        }
         page = intent.getStringExtra(EXTRA_PAGE)?.takeIf { it in setOf("interests", "notifications", "help") } ?: "interests"
         val title = when (page) {
             "notifications" -> R.string.settings_notifications
@@ -57,6 +62,10 @@ class ProfilePreferencesActivity : AppCompatActivity() {
         content.addView(SettingsUi.text(this, getString(if (page == "notifications") R.string.settings_local_preferences else R.string.settings_interests_local), 12, secondary = true),
             SettingsUi.lp(top = 8, bottom = 24, context = this))
         content.addView(SettingsUi.button(this, getString(if (page == "notifications") R.string.settings_save_notifications else R.string.settings_save_interests)) {
+            if (!store.isScopeCurrent()) {
+                finish()
+                return@button
+            }
             if (page == "notifications") store.saveNotifications(selected) else store.saveInterests(selected)
             android.widget.Toast.makeText(this, R.string.settings_preferences_saved, android.widget.Toast.LENGTH_SHORT).show()
             finish()
@@ -135,12 +144,14 @@ class ProfilePreferencesActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(KEY_SCOPE, store.storageScopeKey)
         outState.putStringArrayList(KEY_SELECTED, ArrayList(selected))
         super.onSaveInstanceState(outState)
     }
 
     companion object {
         private const val EXTRA_PAGE = "settings_page"
+        private const val KEY_SCOPE = "settings_scope"
         private const val KEY_SELECTED = "settings_selection_draft"
         @JvmStatic
         fun intent(context: Context, page: String): Intent =

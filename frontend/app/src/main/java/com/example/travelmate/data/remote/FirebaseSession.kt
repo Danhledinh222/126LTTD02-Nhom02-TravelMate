@@ -16,7 +16,14 @@ class FirebaseSession internal constructor(
         object SignedOut : Identity
         object Guest : Identity
         data class Demo(val name: String) : Identity
-        data class Online(val uid: String, val email: String, val name: String) : Identity
+        data class Online(
+            val uid: String,
+            val email: String,
+            val name: String,
+            val role: String = DEFAULT_ROLE,
+            val avatarUrl: String? = null,
+            val location: String? = null
+        ) : Identity
     }
 
     @Volatile
@@ -24,8 +31,9 @@ class FirebaseSession internal constructor(
 
     internal fun activeIdentity(): Identity {
         val snapshot = identity
-        if (snapshot is Identity.Online && gateway.currentUser()?.uid != snapshot.uid) {
-            return Identity.SignedOut
+        if (snapshot is Identity.Online) {
+            val user = gateway.currentUser()
+            if (user == null || user.isAnonymous || user.uid != snapshot.uid) return Identity.SignedOut
         }
         return if (identity === snapshot) snapshot else Identity.SignedOut
     }
@@ -53,6 +61,7 @@ class FirebaseSession internal constructor(
     }
 
     companion object {
+        internal const val DEFAULT_ROLE = "user"
         fun from(context: Context): FirebaseSession = AuthRepository.from(context).firebaseSession
     }
 }

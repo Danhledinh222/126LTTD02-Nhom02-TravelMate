@@ -12,7 +12,6 @@ import com.example.travelmate.data.local.entity.TripVisitEntity
 import com.example.travelmate.data.local.preferences.LegacyPreferencesImporter
 import com.example.travelmate.data.local.preferences.MAX_AMOUNT
 import com.example.travelmate.data.local.preferences.TripStore
-import com.example.travelmate.data.local.seed.TripSamples
 import com.example.travelmate.data.mapper.RoomMappers
 import com.example.travelmate.data.remote.FirebaseSession
 import com.example.travelmate.data.remote.TripRemoteGateway
@@ -34,7 +33,7 @@ import java.util.concurrent.Executors
 /**
  * Nguồn dữ liệu chính của chuyến đi, điểm dừng và chi phí.
  * - Phiên Firebase: máy chủ ASP.NET Core là nguồn chân lý duy nhất; Room theo từng UID chỉ lưu bản sao đã đồng bộ.
- * - Phiên Khách / Demo: giữ nguyên toàn bộ thao tác Room cục bộ và dữ liệu mẫu như trước.
+ * - Phiên Khách / Demo: đọc và ghi hoàn toàn trên Room theo phạm vi phiên, không tự chèn dữ liệu mẫu.
  */
 class TripRepository internal constructor(
     context: Context,
@@ -167,18 +166,8 @@ class TripRepository internal constructor(
         }
     }
 
-    /** Tìm chuyến đi theo ID: phiên Firebase chỉ đọc bản đã đồng bộ từ máy chủ; phiên khách/demo cho phép fallback mẫu. */
-    fun resolveTrip(id: String): ManualTrip? {
-        if (id.isBlank() || !isScopeCurrent()) return null
-        return runOnIo {
-            if (!isScopeCurrent()) return@runOnIo null
-            ensureImported()
-            tripDao.findWithStops(id)?.let { return@runOnIo attachMediaUrls(RoomMappers.toDomain(appContext, it)) }
-            if (isFirebaseSessionActive()) return@runOnIo null
-            if (tripDao.isDeleted(id)) return@runOnIo null
-            TripSamples.find(id)
-        }
-    }
+    /** Tìm chuyến đi theo ID chỉ từ bản ghi đã lưu/đồng bộ trong Room của phạm vi hiện tại. */
+    fun resolveTrip(id: String): ManualTrip? = findTrip(id)
 
     fun deletedTripIds(): Set<String> {
         if (!isScopeCurrent()) return emptySet()
@@ -198,31 +187,20 @@ class TripRepository internal constructor(
         }
     }
 
-    fun allIncludingDefaults(): List<ManualTrip> {
-        if (!isScopeCurrent()) return emptyList()
-        return runOnIo {
-            if (!isScopeCurrent()) return@runOnIo emptyList()
-            ensureImported()
-            val saved = tripDao.getAllWithStops().map { attachMediaUrls(RoomMappers.toDomain(appContext, it)) }
-            if (isFirebaseSessionActive()) return@runOnIo saved
-            val savedIds = saved.map { it.id }.toSet()
-            val deletedIds = tripDao.getDeletedTripIds().toSet()
-            val defaults = listOf(TripSamples.planningTrip) + TripSamples.pastSamples
-            saved + defaults.filter { it.id !in savedIds && it.id !in deletedIds }
-        }
-    }
+    /** Tên cũ giữ tương thích; không còn bổ sung chuyến đi mặc định. */
+    fun allIncludingDefaults(): List<ManualTrip> = allTrips()
 
     fun upcoming(today: String = TripHistoryData.today()): List<ManualTrip> =
-        allIncludingDefaults().filterNot { TripLifecycle.isPast(it, today) }
+        allTrips().filterNot { TripLifecycle.isPast(it, today) }
 
     fun past(today: String = TripHistoryData.today()): List<ManualTrip> =
-        allIncludingDefaults().filter { TripLifecycle.isPast(it, today) }
+        allTrips().filter { TripLifecycle.isPast(it, today) }
 
     fun inPlanning(today: String = TripHistoryData.today()): List<ManualTrip> =
         upcoming(today).filter(TripData::isPlanning)
 
     fun dashboard(today: String): Dashboard {
-        val trips = allIncludingDefaults()
+        val trips = allTrips()
         val upcoming = trips.filterNot { TripLifecycle.isPast(it, today) }
         return Dashboard(
             trips = trips,
@@ -262,9 +240,7 @@ class TripRepository internal constructor(
                 ensureImported()
                 var deleted = false
                 database.runInTransaction {
-                    val existsInStore = tripDao.findWithStops(id) != null
-                    val isSample = TripSamples.find(id) != null
-                    if (existsInStore || isSample) {
+                    if (tripDao.findSortOrder(id) != null) {
                         tripDao.markDeleted(id, System.currentTimeMillis())
                         deleted = true
                     }
@@ -468,7 +444,7 @@ class TripRepository internal constructor(
         if (expectedUid == null) {
             executeLocal execute@{
                 if (!isSessionValid(null)) return@execute
-                val trips = allIncludingDefaults()
+                val trips = allTrips()
                 deliverIfSameSession(null) { onResult(RemoteOpResult.Success(trips)) }
             }
             return
@@ -691,7 +667,8 @@ class TripRepository internal constructor(
                     }
                     return@execute
                 }
-                val updated = normalizeTripForServer(transform(current))
+                // Local stop IDs can predate UUIDs; visits, expenses and memories reference those exact IDs.
+                val updated = transform(current)
                 val validationError = TripStore.validationError(updated)
                 if (validationError != null) {
                     deliverIfSameSession(null) { onResult(RemoteOpResult.Error(validationError)) }

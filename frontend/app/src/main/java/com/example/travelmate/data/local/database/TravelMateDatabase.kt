@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import com.example.travelmate.data.local.dao.AdminDao
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.travelmate.data.local.dao.AuthAccountDao
 import com.example.travelmate.data.local.dao.AuthSessionDao
 import com.example.travelmate.data.local.dao.DestinationReviewDao
@@ -17,11 +18,6 @@ import com.example.travelmate.data.local.dao.TripExpenseDao
 import com.example.travelmate.data.local.dao.TripVisitDao
 import com.example.travelmate.data.local.dao.UserProfileDao
 import com.example.travelmate.data.local.dao.WeatherCacheDao
-import com.example.travelmate.data.local.entity.AdminCategoryEntity
-import com.example.travelmate.data.local.entity.AdminDestinationEntity
-import com.example.travelmate.data.local.entity.AdminReviewEntity
-import com.example.travelmate.data.local.entity.AdminSeedMarkerEntity
-import com.example.travelmate.data.local.entity.AdminUserEntity
 import com.example.travelmate.data.local.entity.AuthAccountEntity
 import com.example.travelmate.data.local.entity.AuthSessionEntity
 import com.example.travelmate.data.local.entity.DeletedTripEntity
@@ -56,14 +52,9 @@ import com.example.travelmate.data.local.entity.WeatherCacheEntity
         AuthSessionEntity::class,
         UserProfileEntity::class,
         WeatherCacheEntity::class,
-        AdminDestinationEntity::class,
-        AdminCategoryEntity::class,
-        AdminUserEntity::class,
-        AdminReviewEntity::class,
-        AdminSeedMarkerEntity::class,
         LegacyImportEntity::class
     ],
-    version = 1,
+    version = 4,
     exportSchema = true
 )
 abstract class TravelMateDatabase : RoomDatabase() {
@@ -78,11 +69,41 @@ abstract class TravelMateDatabase : RoomDatabase() {
     abstract fun authSessionDao(): AuthSessionDao
     abstract fun userProfileDao(): UserProfileDao
     abstract fun weatherCacheDao(): WeatherCacheDao
-    abstract fun adminDao(): AdminDao
     internal abstract fun legacyImportDao(): LegacyImportDao
 
     companion object {
         const val DATABASE_NAME = "travelmate.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // No backfill: v1 did not record stop coordinates or their provenance.
+                db.execSQL("ALTER TABLE trip_stops ADD COLUMN latitude REAL")
+                db.execSQL("ALTER TABLE trip_stops ADD COLUMN longitude REAL")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Only the isolated illustrative admin tables are retired. Never filter user rows by ID.
+                db.execSQL("DROP TABLE IF EXISTS admin_destinations")
+                db.execSQL("DROP TABLE IF EXISTS admin_categories")
+                db.execSQL("DROP TABLE IF EXISTS admin_users")
+                db.execSQL("DROP TABLE IF EXISTS admin_reviews")
+                db.execSQL("DROP TABLE IF EXISTS admin_seed_marker")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Stop photos belong to occurrences; a same-ID stop need not be this saved place.
+                db.execSQL("ALTER TABLE local_places ADD COLUMN imageUrl TEXT")
+            }
+        }
+
+        internal fun open(context: Context, dbName: String): TravelMateDatabase =
+            Room.databaseBuilder(context.applicationContext, TravelMateDatabase::class.java, dbName)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .build()
 
         @Volatile
         private var instance: TravelMateDatabase? = null
@@ -91,22 +112,14 @@ abstract class TravelMateDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): TravelMateDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    TravelMateDatabase::class.java,
-                    DATABASE_NAME
-                ).build().also { instance = it }
+                instance ?: open(context, DATABASE_NAME).also { instance = it }
             }
 
         /** Trả về kho Room riêng biệt cho từng phạm vi danh tính (UID Firebase, demo hoặc khách). */
         internal fun forDatabaseName(context: Context, dbName: String): TravelMateDatabase {
             if (dbName == DATABASE_NAME) return getInstance(context)
             return synchronized(scopedInstances) {
-                scopedInstances[dbName] ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    TravelMateDatabase::class.java,
-                    dbName
-                ).build().also { scopedInstances[dbName] = it }
+                scopedInstances[dbName] ?: open(context, dbName).also { scopedInstances[dbName] = it }
             }
         }
     }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_map_title">Khám phá địa điểm trên bản đồ</string>
+    <string name="catalog_map_description">Xem vị trí các địa điểm trong kết quả khám phá.</string>
+    <string name="catalog_map_open_results">Mở bản đồ các địa điểm trong kết quả</string>
+    <string name="catalog_map_open_hint">Chạm để xem vị trí trên bản đồ</string>
+    <string name="catalog_map_loading">Đang tải địa điểm cho bản đồ…</string>
+    <string name="catalog_map_error">Không thể tải địa điểm cho bản đồ.</string>
+    <string name="catalog_map_partial_error">Không tải được %1$d địa điểm.</string>
+    <string name="catalog_map_empty">Không có địa điểm trong kết quả này.</string>
+    <string name="catalog_map_no_coordinates">Các địa điểm này chưa có tọa độ chính xác.</string>
+    <string name="catalog_map_partial_coordinates">%1$d địa điểm chưa có tọa độ chính xác.</string>
+</resources>

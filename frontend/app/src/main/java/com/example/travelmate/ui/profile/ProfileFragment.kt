@@ -3,11 +3,11 @@ package com.example.travelmate.ui.profile
 import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.R
 import com.example.travelmate.ui.common.TabNav
-import com.example.travelmate.data.local.seed.DiscoveryCatalog
+import com.example.travelmate.data.repository.CatalogRepository
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.net.Uri
+import com.example.travelmate.ui.trip.TripHistoryActivity
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -36,6 +36,7 @@ class ProfileFragment : Fragment() {
     private var content: LinearLayout? = null
     private var scroll: NestedScrollView? = null
     private val tripRefresher = TripScreenRefresh()
+    private var profileRefreshGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +87,19 @@ class ProfileFragment : Fragment() {
         val scroll = scroll ?: return
         val y = if (scroll.scrollY > 0) scroll.scrollY else viewModel.scrollY
         viewModel.refresh()
+        val profileRepo = com.example.travelmate.data.repository.ProfileRepository.from(requireContext())
+        if (profileRepo.isFirebaseSessionActive()) {
+            val requestGeneration = ++profileRefreshGeneration
+            profileRepo.refreshProfileAsync {
+                if (!isAdded || view == null || this.scroll == null || profileRefreshGeneration != requestGeneration) {
+                    return@refreshProfileAsync
+                }
+                viewModel.refresh()
+                val currentY = this.scroll?.scrollY ?: 0
+                render()
+                this.scroll?.post { this.scroll?.scrollTo(0, currentY) }
+            }
+        }
         tripRefresher.refresh(requireContext()) {
             if (!isAdded || view == null || this.scroll == null) return@refresh
             viewModel.refresh()
@@ -108,6 +122,7 @@ class ProfileFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        profileRefreshGeneration++
         tripRefresher.invalidate()
         viewModel.setScrollY(scroll?.scrollY ?: viewModel.scrollY)
         scroll = null
@@ -130,17 +145,20 @@ class ProfileFragment : Fragment() {
         content.addView(heading); ui.addGap(content, 24)
         val identity = ui.row()
         val avatar = ImageView(requireContext()).apply {
+            id = R.id.profile_avatar
             layoutParams = LinearLayout.LayoutParams(ui.dp(80), ui.dp(80)).apply { marginEnd = ui.dp(16) }
             scaleType = ImageView.ScaleType.CENTER_CROP; background = ui.rounded(Color.WHITE, 40); clipToOutline = true
-            setImageResource(R.drawable.ic_default_avatar)
-            dashboard.avatarUri?.let { uri -> runCatching { setImageURI(Uri.parse(uri)) }; if (drawable == null) setImageResource(R.drawable.ic_default_avatar) }
             contentDescription = "Ảnh đại diện"
+            TripImages.loadAvatar(this, dashboard.avatarUri, R.drawable.ic_default_avatar, size = 240)
         }
         identity.addView(avatar)
         identity.addView(ui.column().apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             addView(ui.text(dashboard.name, 20f, true).apply { id = R.id.profile_name })
-            ui.addGap(this, 6); addView(ui.text(dashboard.location, 13f, color = ProfileUi.MUTED))
+            if (dashboard.location.isNotBlank()) {
+                ui.addGap(this, 6)
+                addView(ui.text(dashboard.location, 13f, color = ProfileUi.MUTED))
+            }
             ui.addGap(this, 6)
             addView(ui.text("Chỉnh sửa hồ sơ", 12f, true, ProfileUi.TEAL).apply {
                 id = R.id.profile_edit; minHeight = ui.dp(40); gravity = Gravity.CENTER
@@ -164,50 +182,50 @@ class ProfileFragment : Fragment() {
             })
             isFocusable = true; setOnClickListener { startActivity(com.example.travelmate.ui.journal.MyJournalsActivity.intent(requireContext())) }
         })
-        ui.addGap(content, 12)
-        // Nút vào trang quản trị dạng gọn
-        content.addView(LinearLayout(requireContext()).apply {
-            id = R.id.profile_admin_entry
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ui.rounded(0xFFDEF2EF.toInt(), 14)
-            setPadding(ui.dp(16), ui.dp(11), ui.dp(16), ui.dp(11))
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-            addView(ui.icon(R.drawable.ic_admin_shield, 20, 0xFF0A5C6B.toInt()).apply {
-                (layoutParams as LinearLayout.LayoutParams).marginEnd = ui.dp(10)
+        if (dashboard.isAdmin) {
+            ui.addGap(content, 12)
+            // Chỉ hiển thị lối vào trang quản trị khi tài khoản hiện tại có vai trò admin từ máy chủ.
+            content.addView(LinearLayout(requireContext()).apply {
+                id = R.id.profile_admin_entry
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = ui.rounded(0xFFDEF2EF.toInt(), 14)
+                setPadding(ui.dp(16), ui.dp(11), ui.dp(16), ui.dp(11))
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                addView(ui.icon(R.drawable.ic_admin_shield, 20, 0xFF0A5C6B.toInt()).apply {
+                    (layoutParams as LinearLayout.LayoutParams).marginEnd = ui.dp(10)
+                })
+                addView(ui.text("Quản trị TravelMate", 14f, true, 0xFF0D2F35.toInt()).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                })
+                addView(ui.text("Admin", 9.5f, true, 0xFF0A5C6B.toInt()).apply {
+                    background = ui.rounded(0xFFFFFFFF.toInt(), 6)
+                    setPadding(ui.dp(7), ui.dp(3), ui.dp(7), ui.dp(3))
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(10) }
+                })
+                addView(ui.icon(R.drawable.ic_arrow_right, 16, 0xFF0A5C6B.toInt()))
+                isFocusable = true
+                isClickable = true
+                setOnClickListener {
+                    if (com.example.travelmate.data.repository.AuthRepository.from(requireContext()).isAdmin()) {
+                        startActivity(Intent(requireContext(), com.example.travelmate.ui.admin.AdminDashboardActivity::class.java))
+                    }
+                }
             })
-            addView(ui.text("Quản trị TravelMate", 14f, true, 0xFF0D2F35.toInt()).apply {
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            })
-            addView(ui.text("Admin", 9.5f, true, 0xFF0A5C6B.toInt()).apply {
-                background = ui.rounded(0xFFFFFFFF.toInt(), 6)
-                setPadding(ui.dp(7), ui.dp(3), ui.dp(7), ui.dp(3))
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(10) }
-            })
-            addView(ui.icon(R.drawable.ic_arrow_right, 16, 0xFF0A5C6B.toInt()))
-            isFocusable = true
-            isClickable = true
-            setOnClickListener {
-                startActivity(Intent(requireContext(), com.example.travelmate.ui.admin.AdminDashboardActivity::class.java))
-            }
-        })
+        }
+        val isSignedIn = TripRepository.from(requireContext()).isFirebaseSessionActive()
         val pastTrips = dashboard.completed
         ui.addGap(content,24)
         val completedHeading = ui.row().apply {
             addView(ui.text("Chuyến đi đã hoàn thành", 18f, true).apply {
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })
-            addView(ui.text("2026", 11f, true, ProfileUi.TEAL).apply {
-                background = ui.rounded(0xFFDEF2EF.toInt(), 8)
-                setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3))
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(10) }
-            })
             addView(ui.text("Xem tất cả", 12f, true, ProfileUi.TEAL).apply {
                 minHeight = ui.dp(48)
                 gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(-2, -2)
                 contentDescription = "Xem tất cả chuyến đi đã hoàn thành"
-                setOnClickListener { startActivity(com.example.travelmate.ui.trip.TripHistoryActivity.intent(requireContext())) }
+                setOnClickListener { startActivity(TripHistoryActivity.intent(requireContext(), savedOnly = true)) }
                 isFocusable = true
             })
         }
@@ -229,7 +247,8 @@ class ProfileFragment : Fragment() {
                 background = ui.rounded(Color.WHITE, 18, 0xFFDFECEA.toInt())
                 val row = ui.row()
                 row.addView(ImageView(requireContext()).apply {
-                    com.example.travelmate.ui.trip.TripImages.loadCover(this, nextTrip, 250)
+                    val fallback = nextTrip.stops.firstOrNull { it.image != 0 }?.image ?: R.drawable.bg_place_placeholder
+                    TripImages.load(this, nextTrip.coverImageUrl, fallback, 250)
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(ProfileUi.PALE, 14)
                     clipToOutline = true
@@ -277,7 +296,7 @@ class ProfileFragment : Fragment() {
         }
         ui.addGap(content, 12)
         content.addView(ui.action("Tạo chuyến đi mới") { startActivity(ManualTripActivity.intent(requireContext())) })
-        if (TripRepository.from(requireContext()).isFirebaseSessionActive()) {
+        if (isSignedIn) {
             if (tripRefresher.error != null || tripRefresher.isLoading) {
                 ui.addGap(content, 10)
                 tripRefresher.showStatus(ui, content) {
@@ -315,7 +334,7 @@ class ProfileFragment : Fragment() {
                 val stats = listOf(
                     Triple(dashboard.tripCount,"Chuyến đi","trips"),
                     Triple(dashboard.visited.size,"Địa điểm đã ghé","visited"),
-                    Triple(dashboard.saved.size,"Địa điểm đã lưu","saved")
+                    Triple(dashboard.totalSavedCount,"Địa điểm đã lưu","saved")
                 )
                 stats.forEachIndexed { index, (count,label,page) ->
                     addView(ui.column().apply {
@@ -359,7 +378,7 @@ class ProfileFragment : Fragment() {
                 })
                 ui.addGap(this, 6)
                 addView(ui.text("chuyến đi\nhoàn thành", 12f, color = ProfileUi.MUTED))
-                setOnClickListener { startActivity(com.example.travelmate.ui.trip.TripHistoryActivity.intent(requireContext())) }
+                setOnClickListener { startActivity(TripHistoryActivity.intent(requireContext(), savedOnly = true)) }
             })
             addView(ui.card(16).apply {
                 layoutParams = LinearLayout.LayoutParams(0, -1, 1.8f)
@@ -367,7 +386,7 @@ class ProfileFragment : Fragment() {
                 background = ui.rounded(Color.WHITE, 22, 0xFFDFECEA.toInt())
                 gravity = Gravity.CENTER_VERTICAL
                 isFocusable = true
-                setOnClickListener { startActivity(com.example.travelmate.ui.trip.TripHistoryActivity.intent(requireContext())) }
+                setOnClickListener { startActivity(TripHistoryActivity.intent(requireContext(), savedOnly = true)) }
 
                 if (pastTrips.isEmpty()) {
                     addView(ui.text("Chưa có chuyến đi hoàn thành", 14f, true))
@@ -411,19 +430,30 @@ class ProfileFragment : Fragment() {
     private fun interests() {
         val content = content ?: return
         val dashboard = viewModel.dashboard
-        val ids = listOf("beach", "nature", "food", "culture")
+        val categories = listOf(
+            Triple("beach", R.string.settings_beach, R.drawable.ic_beach),
+            Triple("nature", R.string.settings_nature, R.drawable.ic_mountain),
+            Triple("food", R.string.settings_food, R.drawable.ic_food),
+            Triple("culture", R.string.settings_culture, R.drawable.ic_culture)
+        )
+        if (dashboard.interests.isEmpty()) {
+            content.addView(ui.text("Chưa chọn sở thích du lịch.", 13f, color = ProfileUi.MUTED))
+            return
+        }
         val bgs = listOf(0xFFDEF2EF.toInt(), 0xFFE4F1E5.toInt(), 0xFFFCEEE5.toInt(), 0xFFEFE9F6.toInt())
         val tints = listOf(0xFF0A5C6B.toInt(), 0xFF2B7A3E.toInt(), 0xFFC04B22.toInt(), 0xFF6D3499.toInt())
         content.addView(ui.row().apply {
-            DiscoveryCatalog.categories.forEachIndexed { index, category ->
+            categories.forEachIndexed { index, (interestId, title, icon) ->
+                if (interestId !in dashboard.interests) return@forEachIndexed
+                val gap = if (childCount > 0) ui.dp(8) else 0
                 addView(ui.column().apply {
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { if (index > 0) marginStart = ui.dp(8) }
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = gap }
                     gravity = Gravity.CENTER
                     setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(10))
-                    background = ui.rounded(if (ids[index] in dashboard.interests) bgs[index] else Color.WHITE, 16)
-                    addView(ui.icon(category.icon, 22, tints[index]).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL })
+                    background = ui.rounded(bgs[index], 16)
+                    addView(ui.icon(icon, 22, tints[index]).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL })
                     ui.addGap(this, 6)
-                    addView(ui.text(category.title, 10.5f, true, tints[index]).apply {
+                    addView(ui.text(getString(title), 10.5f, true, tints[index]).apply {
                         gravity = Gravity.CENTER
                         maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -437,27 +467,41 @@ class ProfileFragment : Fragment() {
     private fun savedCollection() {
         val content = content ?: return
         val dashboard = viewModel.dashboard
-        val places=dashboard.saved
+        val totalSaved = dashboard.totalSavedCount
+        val catalog = CatalogRepository.from(requireContext())
+        val previews = dashboard.savedCatalogIds.asSequence().mapNotNull { id -> catalog.cachedPlace(id)?.takeIf { it.id == id } }
+            .map { Triple(it.name, it.imageUrl, R.drawable.bg_place_placeholder) }
+            .plus(dashboard.saved.asSequence().map { Triple(it.title, null, it.image) })
+            .take(3).toList()
         content.addView(ui.card(14).apply {
-            val gallery=ui.row()
-            val images=if(places.isEmpty()) listOf(R.drawable.profile_collection_bana,R.drawable.profile_collection_hoian,R.drawable.profile_collection_mykhe) else places.take(3).map { it.image }
-            images.forEachIndexed { index,res -> gallery.addView(ImageView(requireContext()).apply {
-                layoutParams=LinearLayout.LayoutParams(0,ui.dp(82),1f).apply { if(index>0) marginStart=ui.dp(8) }
-                setImageResource(res); scaleType=ImageView.ScaleType.CENTER_CROP; background=ui.rounded(ProfileUi.PALE,12); clipToOutline=true
-                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }) }
-            addView(gallery); ui.addGap(this,12)
+            if (previews.isNotEmpty()) {
+                val gallery = ui.row()
+                previews.forEachIndexed { index, (_, url, res) ->
+                    gallery.addView(ImageView(requireContext()).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ui.dp(82), 1f).apply { if (index > 0) marginStart = ui.dp(8) }
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        background = ui.rounded(ProfileUi.PALE, 12)
+                        clipToOutline = true
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        TripImages.load(this, url, res.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder, 240)
+                    })
+                }
+                addView(gallery)
+                ui.addGap(this, 12)
+            }
             addView(ui.text("Những nơi muốn đến",16f,true)); ui.addGap(this,5)
-            addView(ui.text(if(places.isEmpty()) "Cảm hứng từ Đà Nẵng · Hội An" else places.take(2).joinToString(" · ") { it.title },12f,color=ProfileUi.MUTED))
-            ui.addGap(this,5); addView(ui.text("${places.size} địa điểm đã lưu",11f,color=ProfileUi.MUTED))
+            val summary=when {
+                previews.isNotEmpty() -> previews.take(2).joinToString(" · ") { it.first }
+                totalSaved > 0 -> "Chạm để xem các địa điểm đã lưu từ danh mục"
+                else -> "Lưu các địa điểm bạn yêu thích khi khám phá"
+            }
+            addView(ui.text(summary,12f,color=ProfileUi.MUTED))
+            ui.addGap(this,5); addView(ui.text("$totalSaved địa điểm đã lưu",11f,color=ProfileUi.MUTED))
             setOnClickListener { openList("wishlist") }; isFocusable=true
         })
     }
-    private fun openList(page:String) {
-        if (page == "trips") {
-            if (requireActivity() is MainActivity) openTab(R.id.tripsFragment, MainActivity::class.java)
-            else startActivity(MainActivity.tripsIntent(requireContext()))
-        } else startActivity(ProfileCollectionActivity.intent(requireContext(),page))
+    private fun openList(page: String) {
+        startActivity(ProfileCollectionActivity.intent(requireContext(), page))
     }
     private fun configureNavigation(root: View) {
         listOf(Triple(R.id.tab_home_icon,R.id.tab_home_text,false),Triple(R.id.tab_explore_icon,R.id.tab_explore_text,false),Triple(R.id.tab_trips_icon,R.id.tab_trips_text,false),Triple(R.id.tab_profile_icon,R.id.tab_profile_text,true)).forEach { (iconId,textId,active) ->

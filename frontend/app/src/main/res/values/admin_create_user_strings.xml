@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_create_title">Tạo tài khoản mới</string>
+    <string name="admin_create_user_entry_title">Tạo tài khoản hệ thống</string>
+    <string name="admin_create_user_entry_desc">Khởi tạo tài khoản người dùng hoặc quản trị viên mới trực tiếp trên máy chủ TravelMate.</string>
+
+    <string name="admin_create_user_notice">Tài khoản được tạo trực tiếp trên Firebase và máy chủ TravelMate, đồng thời được đánh dấu đã xác thực email. Không lưu mật khẩu trên thiết bị.</string>
+    <string name="admin_create_user_email_label">Email *</string>
+    <string name="admin_create_user_email_hint">nguoidung@example.com</string>
+    <string name="admin_create_user_password_label">Mật khẩu khởi tạo *</string>
+    <string name="admin_create_user_password_hint">Ít nhất 8 ký tự, gồm chữ và số</string>
+    <string name="admin_create_user_password_rules">8–128 ký tự, có ít nhất 1 chữ cái và 1 chữ số, không chứa ký tự điều khiển.</string>
+    <string name="admin_create_user_toggle_password">Hiện hoặc ẩn mật khẩu</string>
+    <string name="admin_create_user_name_label">Tên hiển thị *</string>
+    <string name="admin_create_user_name_hint">Nhập họ và tên</string>
+    <string name="admin_create_user_role_label">Vai trò *</string>
+    <string name="admin_create_user_role_user">Người dùng (user)</string>
+    <string name="admin_create_user_role_admin">Quản trị viên (admin)</string>
+    <string name="admin_create_user_role_admin_warning">Vai trò admin có toàn quyền truy cập bảng điều khiển quản trị và tạo tài khoản khác. Cần xác nhận lại trước khi gửi.</string>
+    <string name="admin_create_user_attestation_label">Tôi xác nhận đã kiểm tra và xác minh quyền sở hữu địa chỉ email này ngoài hệ thống (máy chủ sẽ đánh dấu EmailVerified).</string>
+    <string name="admin_create_user_submit">Tạo tài khoản</string>
+    <string name="admin_create_user_pending">Đang tạo tài khoản trên máy chủ…</string>
+
+    <string name="admin_create_user_confirm_admin_title">Xác nhận cấp quyền quản trị</string>
+    <string name="admin_create_user_confirm_admin_message">Bạn sắp tạo tài khoản quản trị viên cho %1$s. Tài khoản này sẽ có toàn quyền quản trị trên máy chủ. Bạn có chắc chắn muốn tiếp tục?</string>
+    <string name="admin_create_user_confirm_admin_action">Cấp quyền quản trị</string>
+    <string name="admin_create_user_cancel">Hủy</string>
+
+    <string name="admin_create_user_error_email">Email không hợp lệ. Vui lòng nhập đúng định dạng email.</string>
+    <string name="admin_create_user_error_password">Mật khẩu khởi tạo phải dài 8–128 ký tự, gồm ít nhất 1 chữ cái và 1 chữ số.</string>
+    <string name="admin_create_user_error_name">Tên hiển thị không được để trống và tối đa 150 ký tự.</string>
+    <string name="admin_create_user_error_attestation">Vui lòng xác nhận bạn đã xác minh quyền sở hữu email ngoài hệ thống trước khi tạo tài khoản.</string>
+
+    <string name="admin_create_user_error_duplicate">Email này đã được sử dụng cho một tài khoản khác.</string>
+    <string name="admin_create_user_error_validation">Thông tin tạo tài khoản không hợp lệ. Vui lòng kiểm tra lại.</string>
+    <string name="admin_create_user_error_unavailable">Chưa thể xác nhận kết quả từ máy chủ. Hãy kiểm tra tài khoản trước khi gửi yêu cầu mới.</string>
+    <string name="admin_create_user_error_recovery">Không gửi lại yêu cầu trước khi đối chiếu Firebase và SQL. Mã đối soát: %1$s</string>
+
+    <string name="admin_create_user_success_title">Đã tạo tài khoản thành công</string>
+    <string name="admin_create_user_result_uid">UID: %1$s</string>
+    <string name="admin_create_user_result_email">Email: %1$s</string>
+    <string name="admin_create_user_result_name">Tên: %1$s</string>
+    <string name="admin_create_user_result_role">Vai trò: %1$s</string>
+</resources>

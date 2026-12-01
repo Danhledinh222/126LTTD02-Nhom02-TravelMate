@@ -88,6 +88,47 @@ class TripEditMergeTest {
     }
 
     @Test
+    fun coordinatesMergeAsOnePairAndStayWithTheirPlace() {
+        val original = stop("s1", "Stop").copy(placeId = "catalog:one", latitude = 10.0, longitude = 20.0)
+        val server = original.copy(latitude = 12.0, longitude = 21.0)
+        fun merge(edited: TripStop) = requireNotNull(TripEditMerge.apply(
+            trip(stops = listOf(original)), trip(stops = listOf(edited)), trip(stops = listOf(server))
+        )).stops.single()
+        val unrelated = merge(original.copy(time = "12:30"))
+        assertEquals(12.0 to 21.0, unrelated.latitude to unrelated.longitude)
+        val edited = merge(original.copy(placeId = "custom_1", longitude = 19.0))
+        assertEquals("custom_1", edited.placeId)
+        assertEquals(10.0 to 19.0, edited.latitude to edited.longitude)
+        val invalid = merge(original.copy(longitude = null))
+        assertEquals(null to null, invalid.latitude to invalid.longitude)
+    }
+
+    @Test
+    fun unrelatedEditPreservesAreaCoverAndDistinctPhotosForSharedPlaceIdOccurrences() {
+        val first = stop("occ-1", "Điểm lượt 1", day = 0, imageUrl = "https://cdn.example.com/occ-1.jpg")
+            .copy(placeId = "shared_place", latitude = 16.051, longitude = 108.221)
+        val second = stop("occ-2", "Điểm lượt 2", day = 1, imageUrl = "https://cdn.example.com/occ-2.jpg")
+            .copy(placeId = "shared_place", latitude = 16.079, longitude = 108.249)
+        val base = trip(
+            name = "Chuyến đi gốc",
+            stops = listOf(first, second)
+        ).copy(
+            destinationId = "saved_area",
+            destinationName = "Khu vực đã lưu",
+            coverImageUrl = "https://cdn.example.com/cover.jpg"
+        )
+        val draft = base.copy(name = "Chuyến đi đã đổi tên", budget = 7_000_000L)
+
+        val merged = requireNotNull(TripEditMerge.apply(base, draft, base))
+        assertEquals("Chuyến đi đã đổi tên", merged.name)
+        assertEquals(7_000_000L, merged.budget)
+        assertEquals("saved_area", merged.destinationId)
+        assertEquals("Khu vực đã lưu", merged.destinationName)
+        assertEquals("https://cdn.example.com/cover.jpg", merged.coverImageUrl)
+        assertEquals(listOf(first, second), merged.stops)
+    }
+
+    @Test
     fun mergeReturnsNullWhenEditedStopWasDeletedOnServer() {
         val base = trip(stops = listOf(stop("s1", "Biển Mỹ Khê"), stop("s2", "Bà Nà Hills")))
         val latest = trip(stops = listOf(stop("s1", "Biển Mỹ Khê")))

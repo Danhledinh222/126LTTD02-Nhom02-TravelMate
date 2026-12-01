@@ -1,19 +1,15 @@
 package com.example.travelmate.ui.review
 
-import com.example.travelmate.R
-import com.example.travelmate.data.local.seed.DestinationCatalog
-import com.example.travelmate.data.repository.DestinationRepository
-import com.example.travelmate.data.repository.ReviewRepository
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -23,33 +19,54 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.example.travelmate.R
+import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.data.repository.ReviewRepository
+import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.databinding.ActivityReviewsBinding
-import com.example.travelmate.databinding.ItemDestinationReviewBinding
 import com.google.android.material.snackbar.Snackbar
-import kotlin.math.roundToInt
 
-/** Các đánh giá cộng đồng cho một địa điểm, cùng đánh giá có thể chỉnh sửa được lưu trên thiết bị này. */
+/** Đánh giá cá nhân của một địa điểm, được lưu và chỉnh sửa trên thiết bị này. */
 class ReviewsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityReviewsBinding
-    private lateinit var destinationRepository: DestinationRepository
+    private lateinit var tripRepository: TripRepository
     private lateinit var reviewRepository: ReviewRepository
     private lateinit var destinationId: String
-    private lateinit var filters: List<Pair<TextView, Int>>
-    private var selectedRating = 0
+    private var boundScopeKey: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tripRepository = TripRepository.from(this)
+        val currentScopeKey = tripRepository.storageScopeKey
+        if (intent.hasExtra(DestinationDetailActivity.EXTRA_STORAGE_SCOPE) &&
+            intent.getStringExtra(DestinationDetailActivity.EXTRA_STORAGE_SCOPE) != currentScopeKey
+        ) {
+            finish()
+            return
+        }
+        boundScopeKey = if (savedInstanceState?.containsKey(KEY_SCOPE) == true) {
+            savedInstanceState.getString(KEY_SCOPE)
+        } else {
+            currentScopeKey
+        }
+        if (!canRenderScope()) return
+        val id = intent.getStringExtra(DestinationDetailActivity.EXTRA_DESTINATION)
+        reviewRepository = ReviewRepository.from(this)
+        val destination = id?.let(reviewRepository::reviewPlace)
+        if (destination == null) {
+            Toast.makeText(this, R.string.legacy_destination_not_found, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        destinationId = destination.id
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         binding = ActivityReviewsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        destinationId = intent.getStringExtra(DestinationCatalog.EXTRA_DESTINATION) ?: "da_nang"
-        destinationRepository = DestinationRepository.from(this)
-        reviewRepository = ReviewRepository.from(this)
-        selectedRating = (savedInstanceState?.getInt(KEY_FILTER) ?: 0).coerceIn(0, 5)
+        binding.reviewsDestination.text = destination.name
 
         WindowCompat.getInsetsController(window, binding.root).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -65,103 +82,63 @@ class ReviewsActivity : AppCompatActivity() {
         }
         ViewCompat.requestApplyInsets(binding.root)
 
-        filters = listOf(
-            binding.reviewsFilterAll to 0,
-            binding.reviewsFilterFive to 5,
-            binding.reviewsFilterFour to 4,
-            binding.reviewsFilterThree to 3,
-            binding.reviewsFilterTwo to 2,
-            binding.reviewsFilterOne to 1
-        )
-        filters.forEach { (chip, rating) ->
-            chip.contentDescription = if (rating == 0) {
-                getString(R.string.reviews_filter_all_description)
-            } else {
-                getString(R.string.reviews_filter_description, rating)
-            }
-            chip.setOnClickListener {
-                selectedRating = rating
+        val onReviewSaved = {
+            if (canRenderScope()) {
                 render()
-                binding.reviewsScroll.smoothScrollTo(0, 0)
+                showPublishSnackbar(destination.name)
             }
         }
         binding.reviewsBack.setOnClickListener { finish() }
         binding.reviewsWrite.setOnClickListener {
+            if (!canRenderScope() || supportFragmentManager.isStateSaved) return@setOnClickListener
             if (supportFragmentManager.findFragmentByTag(WRITE_REVIEW_TAG) == null) {
                 WriteReviewSheet.newInstance(destinationId).apply {
-                    onSaved = {
-                        render()
-                        showPublishSnackbar()
-                    }
+                    onSaved = onReviewSaved
                 }.show(supportFragmentManager, WRITE_REVIEW_TAG)
             }
         }
-        // FragmentManager có thể khôi phục bảng chọn sau khi xoay màn hình; gắn lại callback không được lưu của nó.
-        (supportFragmentManager.findFragmentByTag(WRITE_REVIEW_TAG) as? WriteReviewSheet)
-            ?.onSaved = {
-                render()
-                showPublishSnackbar()
-            }
-        val spec = requireNotNull(destinationRepository.getDestination(destinationId))
-        binding.reviewsDestination.text = spec.name
-        binding.reviewsReferenceScore.text = spec.rating
-        binding.reviewsReferenceCount.text = getString(R.string.reviews_reference_count_format, spec.reviewCount)
-        val scoreFloat = spec.rating.toFloatOrNull() ?: 0f
-        binding.reviewsSummaryStars.contentDescription = getString(R.string.reviews_summary_stars_description_format, spec.rating)
-        addStars(binding.reviewsSummaryStars, scoreFloat.roundToInt().coerceIn(0, 5))
-        render()
+        (supportFragmentManager.findFragmentByTag(WRITE_REVIEW_TAG) as? WriteReviewSheet)?.onSaved = onReviewSaved
     }
 
     override fun onResume() {
         super.onResume()
-        if (::reviewRepository.isInitialized) render()
+        if (!canRenderScope()) return
+        if (::binding.isInitialized) render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putInt(KEY_FILTER, selectedRating)
+        outState.putString(KEY_SCOPE, boundScopeKey)
         super.onSaveInstanceState(outState)
     }
 
-    private fun render() {
-        val hasOwnReview = reviewRepository.ownReview(destinationId) != null
-        binding.reviewsLocalCount.visibility = if (hasOwnReview) View.VISIBLE else View.GONE
-        binding.reviewsWrite.setText(
-            if (hasOwnReview) R.string.reviews_edit else R.string.reviews_write
-        )
-        filters.forEach { (chip, rating) ->
-            val selected = selectedRating == rating
-            chip.isSelected = selected
-            val background = chip.background.mutate() as GradientDrawable
-            background.setColor(color(if (selected) R.color.pale_teal else R.color.white))
-            background.setStroke(dp(1), color(if (selected) R.color.primary else R.color.border))
-            chip.setTextColor(color(if (selected) R.color.primary else R.color.text_secondary))
+    private fun canRenderScope(): Boolean {
+        if (isFinishing || isDestroyed) return false
+        val current = TripRepository.from(this)
+        if (tripRepository.isScopeCurrent() && current.isScopeCurrent() && boundScopeKey == current.storageScopeKey) {
+            return true
         }
-
-        // Sắp xếp ổn định chỉ ghim đánh giá cục bộ; giữ nguyên thứ tự mẫu mới nhất trước của kho dữ liệu.
-        val reviews = reviewRepository.reviews(destinationId)
-            .filter { selectedRating == 0 || it.stars == selectedRating }
-            .sortedByDescending { it.own }
-        binding.reviewsOwnFirst.visibility = if (reviews.any { it.own }) View.VISIBLE else View.GONE
-        binding.reviewsList.removeAllViews()
-        reviews.forEach { review ->
-            val card = ItemDestinationReviewBinding.inflate(layoutInflater, binding.reviewsList, false)
-            card.reviewAvatar.text = review.initials
-            card.reviewAuthor.text = review.author
-            card.reviewDate.text = review.dateLabel
-            card.reviewBody.text = review.text
-            card.reviewOwnBadge.visibility = if (review.own) View.VISIBLE else View.GONE
-            card.reviewStars.contentDescription = getString(R.string.reviews_stars_description, review.stars)
-            addStars(card.reviewStars, review.stars)
-            binding.reviewsList.addView(card.root)
-        }
-        binding.reviewsEmpty.visibility = if (reviews.isEmpty()) View.VISIBLE else View.GONE
-        binding.reviewsEmptyBody.text = getString(
-            R.string.reviews_empty_body, selectedRating, requireNotNull(destinationRepository.getDestination(destinationId)).name
-        )
+        finish()
+        return false
     }
 
-    private fun showPublishSnackbar() {
-        val destName = requireNotNull(destinationRepository.getDestination(destinationId)).name
+    private fun render() {
+        val own = reviewRepository.ownReview(destinationId)
+        val card = binding.reviewsCard
+        card.root.visibility = if (own == null) View.GONE else View.VISIBLE
+        binding.reviewsEmpty.visibility = if (own == null) View.VISIBLE else View.GONE
+        binding.reviewsWrite.setText(if (own == null) R.string.reviews_write else R.string.reviews_edit)
+        if (own == null) return
+
+        card.reviewAvatar.text = own.initials
+        card.reviewAuthor.text = own.author
+        card.reviewDate.text = own.dateLabel
+        card.reviewBody.text = own.text
+        card.reviewOwnBadge.visibility = View.VISIBLE
+        card.reviewStars.contentDescription = getString(R.string.reviews_stars_description, own.stars)
+        addStars(card.reviewStars, own.stars)
+    }
+
+    private fun showPublishSnackbar(destName: String) {
         Snackbar.make(binding.root, getString(R.string.reviews_publish_success, destName), Snackbar.LENGTH_SHORT)
             .setAnchorView(binding.reviewsWrite)
             .setBackgroundTint(color(R.color.text_primary))
@@ -195,13 +172,12 @@ class ReviewsActivity : AppCompatActivity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
-        private const val KEY_FILTER = "reviews_selected_rating"
         private const val WRITE_REVIEW_TAG = "write_review"
+        private const val KEY_SCOPE = "reviews_storage_scope"
 
-        fun intent(context: Context, destinationId: String): Intent {
-            return Intent(context, ReviewsActivity::class.java).apply {
-                putExtra(DestinationCatalog.EXTRA_DESTINATION, destinationId)
-            }
-        }
+        fun intent(context: Context, destinationId: String): Intent =
+            Intent(context, ReviewsActivity::class.java)
+                .putExtra(DestinationDetailActivity.EXTRA_DESTINATION, destinationId)
+                .putExtra(DestinationDetailActivity.EXTRA_STORAGE_SCOPE, TripRepository.from(context).storageScopeKey)
     }
 }

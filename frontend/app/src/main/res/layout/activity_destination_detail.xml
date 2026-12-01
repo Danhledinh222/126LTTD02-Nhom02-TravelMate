@@ -39,7 +39,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/img_detail_da_nang"
                         android:contentDescription="@string/cd_destination" />
 
                     <!-- Lớp phủ chuyển sắc -->
@@ -69,7 +68,6 @@
                             android:paddingEnd="10dp"
                             android:paddingBottom="5dp"
                             android:id="@+id/detail_region"
-                            android:text="@string/detail_region"
                             android:textColor="@color/primary"
                             android:textSize="10sp"
                             android:fontFamily="@font/inter_bold"
@@ -83,7 +81,6 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="7dp"
-                            android:text="@string/da_nang"
                             android:textColor="@color/white"
                             android:textSize="32sp"
                             android:fontFamily="@font/inter_bold"
@@ -97,69 +94,12 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="7dp"
-                            android:text="@string/da_nang_description"
                             android:textColor="#E8F5F3"
                             android:textSize="13sp"
                             android:fontFamily="@font/inter_medium"
                             app:fontFamily="@font/inter_medium"
                             android:includeFontPadding="false" />
 
-                        <!-- Đánh giá + Độ phù hợp -->
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="7dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <!-- Nhãn đánh giá -->
-                            <TextView
-                                android:id="@+id/detail_hero_rating"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/bg_rating_pill"
-                                android:paddingStart="10dp"
-                                android:paddingTop="5dp"
-                                android:paddingEnd="10dp"
-                                android:paddingBottom="5dp"
-                                android:text="@string/detail_rating"
-                                android:textColor="@color/white"
-                                android:textSize="12sp"
-                                android:fontFamily="@font/inter_bold"
-                                app:fontFamily="@font/inter_bold"
-                                android:includeFontPadding="false" />
-
-                            <!-- Nhãn độ phù hợp -->
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:background="@drawable/bg_badge"
-                                android:paddingStart="10dp"
-                                android:paddingTop="5dp"
-                                android:paddingEnd="10dp"
-                                android:paddingBottom="5dp"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <View
-                                    android:layout_width="6dp"
-                                    android:layout_height="6dp"
-                                    android:background="@drawable/bg_number_teal" />
-
-                                <TextView
-                                    android:id="@+id/detail_hero_match"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="5dp"
-                                    android:text="@string/match_badge"
-                                    android:textColor="@color/primary"
-                                    android:textSize="11sp"
-                                    android:fontFamily="@font/inter_bold"
-                                    app:fontFamily="@font/inter_bold"
-                                    android:includeFontPadding="false" />
-                            </LinearLayout>
-                        </LinearLayout>
                     </LinearLayout>
                 </FrameLayout>
 
@@ -168,7 +108,7 @@
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
 
-        <!-- Thanh thao tác dưới cùng: giá + nút thêm -->
+        <!-- Thanh thao tác dưới cùng -->
         <LinearLayout
             android:id="@+id/detail_bottom_action_bar"
             android:layout_width="match_parent"
@@ -180,38 +120,6 @@
             android:paddingTop="14dp"
             android:paddingEnd="20dp"
             android:paddingBottom="20dp">
-
-            <!-- Thông tin giá: cột giới hạn chiều rộng giúp ngân sách dài tự xuống dòng. -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="80dp"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/detail_price_label"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp"
-                    android:fontFamily="@font/inter_regular"
-                    app:fontFamily="@font/inter_regular"
-                    android:includeFontPadding="false" />
-                <TextView
-                    android:id="@+id/detail_budget"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:text="@string/da_nang_price"
-                    android:textColor="@color/primary"
-                    android:textSize="17sp"
-                    android:fontFamily="@font/inter_bold"
-                    app:fontFamily="@font/inter_bold"
-                    android:includeFontPadding="false" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="16dp"
-                android:layout_height="1dp" />
 
             <!-- Nút thêm vào chuyến đi -->
             <LinearLayout

@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:id="@+id/home_greeting"
-            android:text="@string/greeting"
+            android:text=""
             android:textColor="@color/text_on_teal_secondary"
             android:textSize="14sp"
             android:fontFamily="@font/inter_bold"

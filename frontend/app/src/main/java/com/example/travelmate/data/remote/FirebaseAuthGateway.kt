@@ -24,7 +24,8 @@ internal data class FirebaseUserInfo(
     val uid: String,
     val email: String,
     val displayName: String?,
-    val photoUrl: String?
+    val photoUrl: String?,
+    val isAnonymous: Boolean = false
 )
 
 /** Kết quả gọi thao tác Firebase Auth bất đồng bộ đã được chờ đồng bộ trên luồng nền. */
@@ -165,14 +166,17 @@ internal class AndroidFirebaseAuthGateway(context: Context) : AuthGateway {
         if (expectedUid.isBlank()) return null
         val auth = firebaseAuthOrNull() ?: return null
         val user = auth.currentUser ?: return null
-        if (user.uid != expectedUid) return null
+        if (user.isAnonymous || user.uid != expectedUid) return null
         return try {
             val tokenResult = Tasks.await(
                 user.getIdToken(forceRefresh),
                 TASK_TIMEOUT_SECONDS,
                 TimeUnit.SECONDS
             )
-            tokenResult.token?.takeIf { it.isNotBlank() }
+            val current = auth.currentUser
+            tokenResult.token?.takeIf {
+                it.isNotBlank() && current != null && current.uid == expectedUid && !current.isAnonymous
+            }
         } catch (_: Exception) {
             null
         }
@@ -227,7 +231,8 @@ internal class AndroidFirebaseAuthGateway(context: Context) : AuthGateway {
         uid = uid,
         email = email.orEmpty().trim(),
         displayName = displayName?.trim()?.takeIf { it.isNotEmpty() },
-        photoUrl = photoUrl?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        photoUrl = photoUrl?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+        isAnonymous = isAnonymous
     )
 
     companion object {

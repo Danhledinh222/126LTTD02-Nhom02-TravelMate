@@ -7,7 +7,8 @@ import com.example.travelmate.data.repository.ProfileRepository
 
 /** Giữ vị trí cuộn trong khi đọc lại dữ liệu hồ sơ và chuyến đi cục bộ mỗi lần quay lại. */
 class ProfileViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = ProfileRepository.from(application)
+    // A retained view model must not keep reading the previous account's Room scope.
+    private val repository get() = ProfileRepository.from(getApplication<Application>())
     var dashboard: ProfileRepository.Dashboard = repository.dashboard()
         private set
     var scrollY: Int = 0

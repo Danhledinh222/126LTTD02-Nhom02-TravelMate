@@ -18,6 +18,7 @@ interface LocalPlaceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun upsert(place: LocalPlaceEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun upsertAll(places: List<LocalPlaceEntity>)
+    /** Repair previously skipped legacy IDs without replacing a newer Room record. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertMissing(places: List<LocalPlaceEntity>)
 }

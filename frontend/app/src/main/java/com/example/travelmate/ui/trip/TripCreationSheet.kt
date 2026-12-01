@@ -113,18 +113,18 @@ object TripCreationSheet {
             bottomMargin = dp(18)
         })
 
-        // Lựa chọn 1: Lập kế hoạch bằng AI
+        // Bind the launch intent to the account that opened the sheet, not to a later click.
+        val plannerIntent = AiTripPlannerActivity.intent(activity)
         val aiCard = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ui.rounded(0xFFEAF5F4.toInt(), 18, ProfileUi.TEAL)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
             isFocusable = true
-            isClickable = true
             setOnClickListener {
                 dialog.dismiss()
-                activity.startActivity(AiTripPlannerActivity.intent(activity))
+                activity.startActivity(plannerIntent)
             }
+            background = ui.rounded(0xFFEAF5F4.toInt(), 18, 0xFFD6E7E4.toInt())
+            setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         val aiIcon = ImageView(activity).apply {
             setImageResource(R.drawable.ic_star)
@@ -142,27 +142,12 @@ object TripCreationSheet {
             typeface = ResourcesCompat.getFont(activity, R.font.inter_bold)
         })
         aiTextCol.addView(TextView(activity).apply {
-            text = "Chọn gu du lịch, nhận gợi ý theo từng ngày."
+            text = "Nhận gợi ý lịch trình từ danh mục đã xác minh và tùy chỉnh trước khi lưu."
             textSize = 12f
             setTextColor(ProfileUi.MUTED)
             typeface = ResourcesCompat.getFont(activity, R.font.inter_regular)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
-        val aiBadge = TextView(activity).apply {
-            text = "✦ Tạo với AI"
-            textSize = 11f
-            setTextColor(ProfileUi.TEAL)
-            typeface = ResourcesCompat.getFont(activity, R.font.inter_semibold)
-            background = ui.rounded(Color.WHITE, 8)
-            setPadding(dp(8), dp(3), dp(8), dp(3))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                dialog.dismiss()
-                activity.startActivity(AiTripPlannerActivity.intent(activity))
-            }
-        }
-        aiTextCol.addView(aiBadge, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
 
         aiCard.addView(aiTextCol, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
         root.addView(aiCard, LinearLayout.LayoutParams(-1, -2))
@@ -223,7 +208,7 @@ object TripCreationSheet {
 
         // Ghi chú cuối bảng
         val footerNote = TextView(activity).apply {
-            text = "Cả hai cách đều cho phép chỉnh sửa và lưu chuyến đi."
+            text = "Bạn có thể chỉnh sửa chuyến đi sau khi lưu."
             textSize = 12f
             setTextColor(ProfileUi.MUTED)
             typeface = ResourcesCompat.getFont(activity, R.font.inter_regular)

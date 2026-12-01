@@ -2,7 +2,8 @@ package com.example.travelmate.ui.trip
 import com.example.travelmate.data.repository.TripHistoryData
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.core.util.TripDates
-import com.example.travelmate.data.local.seed.TripSamples
+import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.domain.validation.TripLifecycle
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -26,6 +27,7 @@ class TripHistoryActivity : AppCompatActivity() {
     private var scroll: ScrollView? = null
     private var scrollY = 0
     private val refresher = TripScreenRefresh()
+    private val savedOnly: Boolean get() = intent.getBooleanExtra(EXTRA_SAVED_ONLY, false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,7 +76,12 @@ class TripHistoryActivity : AppCompatActivity() {
         scroll = scrollView
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val trips = TripHistoryData.list(this)
+        val trips = if (savedOnly) {
+            val today = TripHistoryData.today()
+            TripRepository.from(this).allTrips().filter { TripLifecycle.isPast(it, today) }
+        } else {
+            TripHistoryData.list(this)
+        }
         refresher.showStatus(ui, body) {
             refresher.refresh(this) { if (!isFinishing && !isDestroyed) render() }
         }
@@ -112,7 +119,12 @@ class TripHistoryActivity : AppCompatActivity() {
 
         val hero = FrameLayout(this).apply {
             addView(ImageView(this@TripHistoryActivity).apply {
-                TripImages.loadCover(this, trip, 600)
+                if (savedOnly) {
+                    val fallback = trip.stops.firstOrNull { it.image != 0 }?.image ?: R.drawable.bg_place_placeholder
+                    TripImages.load(this, trip.coverImageUrl, fallback, 600)
+                } else {
+                    TripImages.loadCover(this, trip, 600)
+                }
                 scaleType = ImageView.ScaleType.CENTER_CROP
             }, FrameLayout.LayoutParams(-1, ui.dp(150)))
             addView(components.pill(TripHistoryData.status(trip), fill = Color.WHITE),
@@ -175,6 +187,9 @@ class TripHistoryActivity : AppCompatActivity() {
     }
 
     companion object {
-        fun intent(context: Context): Intent = Intent(context, TripHistoryActivity::class.java)
+        private const val EXTRA_SAVED_ONLY = "saved_only"
+
+        fun intent(context: Context, savedOnly: Boolean = false): Intent =
+            Intent(context, TripHistoryActivity::class.java).putExtra(EXTRA_SAVED_ONLY, savedOnly)
     }
 }

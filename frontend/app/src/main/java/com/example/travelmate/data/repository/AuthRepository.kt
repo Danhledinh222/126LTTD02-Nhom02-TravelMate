@@ -43,7 +43,8 @@ class AuthRepository internal constructor(
     private val gateway: AuthGateway,
     private val apiClient: TravelMateApiClient,
     private val clock: () -> Long,
-    private val onScopeChanged: () -> Unit
+    private val onScopeChanged: () -> Unit,
+    private val onProfileSynced: (TravelMateApiClient.BackendUser) -> Unit = {}
 ) {
     constructor(
         context: Context,
@@ -51,7 +52,8 @@ class AuthRepository internal constructor(
         legacyImporter: LegacyPreferencesImporter,
         ioExecutor: ExecutorService,
         apiClient: TravelMateApiClient,
-        onScopeChanged: () -> Unit = {}
+        onScopeChanged: () -> Unit = {},
+        onProfileSynced: (TravelMateApiClient.BackendUser) -> Unit = {}
     ) : this(
         context = context,
         database = database,
@@ -60,7 +62,8 @@ class AuthRepository internal constructor(
         gateway = AndroidFirebaseAuthGateway(context.applicationContext),
         apiClient = apiClient,
         clock = System::currentTimeMillis,
-        onScopeChanged = onScopeChanged
+        onScopeChanged = onScopeChanged,
+        onProfileSynced = onProfileSynced
     )
 
     constructor(context: Context) : this(
@@ -162,7 +165,7 @@ class AuthRepository internal constructor(
                         apiClient.loginWithFirebaseToken(
                             idToken = idToken,
                             name = trimmedName,
-                            avatarUrl = firebaseUser.photoUrl
+                            avatarUrl = null
                         )
                     } else {
                         null
@@ -336,6 +339,35 @@ class AuthRepository internal constructor(
         }
     }
 
+    fun currentAvatarUrl(): String? = runOnIo {
+        ensureInitialized()
+        (currentIdentityInternal() as? FirebaseSession.Identity.Online)
+            ?.avatarUrl
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    }
+
+    fun currentLocation(): String? = runOnIo {
+        ensureInitialized()
+        (currentIdentityInternal() as? FirebaseSession.Identity.Online)
+            ?.location
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    }
+
+    fun currentRole(): String? = runOnIo {
+        ensureInitialized()
+        (currentIdentityInternal() as? FirebaseSession.Identity.Online)?.role
+    }
+
+    /** Chỉ tài khoản đã đăng nhập và được backend xác nhận vai trò "admin" mới có quyền quản trị. */
+    fun isAdmin(): Boolean = runOnIo {
+        ensureInitialized()
+        val identity = currentIdentityInternal()
+        identity is FirebaseSession.Identity.Online &&
+            identity.role == ADMIN_ROLE
+    }
+
     fun isSignedIn(): Boolean = runOnIo {
         ensureInitialized()
         val identity = currentIdentityInternal()
@@ -393,6 +425,50 @@ class AuthRepository internal constructor(
                 }
                 else -> false
             }
+        }
+    }
+
+    internal fun applyBackendUserProfile(
+        expectedUid: String,
+        name: String,
+        avatarUrl: String?,
+        location: String? = null,
+        role: String? = null
+    ): Boolean {
+        if (expectedUid.isBlank() || name.isBlank()) return false
+        val trimmedName = name.trim()
+        val normalizedAvatar = avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedLocation = location?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedRole = role?.let(::normalizeRole)
+        return runOnIo {
+            ensureInitialized()
+            val identity = currentIdentityInternal()
+            if (identity !is FirebaseSession.Identity.Online || identity.uid != expectedUid) {
+                return@runOnIo false
+            }
+            val resolvedRole = normalizedRole ?: identity.role
+            val updated = identity.copy(
+                name = trimmedName,
+                role = resolvedRole,
+                avatarUrl = normalizedAvatar,
+                location = normalizedLocation
+            )
+            ephemeralSession = ephemeralSession.copy(firebaseUser = updated)
+            if (firebasePrefs.getBoolean(KEY_FB_REMEMBERED, false) &&
+                firebasePrefs.getString(KEY_FB_UID, null) == updated.uid
+            ) {
+                firebasePrefs.edit()
+                    .putString(KEY_FB_NAME, trimmedName)
+                    .putString(KEY_FB_ROLE, resolvedRole)
+                    .putString(KEY_FB_AVATAR, normalizedAvatar)
+                    .putString(KEY_FB_LOCATION, normalizedLocation)
+                    .apply()
+            }
+            firebaseSession.switchTo(updated)
+            if (identity.name != trimmedName) {
+                ioExecutor.execute { runCatching { gateway.updateDisplayName(trimmedName) } }
+            }
+            true
         }
     }
 
@@ -478,7 +554,7 @@ class AuthRepository internal constructor(
             val sync = apiClient.loginWithFirebaseToken(
                 idToken = idToken,
                 name = requestedName,
-                avatarUrl = firebaseUser.photoUrl
+                avatarUrl = null
             )
         ) {
             is TravelMateApiClient.AuthSyncResult.Locked -> {
@@ -520,13 +596,17 @@ class AuthRepository internal constructor(
                         )
                     )
                 }
+                val resolvedLocation = user.location?.trim()?.takeIf { it.isNotEmpty() }
+                val resolvedAvatar = user.avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
+                val resolvedRole = normalizeRole(user.role)
                 if (remember) {
                     persistFirebaseSession(
                         uid = user.uid,
                         email = resolvedEmail,
                         name = resolvedName,
-                        role = user.role,
-                        avatarUrl = user.avatarUrl
+                        role = resolvedRole,
+                        avatarUrl = resolvedAvatar,
+                        location = resolvedLocation
                     )
                 } else {
                     clearPersistedFirebaseSession()
@@ -534,11 +614,15 @@ class AuthRepository internal constructor(
                 val identity = FirebaseSession.Identity.Online(
                     uid = user.uid,
                     email = resolvedEmail,
-                    name = resolvedName
+                    name = resolvedName,
+                    role = resolvedRole,
+                    avatarUrl = resolvedAvatar,
+                    location = resolvedLocation
                 )
                 ephemeralSession = EphemeralSessionState(firebaseUser = identity)
                 firebaseSession.switchTo(identity)
                 onScopeChanged()
+                onProfileSynced(user)
                 AuthActionResult.Success()
             }
         }
@@ -570,7 +654,10 @@ class AuthRepository internal constructor(
             val restored = FirebaseSession.Identity.Online(
                 uid = persistedUid,
                 email = firebasePrefs.getString(KEY_FB_EMAIL, "").orEmpty(),
-                name = firebasePrefs.getString(KEY_FB_NAME, "").orEmpty()
+                name = firebasePrefs.getString(KEY_FB_NAME, "").orEmpty(),
+                role = normalizeRole(firebasePrefs.getString(KEY_FB_ROLE, DEFAULT_ROLE)),
+                avatarUrl = firebasePrefs.getString(KEY_FB_AVATAR, null)?.trim()?.takeIf { it.isNotEmpty() },
+                location = firebasePrefs.getString(KEY_FB_LOCATION, null)?.trim()?.takeIf { it.isNotEmpty() }
             )
             firebaseSession.switchTo(restored)
             return restored
@@ -612,7 +699,10 @@ class AuthRepository internal constructor(
             val restored = FirebaseSession.Identity.Online(
                 uid = persistedUid,
                 email = firebasePrefs.getString(KEY_FB_EMAIL, sdkUser.email).orEmpty(),
-                name = firebasePrefs.getString(KEY_FB_NAME, sdkUser.displayName ?: "").orEmpty()
+                name = firebasePrefs.getString(KEY_FB_NAME, sdkUser.displayName ?: "").orEmpty(),
+                role = normalizeRole(firebasePrefs.getString(KEY_FB_ROLE, DEFAULT_ROLE)),
+                avatarUrl = firebasePrefs.getString(KEY_FB_AVATAR, null)?.trim()?.takeIf { it.isNotEmpty() },
+                location = firebasePrefs.getString(KEY_FB_LOCATION, null)?.trim()?.takeIf { it.isNotEmpty() }
             )
             firebaseSession.switchTo(restored)
             return
@@ -646,7 +736,8 @@ class AuthRepository internal constructor(
         email: String,
         name: String,
         role: String,
-        avatarUrl: String?
+        avatarUrl: String?,
+        location: String?
     ) {
         firebasePrefs.edit()
             .putString(KEY_FB_UID, uid)
@@ -654,6 +745,7 @@ class AuthRepository internal constructor(
             .putString(KEY_FB_NAME, name)
             .putString(KEY_FB_ROLE, role)
             .putString(KEY_FB_AVATAR, avatarUrl)
+            .putString(KEY_FB_LOCATION, location)
             .putBoolean(KEY_FB_REMEMBERED, true)
             .apply()
     }
@@ -675,6 +767,9 @@ class AuthRepository internal constructor(
     }
 
     private fun normalize(email: String): String = email.trim().lowercase(Locale.ROOT)
+
+    private fun normalizeRole(role: String?): String =
+        if (role == ADMIN_ROLE) ADMIN_ROLE else DEFAULT_ROLE
 
     private fun isValidEmailFormat(email: String): Boolean {
         if (email.isBlank()) return false
@@ -720,7 +815,10 @@ class AuthRepository internal constructor(
         private const val KEY_FB_NAME = "name"
         private const val KEY_FB_ROLE = "role"
         private const val KEY_FB_AVATAR = "avatar_url"
+        private const val KEY_FB_LOCATION = "location"
         private const val KEY_FB_REMEMBERED = "remembered"
+        private const val DEFAULT_ROLE = "user"
+        private const val ADMIN_ROLE = "admin"
         private val FALLBACK_EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
         private val inAuthIoThread = ThreadLocal<Boolean>()
         private val fallbackAuthExecutor: ExecutorService by lazy {

@@ -1,28 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:fillViewport="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingBottom="16dp">
-        <TextView style="@style/discovery_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/discovery_filter_note" android:layout_marginBottom="12dp"/>
-        <TextView style="@style/discovery_bold" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/discovery_sort_title"/>
-        <RadioGroup android:id="@+id/filter_sort_group" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <RadioButton android:id="@+id/sort_recommended" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_sort_recommended"/>
-            <RadioButton android:id="@+id/sort_rating" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_sort_rating"/>
-            <RadioButton android:id="@+id/sort_cost" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_sort_cost"/>
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="24dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="16dp">
+
+        <TextView
+            style="@style/discovery_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="@string/discovery_filter_note"
+            android:textColor="#547777"
+            android:textSize="12sp" />
+
+        <TextView
+            style="@style/discovery_bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/discovery_filter_category_title" />
+
+        <RadioGroup
+            android:id="@+id/filter_category_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <RadioButton
+                android:id="@+id/filter_cat_all"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/discovery_scope_all" />
+
+            <RadioButton
+                android:id="@+id/filter_cat_beach"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/beach" />
+
+            <RadioButton
+                android:id="@+id/filter_cat_nature"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/nature" />
+
+            <RadioButton
+                android:id="@+id/filter_cat_food"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/food" />
+
+            <RadioButton
+                android:id="@+id/filter_cat_culture"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/culture" />
         </RadioGroup>
-        <TextView style="@style/discovery_bold" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/discovery_cost_title"/>
-        <RadioGroup android:id="@+id/filter_cost_group" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <RadioButton android:id="@+id/cost_any" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_filter_any_cost"/>
-            <RadioButton android:id="@+id/cost_free" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_filter_free"/>
-            <RadioButton android:id="@+id/cost_150k" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_filter_150k"/>
-            <RadioButton android:id="@+id/cost_300k" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_filter_300k"/>
-        </RadioGroup>
-        <TextView style="@style/discovery_bold" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/discovery_rating_title"/>
-        <RadioGroup android:id="@+id/filter_rating_group" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <RadioButton android:id="@+id/rating_any" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_filter_any_rating"/>
-            <RadioButton android:id="@+id/rating_47" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_filter_rating_47"/>
-            <RadioButton android:id="@+id/rating_48" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/discovery_filter_rating_48"/>
-        </RadioGroup>
-        <TextView android:id="@+id/filter_tags_label" style="@style/discovery_bold" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/discovery_tags_title"/>
-        <LinearLayout android:id="@+id/filter_tags_container" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+
+        <TextView
+            style="@style/discovery_bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/discovery_filter_region_title" />
+
+        <LinearLayout
+            android:id="@+id/filter_region_status_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:visibility="gone">
+
+            <ProgressBar
+                android:id="@+id/filter_region_progress"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp" />
+
+            <TextView
+                android:id="@+id/filter_region_status"
+                style="@style/discovery_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="#547777"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/filter_region_retry"
+                style="@style/discovery_link"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:gravity="center"
+                android:text="@string/discovery_filter_regions_retry"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <RadioGroup
+            android:id="@+id/filter_region_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
     </LinearLayout>
 </ScrollView>

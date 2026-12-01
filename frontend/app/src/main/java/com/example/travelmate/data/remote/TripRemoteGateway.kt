@@ -3,6 +3,8 @@ package com.example.travelmate.data.remote
 import com.example.travelmate.domain.model.ExpenseItem
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.model.TripStop
+import com.example.travelmate.data.mapper.putStopCoordinates
+import com.example.travelmate.data.mapper.readStopCoordinates
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -294,6 +296,7 @@ class TripRemoteGateway internal constructor(
                 put("time", stop.time.trim().ifEmpty { "09:00" })
                 put("description", stop.description.trim())
                 put("placeId", stop.placeId?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+                putStopCoordinates(stop.snapshotCoordinates)
             })
         }
 
@@ -411,6 +414,7 @@ class TripRemoteGateway internal constructor(
                 val description = optNullableString(stopObj, "description") ?: ""
                 val placeId = optNullableString(stopObj, "placeId")
                 val drawableRes = imageName?.let { resolveDrawableRes(it) } ?: 0
+                val point = stopObj.readStopCoordinates()
                 add(
                     position to TripStop(
                         id = stopId,
@@ -423,7 +427,9 @@ class TripRemoteGateway internal constructor(
                         description = description,
                         placeId = placeId,
                         imageName = imageName,
-                        imageUrl = imageUrl
+                        imageUrl = imageUrl,
+                        latitude = point?.latitude,
+                        longitude = point?.longitude
                     )
                 )
             }

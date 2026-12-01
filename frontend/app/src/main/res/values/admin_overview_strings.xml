@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_overview_title">Tổng quan quản trị</string>
+    <string name="admin_overview_back">Quay lại</string>
+    <string name="admin_overview_subtitle">Số liệu TravelMate từ máy chủ</string>
+    <string name="admin_overview_users">Tài khoản</string>
+    <string name="admin_overview_locked_users">Tài khoản đã khóa</string>
+    <string name="admin_overview_places">Địa điểm</string>
+    <string name="admin_overview_categories">Địa điểm theo danh mục</string>
+    <string name="admin_overview_reviews_unavailable">Quản lý đánh giá chưa khả dụng.</string>
+    <string name="admin_overview_loading">Đang tải tổng quan quản trị…</string>
+    <string name="admin_overview_load_error">Không thể tải tổng quan quản trị từ máy chủ.</string>
+    <string name="admin_overview_retry">Thử lại</string>
+    <string name="admin_overview_empty">Chưa có dữ liệu quản trị.</string>
+    <string name="admin_overview_categories_empty">Chưa có dữ liệu địa điểm theo danh mục.</string>
+    <string name="admin_overview_auth_required">Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</string>
+    <string name="admin_overview_forbidden">Bạn không có quyền truy cập trang quản trị.</string>
+</resources>

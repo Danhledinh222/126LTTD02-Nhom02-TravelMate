@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <application
         android:name=".TravelMateApplication"
@@ -70,16 +72,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Phân hệ quản trị TravelMate: các màn hình minh họa nội bộ -->
+        <!-- Chỉ đăng ký tổng quan, tạo tài khoản và quản lý địa điểm qua máy chủ. -->
         <activity android:name=".ui.admin.AdminDashboardActivity" android:exported="false" />
-        <activity android:name=".ui.admin.destination.AdminDestinationListActivity" android:exported="false" />
-        <activity android:name=".ui.admin.destination.AdminDestinationEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.admin.category.AdminCategoryListActivity" android:exported="false" />
-        <activity android:name=".ui.admin.category.AdminCategoryEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.admin.user.AdminUserListActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.admin.user.AdminUserDetailActivity" android:exported="false" />
-        <activity android:name=".ui.admin.user.AdminUserEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.admin.review.AdminReviewListActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminCreateUserActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminPlacesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminPlaceFormActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

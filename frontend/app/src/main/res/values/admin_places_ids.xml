@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="btn_admin_open_places" type="id" />
+    <item name="btn_admin_places_back" type="id" />
+    <item name="scroll_admin_places" type="id" />
+    <item name="admin_places_content" type="id" />
+    <item name="btn_admin_places_add" type="id" />
+    <item name="et_admin_places_search" type="id" />
+    <item name="btn_admin_places_search" type="id" />
+    <item name="chip_admin_places_vis_all" type="id" />
+    <item name="chip_admin_places_vis_active" type="id" />
+    <item name="chip_admin_places_vis_hidden" type="id" />
+    <item name="chip_admin_places_cat_all" type="id" />
+    <item name="chip_admin_places_cat_beach" type="id" />
+    <item name="chip_admin_places_cat_nature" type="id" />
+    <item name="chip_admin_places_cat_food" type="id" />
+    <item name="chip_admin_places_cat_culture" type="id" />
+    <item name="tv_admin_places_conflict" type="id" />
+    <item name="layout_admin_places_loading" type="id" />
+    <item name="tv_admin_places_error" type="id" />
+    <item name="btn_admin_places_retry" type="id" />
+    <item name="tv_admin_places_empty" type="id" />
+    <item name="layout_admin_places_list" type="id" />
+    <item name="btn_admin_places_load_more" type="id" />
+
+    <item name="btn_admin_place_form_back" type="id" />
+    <item name="tv_admin_place_form_title" type="id" />
+    <item name="scroll_admin_place_form" type="id" />
+    <item name="admin_place_form_content" type="id" />
+    <item name="layout_admin_place_conflict" type="id" />
+    <item name="tv_admin_place_conflict_message" type="id" />
+    <item name="btn_admin_place_reload_latest" type="id" />
+    <item name="et_admin_place_id" type="id" />
+    <item name="et_admin_place_name" type="id" />
+    <item name="et_admin_place_description" type="id" />
+    <item name="rg_admin_place_category" type="id" />
+    <item name="rb_admin_place_cat_beach" type="id" />
+    <item name="rb_admin_place_cat_nature" type="id" />
+    <item name="rb_admin_place_cat_food" type="id" />
+    <item name="rb_admin_place_cat_culture" type="id" />
+    <item name="et_admin_place_region_id" type="id" />
+    <item name="et_admin_place_region_name" type="id" />
+    <item name="et_admin_place_country_code" type="id" />
+    <item name="et_admin_place_latitude" type="id" />
+    <item name="et_admin_place_longitude" type="id" />
+    <item name="et_admin_place_source_url" type="id" />
+    <item name="et_admin_place_verified_on" type="id" />
+    <item name="et_admin_place_image_url" type="id" />
+    <item name="et_admin_place_image_source_url" type="id" />
+    <item name="et_admin_place_image_credit" type="id" />
+    <item name="et_admin_place_image_license" type="id" />
+    <item name="tv_admin_place_form_error" type="id" />
+    <item name="layout_admin_place_form_pending" type="id" />
+    <item name="btn_admin_place_form_submit" type="id" />
+</resources>

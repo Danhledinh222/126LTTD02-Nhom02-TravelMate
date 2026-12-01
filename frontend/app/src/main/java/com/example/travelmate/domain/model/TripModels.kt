@@ -12,8 +12,31 @@ data class TripStop(
     val description: String = "",
     val placeId: String? = null,
     val imageName: String? = null,
-    val imageUrl: String? = null
-)
+    val imageUrl: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
+) {
+    // Older custom stops were saved under custom_<occurrence id>, never under a title-derived place ID.
+    internal val stablePlaceId: String?
+        get() = placeId?.takeIf { it.isNotBlank() && it != "null" }
+            ?: id.takeIf { it.isNotBlank() }?.let { if (it.startsWith("custom_")) it else "custom_$it" }
+
+    internal val snapshotCoordinates: StopCoordinates?
+        get() = StopCoordinates.from(latitude, longitude)
+}
+
+/** A stop snapshot is one pair: never infer the missing half or clamp an invalid value. */
+internal data class StopCoordinates(val latitude: Double, val longitude: Double) {
+    companion object {
+        fun from(latitude: Double?, longitude: Double?): StopCoordinates? {
+            if (latitude == null || longitude == null || !latitude.isFinite() || !longitude.isFinite()) return null
+            if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+            // The trip API reserves the origin for unknown locations, not either entire axis.
+            if (latitude == 0.0 && longitude == 0.0) return null
+            return StopCoordinates(latitude, longitude)
+        }
+    }
+}
 
 data class ManualTrip(
     val id: String = UUID.randomUUID().toString(),

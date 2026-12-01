@@ -4,6 +4,7 @@ import com.example.travelmate.R
 import com.example.travelmate.data.repository.AuthRepository
 import com.example.travelmate.data.repository.ProfileRepository
 import com.example.travelmate.ui.auth.AuthActivity
+import com.example.travelmate.ui.trip.TripImages
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -11,7 +12,6 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -37,6 +37,7 @@ class SettingsActivity : AppCompatActivity() {
     private var activeDialog: Dialog? = null
     private var activeDialogType: DialogType? = null
     private var pendingLocale: String? = null
+    private var refreshGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,13 +48,19 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(SettingsUi.card(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            avatar = SettingsUi.avatar(this@SettingsActivity, 48)
+            avatar = SettingsUi.avatar(this@SettingsActivity, 48).apply {
+                id = R.id.settings_avatar
+            }
             addView(avatar)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(SettingsUi.dp(context, 14), 0, 0, 0)
-                name = SettingsUi.text(context, "", 15, bold = true)
-                email = SettingsUi.text(context, "", 12, secondary = true)
+                name = SettingsUi.text(context, "", 15, bold = true).apply {
+                    id = R.id.settings_profile_name
+                }
+                email = SettingsUi.text(context, "", 12, secondary = true).apply {
+                    id = R.id.settings_profile_email
+                }
                 addView(name)
                 addView(email, SettingsUi.lp(top = 5, context = context))
             }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -107,6 +114,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        refreshGeneration++
         // Gỡ listener trước khi đóng: việc tạo lại không được xóa trạng thái hộp thoại đã lưu.
         activeDialog?.setOnDismissListener(null)
         activeDialog?.dismiss()
@@ -117,10 +125,22 @@ class SettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::store.isInitialized) {
-            name.text = store.name()
-            email.text = store.email().ifEmpty { getString(R.string.settings_guest_email) }
-            SettingsUi.loadAvatar(avatar, store.avatarUri())
+            bindProfileSummary()
+            if (store.isFirebaseSessionActive()) {
+                val requestGeneration = ++refreshGeneration
+                store.refreshProfileAsync {
+                    if (!isFinishing && !isDestroyed && refreshGeneration == requestGeneration) {
+                        bindProfileSummary()
+                    }
+                }
+            }
         }
+    }
+
+    private fun bindProfileSummary() {
+        name.text = store.name()
+        email.text = store.email().ifEmpty { getString(R.string.settings_guest_email) }
+        SettingsUi.loadAvatar(avatar, store.avatarUri())
     }
 
     private fun section(content: LinearLayout, title: Int) {
@@ -316,12 +336,7 @@ internal object SettingsUi {
         loadAvatar(this, null)
     }
     fun loadAvatar(view: ImageView, uri: String?) {
-        val fallback = R.drawable.ic_default_avatar
-        view.setImageResource(fallback)
-        if (uri != null) try {
-            view.setImageURI(Uri.parse(uri))
-            if (view.drawable == null) view.setImageResource(fallback)
-        } catch (_: Exception) { view.setImageResource(fallback) }
+        TripImages.loadAvatar(view, uri, R.drawable.ic_default_avatar, size = 256)
     }
     fun dialog(context: Context, title: String, description: String): Pair<Dialog, LinearLayout> {
         val dialog = Dialog(context)

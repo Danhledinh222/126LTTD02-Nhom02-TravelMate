@@ -6,14 +6,13 @@ import com.example.travelmate.domain.model.ManualTrip
 
 /**
  * Điểm truy cập duy nhất cho các tập hợp chuyến đi trong toàn ứng dụng.
- * Ủy quyền sang TripRepository (Room), giữ thứ tự do người dùng tạo (mới nhất trước),
- * rồi bổ sung các chuyến đi sắp tới, đang lên kế hoạch và đã qua mặc định
- * trừ khi ID của chúng đã bị một chuyến đi được lưu ghi đè hoặc đã xóa.
+ * Ủy quyền sang TripRepository (Room), chỉ trả về các chuyến đi đã được lưu hoặc đồng bộ thực tế
+ * theo đúng phạm vi phiên hiện tại (giữ thứ tự mới nhất trước).
  */
 object TripData {
 
     fun all(context: Context): List<ManualTrip> =
-        TripRepository.from(context).allIncludingDefaults()
+        TripRepository.from(context).allTrips()
 
     fun upcoming(context: Context, today: String = TripHistoryData.today()): List<ManualTrip> =
         TripRepository.from(context).upcoming(today)

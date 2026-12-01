@@ -7,12 +7,10 @@ import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.domain.model.TripStop
 import com.example.travelmate.data.local.preferences.MAX_AMOUNT
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -35,8 +33,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.example.travelmate.ui.destination.DestinationDetailActivity
 import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.journal.TripJournalActivity
 import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import com.google.android.material.snackbar.Snackbar
@@ -57,6 +59,7 @@ class TripDetailActivity : AppCompatActivity() {
     private var hasFreshDetail = false
     private var loadErrorMessage: String? = null
     private var isMutating = false
+        get() = field || viewModel.completing
     private var detailRequestToken = 0
     private var boundScopeKey: String? = null
     private var activeTab: Int = 0 // 0: Tổng quan, 1: Lịch trình, 2: Ngân sách, 3: Khám phá
@@ -101,6 +104,10 @@ class TripDetailActivity : AppCompatActivity() {
         dialogDraft = TripDialogDraft.fromBundle(savedInstanceState?.getBundle("active_dialog_draft"))
         renderedTab = activeTab
         loadLocalTrip()
+        viewModel.completion.observe(this) { if (it != null) showCompletionIfResumed() }
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onResume(owner: LifecycleOwner) = showCompletionIfResumed()
+        })
         supportFragmentManager.setFragmentResultListener(TripVisitSheet.RESULT, this) { _, result ->
             loadTrip()
             render()
@@ -132,6 +139,23 @@ class TripDetailActivity : AppCompatActivity() {
         loadTrip()
         render()
         restoreActiveDialog()
+    }
+
+    private fun showCompletionIfResumed() {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || isFinishing || isDestroyed) return
+        val completion = viewModel.consumeCompletion() ?: return
+        if (!viewModel.isScopeCurrent || completion.scope != boundScopeKey) {
+            finish()
+            return
+        }
+        if (completion.tripId != tripId) return
+        when (val result = completion.result) {
+            is TripRepository.RemoteOpResult.Success -> {
+                currentTrip = result.data
+                startActivity(TripJournalActivity.intent(this, result.data.id))
+            }
+            is TripRepository.RemoteOpResult.Error -> Toast.makeText(this, result.message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -205,7 +229,7 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun loadLocalTrip() {
-        val local = viewModel.resolveLocalTrip(tripId)
+        val local = viewModel.findTrip(tripId)
         if (local != null) {
             currentTrip = local
             currentExpenses = viewModel.expenses(tripId)
@@ -359,6 +383,12 @@ class TripDetailActivity : AppCompatActivity() {
                 }
             }
             content.addView(pastBanner)
+            gap(content, 8)
+            content.addView(ui.action("Mở nhật ký hành trình") {
+                if (viewModel.isScopeCurrent && boundScopeKey == viewModel.storageScopeKey) {
+                    startActivity(TripJournalActivity.intent(this, trip.id))
+                }
+            })
             gap(content, 16)
         }
 
@@ -584,8 +614,6 @@ class TripDetailActivity : AppCompatActivity() {
     // ─── THẺ 1: TỔNG QUAN ────────────────────────────────────────────────────
 
     private fun renderOverviewTab(content: LinearLayout, trip: ManualTrip) {
-        content.addView(ui.text(getDestinationDescription(trip.destinationId), 14f, false, LABEL_TEAL))
-        gap(content, 24)
         // Mục: Tổng quan chuyến đi
         content.addView(ui.text("Tổng quan chuyến đi", 18f, true, ProfileUi.INK))
         gap(content, 12)
@@ -720,7 +748,7 @@ class TripDetailActivity : AppCompatActivity() {
         content.addView(ui.text("Ngân sách", 16f, true, ProfileUi.INK))
         gap(content, 12)
 
-        val totalCost = trip.stops.sumOf { it.cost }
+        val totalCost = trip.stops.plannedCostTotal()
         val budgetCard = ui.column().apply {
             background = ui.rounded(Color.WHITE, 16, BORDER)
             setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
@@ -731,39 +759,36 @@ class TripDetailActivity : AppCompatActivity() {
         gap(bHead, 6)
         bHead.addView(ui.text("Chi phí các địa điểm đã chọn", 13f, true, ProfileUi.INK),
             LinearLayout.LayoutParams(0, -2, 1f))
-        bHead.addView(ui.text(TripDates.money(totalCost), 14f, true, ProfileUi.TEAL).apply {
-            layoutParams = LinearLayout.LayoutParams(-2, -2)
-        })
+        if (totalCost != null) {
+            bHead.addView(ui.text(TripDates.money(totalCost), 14f, true, ProfileUi.TEAL), LinearLayout.LayoutParams(-2, -2))
+        }
         budgetCard.addView(bHead)
         gap(budgetCard, 10)
 
         // Tiến trình
-        val bTrack = FrameLayout(this).apply { background = ui.rounded(BORDER, 4) }
-        val bFill = View(this).apply { background = ui.rounded(ProfileUi.TEAL, 4) }
-        bTrack.addView(bFill, FrameLayout.LayoutParams(0, -1))
-        bTrack.post {
-            val ratio = (totalCost.toFloat() / trip.budget.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            bFill.layoutParams = FrameLayout.LayoutParams((bTrack.width * ratio).toInt(), -1)
+        if (totalCost != null) {
+            addPlannedCostProgress(budgetCard, totalCost, trip.budget)
+            gap(budgetCard, 12)
         }
-        budgetCard.addView(bTrack, LinearLayout.LayoutParams(-1, ui.dp(6)))
-        gap(budgetCard, 12)
 
         // 3 ô thông tin
         val bBoxes = ui.column()
-        fun addBBox(label: String, amount: Long, col: Int) {
+        fun addBBox(label: String, amount: Long?, col: Int) {
             val b = ui.column().apply {
                 background = ui.rounded(CHIP_BG, 10)
                 setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
             }
             b.addView(ui.text(label, 12f, true, LABEL_TEAL))
             gap(b, 6)
-            b.addView(moneyText(amount, if (label == "Còn lại") 19f else 17f, col))
+            b.addView(plannedCostText(amount, if (label == "Còn lại") 19f else 17f, col))
             bBoxes.addView(b, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(6) })
         }
         addBBox("Ngân sách", trip.budget, ProfileUi.INK)
         addBBox("Dự kiến", totalCost, ProfileUi.INK)
-        val rem = trip.budget - totalCost
-        addBBox("Còn lại", rem, if (rem >= 0) ProfileUi.TEAL else NEGATIVE_TEXT)
+        if (totalCost != null) {
+            val rem = trip.budget - totalCost
+            addBBox("Còn lại", rem, if (rem >= 0) ProfileUi.TEAL else NEGATIVE_TEXT)
+        }
         budgetCard.addView(bBoxes)
 
         gap(budgetCard, 10)
@@ -802,7 +827,7 @@ class TripDetailActivity : AppCompatActivity() {
             }
             pCard.addView(ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 360)
+                TripImages.loadStop(this, stop, R.drawable.bg_place_placeholder, 360)
             }, LinearLayout.LayoutParams(ui.dp(140), ui.dp(95)))
 
             val pInfo = ui.column().apply { setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(10)) }
@@ -931,7 +956,7 @@ class TripDetailActivity : AppCompatActivity() {
         val expenses = loadExpenses(trip.id)
         val actualTotal = expenses.sumOf { it.amount }
         val dayStopsAll = trip.stops.filter { it.day == selectedDay }.sortedBy { it.time }
-        val dayPlanned = dayStopsAll.sumOf { it.cost }
+        val dayPlanned = dayStopsAll.plannedCostTotal()
         val daySpent = dayStopsAll.sumOf { stop ->
             expenses.firstOrNull { it.stopId == stop.id }?.amount ?: 0L
         }
@@ -1001,7 +1026,9 @@ class TripDetailActivity : AppCompatActivity() {
         // Hàng 4: chi tiết theo ngày + liên kết xem chi tiết
         val bRow4 = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
         val dayInfo = ui.column()
-        dayInfo.addView(ui.text("Ngày ${selectedDay + 1}: dự kiến ${TripDates.money(dayPlanned)}", 12f, false, LABEL_TEAL).apply {
+        val dayPlannedText = if (dayPlanned == null) "Ngày ${selectedDay + 1}: dự kiến $UNKNOWN_PLANNED_COST"
+            else "Ngày ${selectedDay + 1}: dự kiến ${TripDates.money(dayPlanned)}"
+        dayInfo.addView(ui.text(dayPlannedText, 12f, false, LABEL_TEAL).apply {
             id = R.id.trip_schedule_day_planned
         })
         if (daySpent > 0L || dayStopsAll.any { it.id in visitedIds }) {
@@ -1097,7 +1124,7 @@ class TripDetailActivity : AppCompatActivity() {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(CHIP_BG, 12)
                     clipToOutline = true
-                    TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 200)
+                    TripImages.loadStop(this, stop, R.drawable.bg_place_placeholder, 200)
                 }
                 topRow.addView(thumb, LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)))
                 gap(topRow, 14)
@@ -1111,8 +1138,8 @@ class TripDetailActivity : AppCompatActivity() {
                 gap(aInfo, 4)
                 aInfo.addView(ui.text(stop.category, 11f, false, ProfileUi.MUTED))
                 gap(aInfo, 4)
-                val costLabel = if (stop.cost == 0L) "Dự kiến: Miễn phí" else "Dự kiến: ${TripDates.money(stop.cost)}"
-                aInfo.addView(ui.text(costLabel, 12f, true, ProfileUi.TEAL))
+                val costLabel = "Dự kiến: ${stop.plannedCostLabel()}"
+                aInfo.addView(ui.text(costLabel, 12f, true, if (stop.hasUnknownCatalogCost) ProfileUi.MUTED else ProfileUi.TEAL))
                 topRow.addView(aInfo, LinearLayout.LayoutParams(0, -2, 1f))
                 aCard.addView(topRow)
 
@@ -1160,7 +1187,7 @@ class TripDetailActivity : AppCompatActivity() {
         renderActualExpenses(content, trip)
         gap(content, 24)
 
-        val totalCost = trip.stops.sumOf { it.cost }
+        val totalCost = trip.stops.plannedCostTotal()
 
         // Thẻ tổng quan ngân sách
         val bCard = ui.column().apply {
@@ -1174,36 +1201,33 @@ class TripDetailActivity : AppCompatActivity() {
         bHeader.addView(ui.text("Chi phí dự kiến", 14f, true, ProfileUi.INK), LinearLayout.LayoutParams(0, -2, 1f))
         bCard.addView(bHeader)
         gap(bCard, 10)
-        bCard.addView(moneyText(totalCost, 28f, ProfileUi.INK))
+        bCard.addView(plannedCostText(totalCost, 28f, ProfileUi.INK))
         gap(bCard, 16)
 
         // Thanh tiến trình
-        val bTrack = FrameLayout(this).apply { background = ui.rounded(BORDER, 4) }
-        val bFill = View(this).apply { background = ui.rounded(ProfileUi.TEAL, 4) }
-        bTrack.addView(bFill, FrameLayout.LayoutParams(0, -1))
-        bTrack.post {
-            val ratio = (totalCost.toFloat() / trip.budget.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            bFill.layoutParams = FrameLayout.LayoutParams((bTrack.width * ratio).toInt(), -1)
+        if (totalCost != null) {
+            addPlannedCostProgress(bCard, totalCost, trip.budget)
+            gap(bCard, 14)
         }
-        bCard.addView(bTrack, LinearLayout.LayoutParams(-1, ui.dp(6)))
-        gap(bCard, 14)
 
         // 3 ô thông tin
         val boxesRow = ui.column()
-        fun addBox(lbl: String, amt: Long, color: Int) {
+        fun addBox(lbl: String, amt: Long?, color: Int) {
             val b = ui.column().apply {
                 background = ui.rounded(CHIP_BG, 12)
                 setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
             }
             b.addView(ui.text(lbl, 12f, true, LABEL_TEAL))
             gap(b, 6)
-            b.addView(moneyText(amt, if (lbl.startsWith("Còn lại")) 19f else 18f, color))
+            b.addView(plannedCostText(amt, if (lbl.startsWith("Còn lại")) 19f else 18f, color))
             boxesRow.addView(b, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(6) })
         }
         addBox("Ngân sách", trip.budget, ProfileUi.INK)
         addBox("Dự kiến", totalCost, ProfileUi.INK)
-        val rem = trip.budget - totalCost
-        addBox("Còn lại dự toán", rem, if (rem >= 0) ProfileUi.TEAL else NEGATIVE_TEXT)
+        if (totalCost != null) {
+            val rem = trip.budget - totalCost
+            addBox("Còn lại dự toán", rem, if (rem >= 0) ProfileUi.TEAL else NEGATIVE_TEXT)
+        }
         bCard.addView(boxesRow)
         gap(bCard, 12)
 
@@ -1242,7 +1266,7 @@ class TripDetailActivity : AppCompatActivity() {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = ui.rounded(CHIP_BG, 12)
                 clipToOutline = true
-                TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 200)
+                TripImages.loadStop(this, stop, R.drawable.bg_place_placeholder, 200)
             }
             sCard.addView(img, LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)))
             gap(sCard, 14)
@@ -1255,8 +1279,7 @@ class TripDetailActivity : AppCompatActivity() {
             gap(sInfo, 4)
             sInfo.addView(ui.text(stop.category, 11f, false, ProfileUi.MUTED))
             gap(sInfo, 4)
-            val costStr = if (stop.cost == 0L) "Miễn phí" else TripDates.money(stop.cost)
-            sInfo.addView(ui.text(costStr, 13f, true, ProfileUi.TEAL))
+            sInfo.addView(ui.text(stop.plannedCostLabel(), 13f, true, if (stop.hasUnknownCatalogCost) ProfileUi.MUTED else ProfileUi.TEAL))
             sCard.addView(sInfo, LinearLayout.LayoutParams(0, -2, 1f))
 
             content.addView(sCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(10) })
@@ -1352,8 +1375,10 @@ class TripDetailActivity : AppCompatActivity() {
         content.addView(ui.text("${trip.destinationName} · ${trip.stops.size} địa điểm", 12f, false, ProfileUi.MUTED))
         gap(content, 14)
 
+        val completed = TripLifecycle.isPast(trip, TripHistoryData.today())
+        val confirmedIds = if (completed) viewModel.visitedIds(trip.id) else emptySet()
         // Ảnh và chữ chiếm các vùng được đo riêng, kể cả khi cỡ chữ lớn.
-        trip.stops.distinctBy { it.title }.forEach { stop ->
+        trip.stops.sortedWith(compareBy<TripStop> { it.day }.thenBy { it.time }).forEach { stop ->
             val card = ui.column().apply {
                 background = ui.rounded(Color.WHITE, 18, BORDER)
                 clipToOutline = true
@@ -1365,7 +1390,7 @@ class TripDetailActivity : AppCompatActivity() {
             }
             card.addView(ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                TripImages.loadStop(this, stop, TripImages.coverFallback(trip), 640)
+                TripImages.loadStop(this, stop, R.drawable.bg_place_placeholder, 640)
             }, LinearLayout.LayoutParams(-1, ui.dp(150)))
             val info = ui.column().apply {
                 setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(16))
@@ -1378,15 +1403,22 @@ class TripDetailActivity : AppCompatActivity() {
                 info.addView(ui.text(stop.description, 13f, false, ProfileUi.MUTED))
             }
             gap(info, 12)
-            info.addView(ui.text(if (stop.cost == 0L) "Miễn phí" else "Giá tham khảo · ${TripDates.money(stop.cost)}", 13f, true, ProfileUi.TEAL))
-            gap(info, 12)
-            info.addView(ui.text("Xem vị trí trên bản đồ ↗", 13f, true, ProfileUi.TEAL).apply {
-                minimumHeight = ui.dp(44)
-                gravity = Gravity.CENTER
-                background = ui.rounded(CHIP_BG, 12)
-                isFocusable = true
-                setOnClickListener { openMap("${stop.title}, ${trip.destinationName}") }
-            })
+            val priceText = when {
+                stop.hasUnknownCatalogCost -> UNKNOWN_PLANNED_COST
+                stop.cost == 0L -> "Miễn phí"
+                else -> "Giá tham khảo · ${TripDates.money(stop.cost)}"
+            }
+            info.addView(ui.text(priceText, 13f, true, if (stop.hasUnknownCatalogCost) ProfileUi.MUTED else ProfileUi.TEAL))
+            if (!completed || stop.id in confirmedIds) {
+                gap(info, 12)
+                info.addView(ui.text("Xem vị trí trên bản đồ ↗", 13f, true, ProfileUi.TEAL).apply {
+                    minimumHeight = ui.dp(48)
+                    gravity = Gravity.CENTER
+                    background = ui.rounded(CHIP_BG, 12)
+                    isFocusable = true
+                    setOnClickListener { openMap(stop.id) }
+                })
+            }
             card.addView(info)
             content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(16) })
         }
@@ -1394,7 +1426,11 @@ class TripDetailActivity : AppCompatActivity() {
         gap(content, 18)
         content.addView(ui.text("Xem vị trí trên bản đồ", 16f, true, ProfileUi.INK))
         gap(content, 4)
-        content.addView(ui.text("Khám phá khu vực và mở bản đồ để xem các địa điểm xung quanh.", 12f, false, ProfileUi.MUTED))
+        content.addView(ui.text(
+            if (completed) "Bản đồ chỉ hiển thị các điểm đã xác nhận ghé có tọa độ."
+            else "Bản đồ hiển thị các điểm trong lịch trình có tọa độ.",
+            12f, false, ProfileUi.MUTED
+        ))
         gap(content, 12)
 
         // Thẻ xem trước bản đồ
@@ -1403,11 +1439,11 @@ class TripDetailActivity : AppCompatActivity() {
             clipToOutline = true
             isFocusable = true
             contentDescription = "Mở bản đồ ${trip.destinationName}"
-            setOnClickListener { openMap(trip.destinationName) }
+            setOnClickListener { openMap() }
         }
 
         mapCard.addView(com.example.travelmate.ui.map.InlineGoogleMapView(this).apply {
-            showTripRoute(trip)
+            showTripRoute(trip, visitedOnly = completed)
         }, LinearLayout.LayoutParams(-1, ui.dp(170)))
 
         val mapBar = ui.row().apply {
@@ -1416,7 +1452,7 @@ class TripDetailActivity : AppCompatActivity() {
         val fCol = ui.column()
         fCol.addView(ui.text("${trip.destinationName} · ${trip.stops.size} địa điểm", 13f, true, ProfileUi.INK))
         gap(fCol, 2)
-        fCol.addView(ui.text("Chạm để xem toàn bộ vị trí & chỉ đường", 11f, false, ProfileUi.MUTED))
+        fCol.addView(ui.text("Chạm để xem các điểm dừng trên bản đồ", 11f, false, ProfileUi.MUTED))
         mapBar.addView(fCol, LinearLayout.LayoutParams(0, -2, 1f))
 
         val arrowBtn = FrameLayout(this).apply {
@@ -1432,7 +1468,7 @@ class TripDetailActivity : AppCompatActivity() {
         gap(content, 16)
 
         // Nút: Mở bản đồ
-        content.addView(ui.action("Mở bản đồ") { openMap(trip.destinationName) })
+        content.addView(ui.action("Mở bản đồ") { openMap() })
         gap(content, 10)
 
         // Nút: Thêm địa điểm vào chuyến đi
@@ -1448,6 +1484,22 @@ class TripDetailActivity : AppCompatActivity() {
 
     private fun gap(parent: LinearLayout, size: Int) = ui.addGap(parent, size)
 
+    private fun addPlannedCostProgress(card: LinearLayout, total: Long?, budget: Long) {
+        if (total == null) return
+        val track = FrameLayout(this).apply { background = ui.rounded(BORDER, 4) }
+        val fill = View(this).apply { background = ui.rounded(ProfileUi.TEAL, 4) }
+        track.addView(fill, FrameLayout.LayoutParams(0, -1))
+        track.post {
+            val ratio = (total.toFloat() / budget.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            fill.layoutParams = FrameLayout.LayoutParams((track.width * ratio).toInt(), -1)
+        }
+        card.addView(track, LinearLayout.LayoutParams(-1, ui.dp(6)))
+    }
+
+    private fun plannedCostText(amount: Long?, size: Float, color: Int): TextView =
+        if (amount == null) ui.text(UNKNOWN_PLANNED_COST, 14f, true, ProfileUi.MUTED)
+        else moneyText(amount, size, color)
+
     private fun moneyText(amount: Long, size: Float, color: Int) =
         ui.text(TripDates.money(amount), size, true, color).apply {
             maxLines = 1
@@ -1455,16 +1507,6 @@ class TripDetailActivity : AppCompatActivity() {
                 this, 10, size.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP
             )
         }
-
-    private fun getDestinationDescription(destinationId: String): String = when (destinationId) {
-        "da_nang" -> "Thành phố biển trẻ trung, nơi bình minh trên Mỹ Khê gặp những cung đường xanh của bán đảo Sơn Trà."
-        "da_lat" -> "Thành phố sương mù với rừng thông bạt ngàn, khí hậu se lạnh và những quán cà phê view đồi lãng mạn."
-        "hoi_an" -> "Đô thị cổ bên dòng sông Hoài với những dãy nhà vàng rực rỡ, lồng đèn lung linh và ẩm thực đậm chất di sản."
-        "nha_trang" -> "Vịnh biển đẹp ngút ngàn với bờ cát trắng phẳng lì, nhiều hòn đảo hoang sơ và thiên đường hải sản tươi ngon."
-        "phu_quoc" -> "Đảo ngọc biển biếc với Bãi Sao cát mịn, lặn ngắm san hô rực rỡ và những buổi chiều hoàng hôn tuyệt đẹp."
-        "sapa" -> "Miền sơn cước Tây Bắc với ruộng bậc thang kỳ vĩ, đỉnh Fansipan huyền ảo và văn hóa bản địa độc đáo."
-        else -> "Điểm đến tuyệt vời để thư giãn, trải nghiệm ẩm thực bản địa và khám phá cảnh sắc thiên nhiên kỳ thú."
-    }
 
     // ─── Hành động và hàm hỗ trợ ───────────────────────────────────────────────────
 
@@ -1577,24 +1619,11 @@ class TripDetailActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Kết thúc chuyến đi sớm?")
-            .setMessage("Chuyến đi sẽ được chuyển vào Chuyến đi đã qua. Lịch trình và chi tiêu vẫn được giữ nguyên.")
+            .setMessage("Nhật ký sẽ mở ngay sau khi kết thúc. Lịch trình và chi tiêu vẫn được giữ nguyên.")
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Kết thúc") { _, _ ->
-                if (isMutating) return@setPositiveButton
-                isMutating = true
-                viewModel.endEarlyAsync(tripId) { result ->
-                    isMutating = false
-                    if (isFinishing || isDestroyed) return@endEarlyAsync
-                    when (result) {
-                        is TripRepository.RemoteOpResult.Success -> {
-                            currentTrip = result.data
-                            Toast.makeText(this, "Đã kết thúc chuyến đi", Toast.LENGTH_SHORT).show()
-                            render()
-                        }
-                        is TripRepository.RemoteOpResult.Error -> {
-                            Toast.makeText(this, result.message, Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                if (!isMutating && viewModel.isScopeCurrent && boundScopeKey == viewModel.storageScopeKey) {
+                    viewModel.completeTrip(tripId)
                 }
             }
             .show()
@@ -1621,17 +1650,21 @@ class TripDetailActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun requirePersonalTrip(): Boolean = viewModel.requirePersonalTrip(tripId)
-
     private fun editTrip() {
-        requirePersonalTrip()
+        if (!viewModel.isScopeCurrent || boundScopeKey != viewModel.storageScopeKey) {
+            finish()
+            return
+        }
+        if (!viewModel.isFirebase && viewModel.findTrip(tripId) == null) {
+            Toast.makeText(this, "Chuyến đi không còn tồn tại.", Toast.LENGTH_SHORT).show()
+            return
+        }
         startActivity(ManualTripActivity.intent(this, tripId))
     }
 
     private fun addMoreStops() = editTrip()
 
     private fun promptRenameTrip(trip: ManualTrip) {
-        if (!viewModel.isFirebase) viewModel.requirePersonalTrip(trip.id)
         if (activeDialog != null) return
         val draft = dialogDraft?.takeIf { it.type == TripDialogDraft.Type.RENAME }
             ?: TripDialogDraft(TripDialogDraft.Type.RENAME, trip.name)
@@ -1709,7 +1742,7 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun promptAdjustBudget(trip: ManualTrip) {
-        if (!viewModel.isFirebase && !requirePersonalTrip()) return
+        if (!viewModel.isFirebase && viewModel.findTrip(tripId) == null) return
         if (activeDialog != null) return
         val draft = dialogDraft?.takeIf { it.type == TripDialogDraft.Type.BUDGET }
             ?: TripDialogDraft(TripDialogDraft.Type.BUDGET, trip.budget.toString())
@@ -1762,7 +1795,7 @@ class TripDetailActivity : AppCompatActivity() {
     }
 
     private fun promptAddExpense(existing: ExpenseItem? = null) {
-        if ((!viewModel.isFirebase && !requirePersonalTrip()) || activeDialog != null) return
+        if ((!viewModel.isFirebase && viewModel.findTrip(tripId) == null) || activeDialog != null) return
         val editingTripId = tripId
         val draft = dialogDraft?.takeIf { it.type == TripDialogDraft.Type.EXPENSE }
             ?: TripDialogDraft(TripDialogDraft.Type.EXPENSE, existing?.title.orEmpty(),
@@ -1897,22 +1930,12 @@ class TripDetailActivity : AppCompatActivity() {
         startActivity(Intent.createChooser(sendIntent, "Chia sẻ chuyến đi qua"))
     }
 
-    private fun openMap(destinationName: String) {
-        val currentId = tripId
-        if (currentId.isNotBlank()) {
-            startActivity(com.example.travelmate.ui.map.InteractiveMapActivity.tripIntent(this, currentId))
-            return
-        }
-        val encoded = Uri.encode(destinationName)
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encoded")))
-        } catch (_: ActivityNotFoundException) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$encoded")))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this, "Không tìm thấy ứng dụng bản đồ", Toast.LENGTH_SHORT).show()
-            }
-        }
+    private fun openMap(stopId: String? = null) {
+        val trip = currentTrip ?: return
+        if (!viewModel.isScopeCurrent || viewModel.storageScopeKey != boundScopeKey) return
+        startActivity(com.example.travelmate.ui.map.InteractiveMapActivity.tripIntent(
+            this, trip.id, visitedOnly = TripLifecycle.isPast(trip, TripHistoryData.today()), focusStopId = stopId
+        ))
     }
 
     // ─── Lưu chi phí ─────────────────────────────────────────────────

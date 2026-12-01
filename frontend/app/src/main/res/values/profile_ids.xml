@@ -11,4 +11,10 @@
     <item name="profile_trip_count" type="id" />
     <item name="profile_completed_count" type="id" />
     <item name="profile_admin_entry" type="id" />
+    <item name="profile_avatar" type="id" />
+    <item name="settings_avatar" type="id" />
+    <item name="settings_profile_name" type="id" />
+    <item name="settings_profile_email" type="id" />
+    <item name="profile_edit_avatar" type="id" />
+    <item name="profile_edit_save" type="id" />
 </resources>

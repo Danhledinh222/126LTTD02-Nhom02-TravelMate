@@ -98,6 +98,19 @@ class FirebaseSessionTest {
     }
 
     @Test
+    fun anonymousSdkUserInvalidatesCurrentUidAndToken() {
+        val gateway = FakeAuthGateway().apply {
+            user = FirebaseUserInfo("uid-1", "", null, null, isAnonymous = true)
+            tokenToReturn = "jwt-anon"
+        }
+        val session = FirebaseSession(gateway, isMainThread = { false })
+        session.switchTo(FirebaseSession.Identity.Online("uid-1", "a@example.com", "User"))
+
+        assertNull(session.currentUid())
+        assertNull(session.getIdTokenBlocking("uid-1"))
+    }
+
+    @Test
     fun signOutDuringTokenFetchDiscardsReturnedToken() {
         val gateway = FakeAuthGateway().apply {
             user = FirebaseUserInfo("uid-1", "a@example.com", "User", null)
