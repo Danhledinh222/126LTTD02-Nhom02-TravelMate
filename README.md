@@ -27,7 +27,7 @@
 
 1. **Khởi động & Xác thực (`ui/onboarding-auth`):**
    - Giới thiệu ứng dụng với bộ artwork du lịch trực quan và thanh chỉ báo trang.
-   - Đăng ký, đăng nhập, quên mật khẩu, trải nghiệm khách (Guest mode) và tài khoản demo.
+   - Đăng ký, đăng nhập, quên mật khẩu, trải nghiệm khách (Guest mode) và tài khoản demo ngoại tuyến. Ứng dụng không điền sẵn email hay mật khẩu Demo trên màn hình đăng nhập. Khách/Demo dùng danh mục thật và kho cá nhân riêng, không có địa điểm hay chuyến đi tự nạp để minh họa.
 2. **Trang chủ (`ui/home`):**
    - Lời chào cá nhân hóa, thanh tìm kiếm nhanh điểm đến.
    - Thẻ dự báo thời tiết nhanh, danh sách điểm đến nổi bật và hành trình đang lên kế hoạch.
@@ -108,7 +108,24 @@ dotnet user-secrets set "Cloudinary:CloudName" "<your-cloud-name>" --project bac
 dotnet user-secrets set "Cloudinary:ApiKey" "<your-api-key>" --project backend/src/TravelMate.Api
 dotnet user-secrets set "Cloudinary:ApiSecret" "<your-api-secret>" --project backend/src/TravelMate.Api
 ```
-Các lệnh trên chạy từ thư mục gốc. Có thể dùng biến môi trường `OpenWeather__ApiKey`, `Cloudinary__CloudName`, `Cloudinary__ApiKey` và `Cloudinary__ApiSecret` thay cho User Secrets. Backend không cần Firebase Admin SDK key.
+Các lệnh trên chạy từ thư mục gốc. Có thể dùng biến môi trường `OpenWeather__ApiKey`, `Cloudinary__CloudName`, `Cloudinary__ApiKey` và `Cloudinary__ApiSecret` thay cho User Secrets. Giữ đúng Cloudinary cloud `kcjavcwx`.
+
+**Quản trị:** Dashboard và danh mục dùng SQL Server. Mỗi yêu cầu `/api/admin/*` đều kiểm tra UID trong token và hồ sơ SQL: chỉ đúng vai trò `admin` và chưa bị khóa mới được truy cập. Tạo/sửa/ẩn/khôi phục địa điểm dùng cùng bảng `Places` với Khám phá và Gemini. Sửa hoặc ẩn/khôi phục cần `version` mới nhất; gặp `409` thì tải lại, không gửi đè. Ẩn không xóa điểm dừng đã lưu. Đánh giá cá nhân trên thiết bị không được đưa lên hệ thống quản trị.
+
+**Tạo tài khoản Firebase thật:** `POST /api/admin/users` nhận email, mật khẩu khởi tạo, họ tên và vai trò `user` hoặc `admin`. Backend tạo danh tính với `EmailVerified=true`, sau đó ghi UID và vai trò vào SQL. Admin phải kiểm tra chủ sở hữu email qua kênh riêng; ứng dụng không gửi thư xác minh thay cho bước này. Các API đọc và xác thực token không cần credential quản trị. Riêng tính năng tạo tài khoản cần **Application Default Credentials (ADC)** cho dự án `travelmate-5e48c`, có quyền tạo, đọc và xóa tài khoản Firebase Auth. Ưu tiên workload identity trên máy chủ; nếu phát triển bằng tệp service account, để **ngoài repo** và đặt `GOOGLE_APPLICATION_CREDENTIALS` trỏ đến đường dẫn tệp **chỉ cho tiến trình backend**. Không gửi nội dung tệp qua chat, không dùng trong APK. Thiếu quyền/ADC thì API không tạo tài khoản SQL thay thế.
+
+Backend chỉ hoàn tác danh tính Firebase vừa tạo nếu xác nhận SQL không lưu được hồ sơ mới và kiểm tra lại thấy UID đó chưa có trong SQL. Nếu người dùng đã kịp đăng nhập lần đầu, backend giữ cả danh tính Firebase lẫn hồ sơ SQL, không tự nâng quyền. Trường hợp này, hoặc khi chưa rõ kết quả tạo/commit/hoàn tác, API trả `503` với `code=provisioning_recovery_required` và `recoveryId`. Người vận hành đối chiếu UID này trong Firebase và SQL **trước khi thử lại**; không xóa tài khoản chỉ vì email trùng.
+
+Kiểm thử Admin live từ thư mục gốc, với dữ liệu SQL cô lập:
+
+```powershell
+# Token Firebase thật: kiểm tra phân quyền, xuất bản / sửa / ẩn / khôi phục và đọc công khai
+powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-admin-wave1-live.ps1 -VerifyPlaces
+# Chỉ chạy khi được phép tạo/xóa tài khoản thử trong travelmate-5e48c. Truyền đường dẫn, không truyền nội dung JSON.
+powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-admin-wave1-live.ps1 -VerifyProvisioning -GoogleApplicationCredentials 'C:\approved\test-service-account.json'
+```
+
+Hai chế độ độc lập: `-VerifyPlaces` không chứng minh SDK tạo tài khoản; `-VerifyProvisioning` kiểm tra đăng nhập tài khoản mới, `emailVerified`, vai trò SQL, xung đột email và hoàn tác khi SQL lỗi. Thiếu credential được chỉ định, preflight dừng **trước** khi tạo tài khoản. Để triển khai danh mục, xem [quy tắc import và bảo vệ chỉnh sửa của Admin](backend/catalog/README.md).
 
 - Hai API thời tiết cho phép khách truy cập. Gửi `{"placeId":"<mã địa điểm danh mục>"}` hoặc `{"latitude":16.0544,"longitude":108.2022}` cho điểm dừng/điểm nhập tay, không gửi cả hai. Android không gửi token, thông tin tài khoản hay GPS thiết bị trong yêu cầu thời tiết. Khi backend không kết nối được với OpenWeather, ứng dụng chỉ hiển thị cache thật còn hạn (có đánh dấu nếu đã cũ) hoặc báo lỗi; không dùng dữ liệu giả.
 - Nếu đã phát hành APK có nhúng khóa OpenWeather trước đây, hãy thu hồi và thay khóa đó. Khi công khai backend, nên đặt giới hạn lưu lượng cho hai API này ở cổng vào để bảo vệ hạn mức OpenWeather.
@@ -173,26 +190,42 @@ cd frontend
 # 2. Chạy Unit Tests
 .\gradlew.bat testDebugUnitTest
 
-# 3. Kiểm tra Lint và hai proxy (thời tiết, Gemini) trong APK vừa build
+# 3. Kiểm tra Lint và ranh giới Android/backend trong APK vừa build
 .\gradlew.bat lintDebug
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-weather-apk.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-planner-apk.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-admin-apk.ps1
 
-# 4. Chạy các Instrumented UI Tests trên máy ảo/thiết bị đang kết nối
-.\gradlew.bat connectedDebugAndroidTest
+# 4. Chạy trọn bộ Android trên một emulator thử nghiệm đang kết nối
+# Script tự tạo SQL LocalDB riêng, nạp danh mục, mở API trên cổng 5118 rồi dọn dẹp.
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-emulator-isolated.ps1
 ```
 File APK sau khi build hoàn tất nằm tại:
 `frontend/app/build/outputs/apk/debug/app-debug.apk`
 
 #### 4. Kiểm thử tích hợp trên emulator
 
-Các bài kiểm thử thông thường không tạo tài khoản Firebase. Để kiểm tra thêm luồng Email/Password, tạo/sửa/xóa chuyến đi qua API, cô lập giữa hai tài khoản, ảnh đại diện mặc định trên ba màn hình và khôi phục hồ sơ sau khi đăng nhập lại, hãy cấu hình Firebase, chạy API Development ở `http://localhost:5118` với DevAuth tắt, rồi chạy từ `frontend/`:
+**Mặc định không tạo tài khoản Firebase.** Chỉ thêm `-LiveFirebaseUi` khi được phép tạo **và xóa** tài khoản thử trong dự án `travelmate-5e48c`. Chuẩn bị đúng một emulator dùng riêng cho kiểm thử, cấu hình Firebase Android như trên và bật Email/Password. Không cần tài khoản có sẵn, quyền Admin, ADC hay tệp service account.
+
+Từ `frontend/`, để trống cổng 5118 (không chạy API thủ công), rồi chạy:
 
 ```powershell
-.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.travelmateLiveSmoke=true"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-emulator-isolated.ps1 -LiveFirebaseUi
 ```
 
-Chỉ bật cờ này với dự án Firebase dùng cho kiểm thử: bài test tạo hai tài khoản `tm.live.*@example.com`. Bài test xóa chuyến đi qua UI; các tài khoản test vẫn tồn tại trong Firebase và LocalDB. Google Sign-In và chọn ảnh hệ thống cần thử riêng trên emulator.
+Script tạo LocalDB riêng, nạp danh mục, chạy API với DevAuth tắt và trỏ bản debug tới `http://10.0.2.2:5118`. Chỉ khi có cờ trên, script mới truyền `travelmateLiveSmoke=true` cho bộ kiểm thử. Trước khi đăng ký, bài test đối chiếu cả ID dự án của Firebase SDK lẫn dự án mà khóa API thực sự trỏ tới qua Identity Toolkit; nếu không xác nhận được, bài test dừng.
+
+Một lượt chạy đủ hai bài tạo **ba tài khoản Email/Password** với địa chỉ và mật khẩu sinh mới: A và B cho luồng tạo/sửa/xóa chuyến đi và kiểm tra cô lập; PROFILE cho ảnh đại diện mặc định và khôi phục hồ sơ sau khi đăng nhập lại. Chuyến đi dùng điểm Biển Mỹ Khê từ danh mục đã nạp, không cần chuyến đi mẫu. Google Sign-In và chọn ảnh hệ thống không nằm trong hai bài này.
+
+**Dọn dẹp:** sau mỗi bài, kể cả khi một bước UI thất bại, test chỉ thử tự xóa tài khoản đã gửi đăng ký trong chính bài đó. Mỗi lần xóa dùng một phiên SDK riêng: đăng nhập mới bằng mật khẩu của bài test, đối chiếu chính xác email và UID ghi nhận lúc đăng ký, rồi chờ Firebase xác nhận xóa. Thiếu UID hoặc sai danh tính thì không xóa; lỗi hoặc hết thời gian chờ khiến bài test thất bại. Script dọn LocalDB riêng, không dùng thao tác xóa Firebase để dọn SQL. Nếu tiến trình bị ngắt hoặc không xác nhận được kết quả, tài khoản có thể còn lại: báo cho người quản lý dự án đối chiếu lần chạy và UID trước khi xử lý; **không xóa hàng loạt theo tiền tố `tm.live.` hoặc chỉ dựa vào email**.
+
+**Kiểm thử thêm lưu ảnh đại diện thật:** Chỉ bật `-LiveAvatar` khi được phép ghi và xóa ảnh thử trên Cloudinary `kcjavcwx`. Dùng `emulator-5554` dành riêng cho kiểm thử, không có sẵn app/dữ liệu TravelMate, và cấu hình Cloudinary ở backend như trên. `-LiveFirebaseUi` một mình không tải ảnh lên.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-emulator-isolated.ps1 -LiveFirebaseUi -LiveAvatar
+```
+
+Bài test dùng thêm một tài khoản Email/Password thử và trả một ảnh PNG tự tạo từ trình chọn ảnh mô phỏng, không đọc thư viện ảnh. Nút **Lưu**, upload Cloudinary, đọc hồ sơ từ API và hiển thị lại sau khi đăng nhập đều chạy thật. Script dùng thư mục `tm-avatar-<id-lần-chạy>` riêng, đối chiếu UID thử trước khi xóa đúng ảnh tải lên và kiểm tra Cloudinary không còn ảnh trong thư mục thử. Nếu cleanup không xác nhận được, chỉ đối soát thư mục của chính lần chạy; không xóa hàng loạt. Bài này không thay thế kiểm thử giao diện của trình chọn ảnh Android thật.
 
 Nếu Firebase tạo được tài khoản nhưng API cục bộ không xác thực được token, hãy kiểm tra máy chạy API có truy cập được metadata tại `securetoken.google.com` và khóa ký công khai tại `www.googleapis.com` qua HTTPS hay không. Nếu đã xác nhận đường IPv6 tới Google bị lỗi nhưng IPv4 hoạt động, có thể đặt `DOTNET_SYSTEM_NET_DISABLEIPV6=1` riêng cho tiến trình API cục bộ khi chạy smoke test. Không tắt xác thực Firebase hoặc kiểm tra TLS để vượt qua bài kiểm thử.
 
