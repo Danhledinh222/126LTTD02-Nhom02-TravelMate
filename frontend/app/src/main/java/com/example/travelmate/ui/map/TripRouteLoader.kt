@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 internal class TripRouteLoader(context: Context) {
     val trips = TripRepository.from(context)
     private val catalog = CatalogRepository.from(context)
-    private val destinations = DestinationRepository.from(context)
+    val destinations = DestinationRepository.from(context)
     val scopeKey get() = trips.storageScopeKey
     val isCurrent get() = trips.isScopeCurrent()
     private var generation = 0
@@ -40,7 +40,7 @@ internal class TripRouteLoader(context: Context) {
             val local = mutableMapOf<String, TripMapData.Point?>()
             fun saved(id: String): TripMapData.Point? {
                 if (!isCurrent) return null
-                if (id !in local) local[id] = destinations.findLocalPlace(id)?.takeIf { it.id == id }?.let {
+                if (id !in local) local[id] = destinations.findLocalPlace(id)?.takeIf { it.id == id && it.hasExplicitCoordinates }?.let {
                     TripMapData.Point.from(it.latitude, it.longitude)
                 }
                 return local[id]

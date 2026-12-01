@@ -14,7 +14,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:id="@+id/detail_description"
-        android:text="@string/dc_description"
         android:textColor="@color/text_secondary"
         android:textSize="13sp"
         android:textStyle="normal"
@@ -23,8 +22,9 @@
         android:includeFontPadding="false"
         app:lineHeight="20sp" />
 
-    <!-- Ba thẻ thông tin nhanh có chiều rộng và chiều cao đồng đều -->
+    <!-- Thông tin từ điểm dừng đã lưu -->
     <com.example.travelmate.ui.common.UniformHorizontalLayout
+        android:id="@+id/detail_stop_info"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -63,50 +63,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:id="@+id/detail_time"
-                android:text="@string/dc_best_time_value"
-                android:textColor="@color/text_primary"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/inter_bold"
-                app:fontFamily="@font/inter_bold"
-                android:lineSpacingExtra="1dp"
-                android:includeFontPadding="false" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="10dp"
-            android:minHeight="92dp"
-            android:background="@drawable/bg_rounded_card_border"
-            android:padding="10dp"
-            android:orientation="vertical">
-            <androidx.appcompat.widget.AppCompatImageView
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="@drawable/bg_icon_calendar"
-                android:padding="6dp"
-                android:src="@drawable/ic_calendar"
-                app:tint="@color/primary"
-                android:importantForAccessibility="no" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="7dp"
-                android:text="@string/dc_duration_label"
-                android:textColor="@color/text_secondary"
-                android:textSize="10sp"
-                android:textStyle="normal"
-                android:fontFamily="@font/inter_medium"
-                app:fontFamily="@font/inter_medium"
-                android:includeFontPadding="false" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:id="@+id/detail_duration"
-                android:text="@string/dc_duration_value"
                 android:textColor="@color/text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold"
@@ -148,7 +104,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:id="@+id/detail_cost"
-                android:text="@string/dc_cost_value"
                 android:textColor="@color/text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold"
@@ -187,7 +142,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:id="@+id/detail_location_area"
-            android:text="@string/dc_location_area"
             android:textColor="@color/primary"
             android:textSize="11sp"
             android:textStyle="normal"
@@ -214,47 +168,12 @@
             android:clickable="true"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
-            android:contentDescription="@string/dc_map_description">
-            <ImageView
-                android:id="@+id/detail_map_image"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:src="@drawable/img_map_preview"
-                android:scaleType="centerCrop"
-                android:importantForAccessibility="no" />
+           >
             <com.example.travelmate.ui.map.InlineGoogleMapView
                 android:id="@+id/detail_google_map"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no" />
-            <LinearLayout
-                android:id="@+id/detail_map_labels"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="bottom"
-                android:orientation="vertical"
-                android:padding="8dp"
-                android:visibility="gone">
-                <TextView
-                    android:id="@+id/detail_map_area"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/primary"
-                    android:textSize="10sp"
-                    android:fontFamily="@font/inter_bold"
-                    app:fontFamily="@font/inter_bold"
-                    android:includeFontPadding="false" />
-                <TextView
-                    android:id="@+id/detail_map_feature"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="9sp"
-                    android:fontFamily="@font/inter_regular"
-                    app:fontFamily="@font/inter_regular"
-                    android:includeFontPadding="false" />
-            </LinearLayout>
         </FrameLayout>
         <LinearLayout
             android:id="@+id/detail_location"
@@ -297,7 +216,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:id="@+id/detail_location_title"
-                android:text="@string/dc_location_name"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -309,7 +227,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
                 android:id="@+id/detail_location_subtitle"
-                android:text="@string/dc_location_distance"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
                 android:textStyle="normal"
@@ -317,216 +234,6 @@
                 app:fontFamily="@font/inter_regular"
                 android:includeFontPadding="false" />
         </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/detail_suggestions_header"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="10dp"
-            android:text="@string/dc_experiences_title"
-            android:textColor="@color/text_primary"
-            android:textSize="20sp"
-            android:textStyle="bold"
-            android:fontFamily="@font/inter_bold"
-            app:fontFamily="@font/inter_bold"
-            android:includeFontPadding="false" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:id="@+id/detail_suggestions_count"
-            android:text="@string/dc_experiences_count"
-            android:textColor="@color/primary"
-            android:textSize="11sp"
-            android:textStyle="normal"
-            android:fontFamily="@font/inter_semibold"
-            app:fontFamily="@font/inter_semibold"
-            android:includeFontPadding="false" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/detail_suggestions_row"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:orientation="horizontal"
-        android:baselineAligned="false">
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/detail_card_beach"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:minHeight="132dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="10dp"
-            android:clickable="true"
-            android:focusable="true"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="0dp"
-            app:cardBackgroundColor="@color/white"
-            app:strokeWidth="1dp"
-            app:strokeColor="#D8ECEB">
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <ImageView
-                    android:layout_width="match_parent"
-                    android:layout_height="76dp"
-                    android:id="@+id/detail_suggestion_image"
-                    android:src="@drawable/img_my_khe"
-                    android:scaleType="centerCrop"
-                    android:importantForAccessibility="no" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="8dp"
-                    android:orientation="vertical">
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:id="@+id/detail_suggestion_title"
-                        android:text="@string/dc_beach"
-                        android:textColor="@color/text_primary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/inter_bold"
-                        app:fontFamily="@font/inter_bold"
-                        android:includeFontPadding="false" />
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:id="@+id/detail_suggestion_subtitle"
-                        android:text="@string/dc_explore_more"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="10sp"
-                        android:textStyle="normal"
-                        android:fontFamily="@font/inter_regular"
-                        app:fontFamily="@font/inter_regular"
-                        android:includeFontPadding="false" />
-                </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/detail_card_nature"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:minHeight="132dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="10dp"
-            android:clickable="true"
-            android:focusable="true"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="0dp"
-            app:cardBackgroundColor="@color/white"
-            app:strokeWidth="1dp"
-            app:strokeColor="#D8ECEB">
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <ImageView
-                    android:layout_width="match_parent"
-                    android:layout_height="76dp"
-                    android:id="@+id/detail_suggestion_image_nature"
-                    android:src="@drawable/img_son_tra"
-                    android:scaleType="centerCrop"
-                    android:importantForAccessibility="no" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="8dp"
-                    android:orientation="vertical">
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:id="@+id/detail_suggestion_title_nature"
-                        android:text="@string/dc_nature"
-                        android:textColor="@color/text_primary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/inter_bold"
-                        app:fontFamily="@font/inter_bold"
-                        android:includeFontPadding="false" />
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:id="@+id/detail_suggestion_subtitle_nature"
-                        android:text="@string/dc_explore_more"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="10sp"
-                        android:textStyle="normal"
-                        android:fontFamily="@font/inter_regular"
-                        app:fontFamily="@font/inter_regular"
-                        android:includeFontPadding="false" />
-                </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/detail_card_food"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:minHeight="132dp"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="0dp"
-            app:cardBackgroundColor="@color/white"
-            app:strokeWidth="1dp"
-            app:strokeColor="#D8ECEB">
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <ImageView
-                    android:layout_width="match_parent"
-                    android:layout_height="76dp"
-                    android:id="@+id/detail_suggestion_image_food"
-                    android:src="@drawable/img_mi_quang"
-                    android:scaleType="centerCrop"
-                    android:importantForAccessibility="no" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="8dp"
-                    android:orientation="vertical">
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:id="@+id/detail_suggestion_title_food"
-                        android:text="@string/dc_food"
-                        android:textColor="@color/text_primary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/inter_bold"
-                        app:fontFamily="@font/inter_bold"
-                        android:includeFontPadding="false" />
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:id="@+id/detail_suggestion_subtitle_food"
-                        android:text="@string/dc_explore_more"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="10sp"
-                        android:textStyle="normal"
-                        android:fontFamily="@font/inter_regular"
-                        app:fontFamily="@font/inter_regular"
-                        android:includeFontPadding="false" />
-                </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 
     <LinearLayout
@@ -568,240 +275,11 @@
     </LinearLayout>
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:id="@+id/detail_review_rating"
-            android:text="@string/dc_rating"
-            android:textColor="@color/text_primary"
-            android:textSize="24sp"
-            android:textStyle="bold"
-            android:fontFamily="@font/inter_bold"
-            app:fontFamily="@font/inter_bold"
-            android:includeFontPadding="false" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/detail_summary_stars"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/dc_stars"
-                android:textColor="@color/star_amber"
-                android:textSize="12sp"
-                android:letterSpacing="0.08"
-                android:fontFamily="@font/inter_regular"
-                app:fontFamily="@font/inter_regular"
-                android:includeFontPadding="false" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:id="@+id/detail_review_count"
-                android:text="@string/dc_review_count"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:fontFamily="@font/inter_regular"
-                app:fontFamily="@font/inter_regular"
-                android:includeFontPadding="false" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
         android:id="@+id/detail_own_review"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:visibility="gone" />
-
-    <LinearLayout
-        android:id="@+id/detail_review_one"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_review_card"
-        android:padding="12dp"
-        android:orientation="vertical">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="10dp"
-                android:background="@drawable/bg_avatar_review"
-                android:gravity="center"
-                android:id="@+id/detail_preview_avatar_one"
-                android:text="@string/dc_review_one_initials"
-                android:textColor="@color/primary"
-                android:textSize="11sp"
-                android:textStyle="normal"
-                android:fontFamily="@font/inter_semibold"
-                app:fontFamily="@font/inter_semibold"
-                android:includeFontPadding="false"
-                android:importantForAccessibility="no" />
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:id="@+id/detail_preview_author_one"
-                    android:text="@string/dc_review_one_name"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp"
-                    android:textStyle="normal"
-                    android:fontFamily="@font/inter_semibold"
-                    app:fontFamily="@font/inter_semibold"
-                    android:includeFontPadding="false" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/dc_stars"
-                        android:textColor="@color/star_amber"
-                        android:textSize="12sp"
-                        android:textStyle="normal"
-                        android:fontFamily="@font/inter_regular"
-                        app:fontFamily="@font/inter_regular"
-                        android:includeFontPadding="false" />
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/dc_review_date"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="normal"
-                        android:fontFamily="@font/inter_regular"
-                        app:fontFamily="@font/inter_regular"
-                        android:includeFontPadding="false" />
-                </LinearLayout>
-            </LinearLayout>
-        </LinearLayout>
-        <androidx.appcompat.widget.AppCompatTextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/dc_review_one_body"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="normal"
-            android:fontFamily="@font/inter_regular"
-            app:fontFamily="@font/inter_regular"
-            android:includeFontPadding="false"
-            app:lineHeight="20sp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/detail_review_two"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_review_card"
-        android:padding="12dp"
-        android:orientation="vertical">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="10dp"
-                android:background="@drawable/bg_avatar_review"
-                android:gravity="center"
-                android:id="@+id/detail_preview_avatar_two"
-                android:text="@string/dc_review_two_initials"
-                android:textColor="@color/primary"
-                android:textSize="11sp"
-                android:textStyle="normal"
-                android:fontFamily="@font/inter_semibold"
-                app:fontFamily="@font/inter_semibold"
-                android:includeFontPadding="false"
-                android:importantForAccessibility="no" />
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:id="@+id/detail_preview_author_two"
-                    android:text="@string/dc_review_two_name"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp"
-                    android:textStyle="normal"
-                    android:fontFamily="@font/inter_semibold"
-                    app:fontFamily="@font/inter_semibold"
-                    android:includeFontPadding="false" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/dc_stars"
-                        android:textColor="@color/star_amber"
-                        android:textSize="12sp"
-                        android:textStyle="normal"
-                        android:fontFamily="@font/inter_regular"
-                        app:fontFamily="@font/inter_regular"
-                        android:includeFontPadding="false" />
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/dc_review_date"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="normal"
-                        android:fontFamily="@font/inter_regular"
-                        app:fontFamily="@font/inter_regular"
-                        android:includeFontPadding="false" />
-                </LinearLayout>
-            </LinearLayout>
-        </LinearLayout>
-        <androidx.appcompat.widget.AppCompatTextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/dc_review_two_body"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="normal"
-            android:fontFamily="@font/inter_regular"
-            app:fontFamily="@font/inter_regular"
-            android:includeFontPadding="false"
-            app:lineHeight="20sp" />
-    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"

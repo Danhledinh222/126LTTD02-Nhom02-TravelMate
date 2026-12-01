@@ -9,7 +9,6 @@ import com.example.travelmate.data.remote.FirebaseSession
 import com.example.travelmate.data.remote.ProfileRemoteGateway
 import com.example.travelmate.data.remote.TravelMateApiClient
 import com.example.travelmate.data.remote.TripRemoteGateway
-import com.example.travelmate.data.repository.AdminRepository
 import com.example.travelmate.data.repository.AuthRepository
 import com.example.travelmate.data.repository.CatalogRepository
 import com.example.travelmate.data.repository.DestinationRepository
@@ -80,8 +79,7 @@ class AppContainer(context: Context) {
         val destinationRepository: DestinationRepository,
         val reviewRepository: ReviewRepository,
         val profileRepository: ProfileRepository,
-        val weatherRepository: WeatherRepository,
-        val adminRepository: AdminRepository
+        val weatherRepository: WeatherRepository
     )
 
     private val scopeLock = Any()
@@ -112,9 +110,6 @@ class AppContainer(context: Context) {
 
     val weatherRepository: WeatherRepository
         get() = activeUserScope().weatherRepository
-
-    val adminRepository: AdminRepository
-        get() = activeUserScope().adminRepository
 
     private fun syncUserScope() {
         activeUserScope()
@@ -194,7 +189,6 @@ class AppContainer(context: Context) {
             firebaseSession = firebaseSession
         )
         val weather = WeatherRepository(scopedDb, scopedImporter, trips, apiClient)
-        val admin = AdminRepository(appContext, scopedDb, trips)
         return UserScope(
             scopeKey = scopeKey,
             database = scopedDb,
@@ -204,8 +198,7 @@ class AppContainer(context: Context) {
             destinationRepository = destinations,
             reviewRepository = reviews,
             profileRepository = profiles,
-            weatherRepository = weather,
-            adminRepository = admin
+            weatherRepository = weather
         )
     }
 }

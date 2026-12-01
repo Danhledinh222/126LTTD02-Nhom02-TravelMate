@@ -71,7 +71,7 @@ class CatalogRemoteGateway internal constructor(
             if (response.statusCode !in 200..299) {
                 return@runNetworkCall mapError(response)
             }
-            val parsed = parsePlace(JSONObject(response.body))
+            val parsed = parsePlace(JSONObject(response.body))?.takeIf { it.id == trimmedId }
                 ?: return@runNetworkCall RemoteResult.Error("Thông tin địa điểm từ máy chủ không hợp lệ.", response.statusCode)
             RemoteResult.Success(parsed)
         }

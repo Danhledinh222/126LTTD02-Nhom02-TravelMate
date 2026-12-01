@@ -49,6 +49,8 @@ class CatalogMapDataTest {
     fun hasValidCoordinates_rejectsNullNaNInfinityAndOutOfBounds() {
         assertTrue(CatalogMapData.hasValidCoordinates(21.0285, 105.8542))
         assertTrue(CatalogMapData.hasValidCoordinates(-90.0, 180.0))
+        assertFalse(CatalogMapData.hasValidCoordinates(0.0, 0.0))
+        assertTrue(CatalogMapData.hasValidCoordinates(0.0, 105.8542))
         assertFalse(CatalogMapData.hasValidCoordinates(null, 105.8542))
         assertFalse(CatalogMapData.hasValidCoordinates(21.0285, null))
         assertFalse(CatalogMapData.hasValidCoordinates(Double.NaN, 105.8542))

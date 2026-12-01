@@ -1,11 +1,13 @@
 package com.example.travelmate.ui.destination
 
 import android.app.Application
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.example.travelmate.core.util.TripDates
+import com.example.travelmate.data.mapper.toDestinationSpec
 import com.example.travelmate.data.repository.CatalogRepository
 import com.example.travelmate.data.repository.DestinationRepository
 import com.example.travelmate.data.repository.ReviewRepository
@@ -23,11 +25,10 @@ import java.util.Calendar
 
 internal suspend fun resolveCatalogDetail(
     id: String,
-    forceRefresh: Boolean,
-    cached: (String) -> CatalogPlace?,
     fetch: suspend (String) -> CatalogPlace
 ): CatalogPlace {
-    val place = (if (forceRefresh) null else cached(id)) ?: fetch(id)
+    // Public visibility may have changed since the list page was loaded.
+    val place = fetch(id)
     if (place.id != id) throw IOException("Máy chủ trả về địa điểm không đúng yêu cầu.")
     return place
 }
@@ -42,7 +43,7 @@ class DestinationDetailViewModel(application: Application) : AndroidViewModel(ap
     }
 
     private val repository: DestinationRepository get() = DestinationRepository.from(getApplication())
-    private val catalogRepository: CatalogRepository get() = CatalogRepository.from(getApplication())
+    private val catalogRepository = catalogSourceForTest?.invoke(application) ?: CatalogRepository.from(application)
     private val reviewRepository: ReviewRepository get() = ReviewRepository.from(getApplication())
     private val tripRepository: TripRepository get() = TripRepository.from(getApplication())
     private val placeTripActions = PlaceTripActions(application)
@@ -67,6 +68,9 @@ class DestinationDetailViewModel(application: Application) : AndroidViewModel(ap
     val isFirebaseSession: Boolean get() = tripRepository.isFirebaseSessionActive()
     private var tripChoiceGeneration = 0
 
+    internal val scopeKey = tripRepository.storageScopeKey
+    fun isScopeCurrent() = scopeKey == tripRepository.storageScopeKey
+
     fun loadCatalogPlace(id: String, forceRefresh: Boolean = false) {
         val normalizedId = id.trim()
         if (!forceRefresh && requestedCatalogId == normalizedId) return
@@ -80,7 +84,7 @@ class DestinationDetailViewModel(application: Application) : AndroidViewModel(ap
         _catalogState.value = CatalogState.Loading
         catalogLoadJob = viewModelScope.launch {
             try {
-                val place = resolveCatalogDetail(normalizedId, forceRefresh, catalogRepository::cachedPlace, catalogRepository::place)
+                val place = resolveCatalogDetail(normalizedId, catalogRepository::place)
                 catalogPlace = place
                 isFavorite = repository.isFavorite(place.savedStateId)
                 _catalogState.value = CatalogState.Success(place)
@@ -95,8 +99,13 @@ class DestinationDetailViewModel(application: Application) : AndroidViewModel(ap
     }
 
 
-    fun load(id: String): DestinationSpec? {
-        val destination = repository.getDestination(id) ?: return null
+    fun load(id: String, snapshot: DestinationSpec?): DestinationSpec? {
+        if (!isScopeCurrent()) return null
+        val destination = snapshot?.takeIf { it.id == id }
+            ?: repository.getDestination(id)
+            ?: reviewRepository.reviewPlace(id)
+            ?: repository.unavailablePlace(id).takeIf { repository.isFavorite(id) || repository.isVisited(id) }
+            ?: return null
         spec = destination
         refresh()
         return destination
@@ -116,16 +125,33 @@ class DestinationDetailViewModel(application: Application) : AndroidViewModel(ap
     fun toggleFavorite(): Boolean {
         val id = catalogPlace?.savedStateId ?: requireNotNull(spec).id
         isFavorite = repository.toggleFavorite(id)
+        if (isFavorite && catalogPlace == null) rememberPrivatePlace()
         return isFavorite
     }
 
     fun toggleVisited(): Boolean {
         val id = requireNotNull(spec).id
         isVisited = repository.toggleVisited(id)
+        if (isVisited) rememberPrivatePlace()
         return isVisited
     }
 
-    fun ownReview(): DestinationReview? = spec?.let { reviewRepository.ownReview(it.id) }
+    fun ownReview(): DestinationReview? = (catalogPlace?.savedStateId ?: spec?.id)?.let(reviewRepository::ownReview)
+
+    /** Remember a private place only when the user starts a persistent action, not on view. */
+    fun rememberPrivatePlace() {
+        val place = catalogPlace
+        if (place == null) {
+            spec?.takeIf { it.locationTitle.isNotBlank() }?.let(repository::rememberStopIfMissing)
+        } else {
+            repository.rememberStopIfMissing(place.toTripStop().toDestinationSpec(place.regionName, place.regionId))
+        }
+    }
+
+    companion object {
+        @VisibleForTesting
+        @Volatile internal var catalogSourceForTest: ((android.content.Context) -> CatalogRepository)? = null
+    }
 
     fun findTrip(id: String): ManualTrip? = tripRepository.findTrip(id)
 

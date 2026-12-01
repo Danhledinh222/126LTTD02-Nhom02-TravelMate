@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="btn_admin_open_create_user" type="id" />
+    <item name="et_admin_create_email" type="id" />
+    <item name="et_admin_create_password" type="id" />
+    <item name="et_admin_create_name" type="id" />
+    <item name="rb_admin_create_role_user" type="id" />
+    <item name="rb_admin_create_role_admin" type="id" />
+    <item name="cb_admin_create_email_verified" type="id" />
+    <item name="tv_admin_create_error" type="id" />
+    <item name="layout_admin_create_pending" type="id" />
+    <item name="layout_admin_create_result" type="id" />
+    <item name="tv_admin_created_uid" type="id" />
+    <item name="tv_admin_created_email" type="id" />
+    <item name="tv_admin_created_name" type="id" />
+    <item name="tv_admin_created_role" type="id" />
+    <item name="btn_admin_create_submit" type="id" />
+</resources>

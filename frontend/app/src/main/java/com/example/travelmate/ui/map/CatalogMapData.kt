@@ -1,6 +1,7 @@
 package com.example.travelmate.ui.map
 
 import com.example.travelmate.domain.model.CatalogPlace
+import com.example.travelmate.domain.model.StopCoordinates
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -20,12 +21,7 @@ internal object CatalogMapData {
         ids.map(String::trim).filter(String::isNotEmpty).distinct()
 
     fun hasValidCoordinates(latitude: Double?, longitude: Double?): Boolean =
-        latitude != null &&
-            longitude != null &&
-            latitude.isFinite() &&
-            longitude.isFinite() &&
-            latitude in -90.0..90.0 &&
-            longitude in -180.0..180.0
+        StopCoordinates.from(latitude, longitude) != null
 
     suspend fun load(
         ids: List<String>,

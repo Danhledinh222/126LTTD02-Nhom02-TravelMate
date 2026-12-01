@@ -118,7 +118,7 @@ class SavedWishlistInstrumentedTest {
             onView(withText(title)).check(matches(isDisplayed()))
             assertCount(section, 3)
             onView(withText(containsString("Cần kết nối mạng để tải 2 địa điểm đã lưu"))).check(matches(isDisplayed()))
-            assertShown(cached.name)
+            assertShown(cached.name, "Chưa có thông tin · ID: missing", "Chưa có thông tin · ID: recover")
             assertAbsent(missing.name, recovered.name, unrelated.name)
             scenario.onActivity { assertTrue(calls.isEmpty()) }
 
@@ -136,7 +136,8 @@ class SavedWishlistInstrumentedTest {
             onView(withText(containsString("Không tìm thấy 1 địa điểm đã lưu"))).check(matches(isDisplayed()))
             onView(withText(containsString("Không thể tải thông tin"))).check(doesNotExist())
             assertShown(cached.name, recovered.name, "Thử lại")
-            assertAbsent(missing.name, unrelated.name)
+            assertAbsent(missing.name, unrelated.name, "Chưa có thông tin · ID: recover")
+            assertShown("Chưa có thông tin · ID: missing")
             assertFavoritesUnchanged(destinations, ownerIds, otherDestinations)
             scenario.onActivity {
                 assertEquals(

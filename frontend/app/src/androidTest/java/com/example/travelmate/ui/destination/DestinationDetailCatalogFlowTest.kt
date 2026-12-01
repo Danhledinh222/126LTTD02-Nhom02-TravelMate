@@ -19,7 +19,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.travelmate.R
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.data.local.preferences.TripStore
-import com.example.travelmate.data.local.seed.DestinationCatalog
+import com.example.travelmate.data.remote.TravelMateApiClient
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicInteger
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
+import android.widget.TextView
 import com.example.travelmate.data.repository.CatalogRepository
 import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.model.CatalogPlace
@@ -46,23 +50,43 @@ class DestinationDetailCatalogFlowTest {
     private val place = CatalogPlace("my_khe", "Tên từ API", "Mô tả riêng từ API", "culture",
         "da_nang", "Vùng từ API", "VN", 20.75, 106.25, "", "")
 
-    // Seed only the process-local cache; these UI tests must not depend on a live API or Maps key.
-    @Suppress("UNCHECKED_CAST")
-    private val cache by lazy {
-        CatalogRepository::class.java.getDeclaredField("placeCache").apply { isAccessible = true }
-            .get(CatalogRepository.from(context)) as MutableMap<String, CatalogPlace>
-    }
-    private var previous: CatalogPlace? = null
-    private var seeded = false
+    @Volatile private var status = 200
+    @Volatile private var coordinates = place.latitude to place.longitude
+    private val requests = AtomicInteger()
+    private lateinit var catalog: CatalogRepository
 
-    @Before fun seedCache() {
+    @Before fun installCatalogTransport() {
         assumeFalse(trips.isFirebaseSessionActive())
-        previous = cache.put(place.id, place)
-        seeded = true
+        val transport = object : TravelMateApiClient.HttpTransport {
+            override fun execute(method: String, url: String, idToken: String, body: String?): TravelMateApiClient.ApiResponse {
+                check(method == "GET" && url == "https://example.org/api/places/${place.id}" && idToken.isEmpty())
+                requests.incrementAndGet()
+                val code = status
+                if (code == 0) throw java.io.IOException("Offline test transport")
+                val json = if (code == 200) JSONObject().apply {
+                    put("id", place.id)
+                    put("name", place.name)
+                    put("description", place.description)
+                    put("category", place.category)
+                    put("regionId", place.regionId)
+                    put("regionName", place.regionName)
+                    put("countryCode", place.countryCode)
+                    val (latitude, longitude) = coordinates
+                    put("latitude", latitude)
+                    put("longitude", longitude)
+                }.toString() else "{}"
+                return TravelMateApiClient.ApiResponse(code, json)
+            }
+
+            override fun executeMultipart(method: String, url: String, idToken: String,
+                file: TravelMateApiClient.MultipartFile, fields: Map<String, String>): Nothing = error("Unexpected upload")
+        }
+        catalog = CatalogRepository(context, TravelMateApiClient("https://example.org", transport))
+        DestinationDetailViewModel.catalogSourceForTest = { catalog }
     }
 
-    @After fun restoreCache() {
-        if (seeded) previous?.let { cache[place.id] = it } ?: cache.remove(place.id)
+    @After fun removeCatalogTransport() {
+        DestinationDetailViewModel.catalogSourceForTest = null
     }
 
     private fun detail() = ActivityScenario.launch<DestinationDetailActivity>(
@@ -91,10 +115,12 @@ class DestinationDetailCatalogFlowTest {
         val deadline = SystemClock.uptimeMillis() + 5_000L
         while (true) {
             try {
-                onView(withText(text)).check(matches(isDisplayed()))
+                onView(org.hamcrest.Matchers.allOf(withText(text), isDisplayed())).check(matches(isDisplayed()))
                 return
-            } catch (error: NoMatchingViewException) {
-                if (SystemClock.uptimeMillis() >= deadline) throw error
+            } catch (error: Throwable) {
+                if ((error !is NoMatchingViewException && error !is AssertionError) ||
+                    SystemClock.uptimeMillis() >= deadline
+                ) throw error
                 SystemClock.sleep(100)
             }
         }
@@ -105,8 +131,22 @@ class DestinationDetailCatalogFlowTest {
         onView(withText(text)).perform(click())
     }
 
-    private fun assertDetailLoaded() =
-        onView(withId(R.id.detail_title)).check(matches(withText(place.name)))
+    private fun assertDetailLoaded() {
+        val deadline = SystemClock.uptimeMillis() + 5_000L
+        while (true) {
+            try {
+                onView(org.hamcrest.Matchers.allOf(withId(R.id.detail_title), withText(place.name))).check(matches(isDisplayed()))
+                break
+            } catch (e: Throwable) {
+                if ((e !is NoMatchingViewException && e !is AssertionError) ||
+                    SystemClock.uptimeMillis() >= deadline
+                ) throw e
+                SystemClock.sleep(50)
+            }
+        }
+        onView(withId(R.id.detail_add)).check(matches(isDisplayed()))
+        onView(withText("Từ 250.000đ")).check(doesNotExist())
+    }
 
     @Test fun bothMapTargetsLaunchInternalMapWithOnlyCatalogIdAfterRecreation() {
         detail().use { scenario ->
@@ -127,15 +167,28 @@ class DestinationDetailCatalogFlowTest {
         }
     }
 
-    @Test fun invalidCatalogCoordinatesDisableBothMapTargets() {
-        cache[place.id] = place.copy(latitude = Double.NaN)
+    @Test fun invalidCatalogCoordinatesRejectPayloadAndShowError() {
+        coordinates = 95.0 to 200.0
         detail().use { scenario ->
-            assertDetailLoaded()
+            waitForText("Thông tin địa điểm từ máy chủ không hợp lệ.")
             scenario.onActivity { activity ->
-                for (target in listOf(R.id.detail_map, R.id.detail_location)) {
-                    assertFalse(activity.findViewById<View>(target).hasOnClickListeners())
-                    assertFalse(activity.findViewById<View>(target).performClick())
-                }
+                assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_scroll).visibility)
+                assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_bottom_action_bar).visibility)
+            }
+        }
+    }
+
+    @Test fun hiddenCatalogPlaceReturns404AndEvictsCache() {
+        detail().use {
+            assertDetailLoaded()
+            assertEquals(place.id, catalog.cachedPlace(place.id)?.id)
+        }
+        status = 404
+        detail().use { scenario ->
+            waitForText("Thử lại")
+            assertEquals(null, catalog.cachedPlace(place.id))
+            scenario.onActivity { activity ->
+                assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_scroll).visibility)
             }
         }
     }
@@ -150,7 +203,9 @@ class DestinationDetailCatalogFlowTest {
             captureLaunch { clickText("Tạo chuyến đi mới") }
         }
         assertEquals(ManualTripActivity::class.java.name, newTrip.component?.className)
-        cache.remove(place.id)
+        catalog.invalidateCache()
+        status = 404
+        lateinit var reopen: Intent
         ActivityScenario.launch<ManualTripActivity>(newTrip.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use { editor ->
             waitForText("  ${place.regionName}")
             editor.recreate()
@@ -166,10 +221,64 @@ class DestinationDetailCatalogFlowTest {
                 assertEquals(place.name, stop.title)
                 assertEquals(place.description, stop.description)
                 assertEquals("Văn hóa", stop.category)
-                val reopen = DestinationDetailActivity.tripIntent(context, draft, stop)
-                assertEquals(place.id, reopen.getStringExtra(DestinationDetailActivity.EXTRA_CATALOG_PLACE_ID))
-                assertFalse(reopen.hasExtra(DestinationCatalog.EXTRA_DESTINATION))
+                reopen = DestinationDetailActivity.tripIntent(context, draft, stop)
+                assertFalse(reopen.hasExtra(DestinationDetailActivity.EXTRA_CATALOG_PLACE_ID))
+                assertEquals(place.savedStateId, reopen.getStringExtra(DestinationDetailActivity.EXTRA_DESTINATION))
+                assertEquals(draft.id, reopen.getStringExtra(DestinationDetailActivity.EXTRA_CONTEXT_TRIP))
             }
+        }
+        val requestsBeforeReopen = requests.get()
+        ActivityScenario.launch<DestinationDetailActivity>(reopen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).use { reopened ->
+            reopened.onActivity { activity ->
+                assertEquals(place.name, activity.findViewById<TextView>(R.id.detail_title).text.toString())
+                assertEquals(place.description, activity.findViewById<TextView>(R.id.detail_description).text.toString())
+            }
+            assertEquals(requestsBeforeReopen, requests.get())
+        }
+    }
+
+    @Test fun reservedOriginCoordinatesDisableBothMapTargets() {
+        // The gateway accepts (0.0, 0.0), which detail treats as an absent coordinate pair.
+        coordinates = 0.0 to 0.0
+        detail().use { scenario ->
+            assertDetailLoaded()
+            scenario.onActivity { activity ->
+                for (target in listOf(R.id.detail_map, R.id.detail_location)) {
+                    assertFalse(activity.findViewById<View>(target).hasOnClickListeners())
+                    assertFalse(activity.findViewById<View>(target).performClick())
+                }
+            }
+        }
+    }
+
+    @Test fun offlinePublicDetailDoesNotSubstituteSavedStopSnapshot() {
+        val localStop = place.toTripStop().copy(description = "Saved stop snapshot only")
+        val start = TripDates.plus(TripDates.iso(Calendar.getInstance()), 2)
+        val trip = ManualTrip(
+            name = "Offline check ${localStop.id.take(8)}",
+            destinationId = "catalog:da_nang",
+            destinationName = place.regionName,
+            startDate = start,
+            endDate = TripDates.plus(start, 1),
+            budget = 2_000_000,
+            people = 1,
+            travelType = "Một mình",
+            interests = emptyList(),
+            pace = "Cân bằng",
+            stops = listOf(localStop)
+        )
+        assertTrue(trips.saveTrip(trip))
+        status = 0
+        try {
+            detail().use { scenario ->
+                waitForText("Không thể kết nối máy chủ TravelMate. Vui lòng kiểm tra mạng.")
+                scenario.onActivity { activity ->
+                    assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_scroll).visibility)
+                    assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_bottom_action_bar).visibility)
+                }
+            }
+        } finally {
+            trips.deleteTrip(trip.id)
         }
     }
 

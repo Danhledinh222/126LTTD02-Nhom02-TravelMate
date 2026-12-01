@@ -8,7 +8,7 @@
         <TextView android:id="@+id/explore_trend_meta" style="@style/ExploreDescription" android:layout_marginTop="5dp" android:textSize="11sp" />
         <TextView android:id="@+id/weather_explore_trend" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:importantForAccessibility="yes" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-            <TextView style="@style/ExploreText" android:layout_width="0dp" android:layout_weight="1" android:text="@string/other_rating" android:textSize="12sp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" />
+            <TextView android:id="@+id/explore_trend_category" style="@style/ExploreText" android:layout_width="0dp" android:layout_weight="1" android:textSize="12sp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" />
             <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/explore_trend_save" android:layout_width="48dp" android:layout_height="48dp" android:padding="14dp"
                 android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_heart" app:tint="@color/coral" />
         </LinearLayout>

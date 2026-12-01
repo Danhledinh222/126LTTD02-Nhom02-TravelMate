@@ -83,8 +83,7 @@ sealed class WeatherResult {
 }
 
 internal fun validWeatherCoordinates(latitude: Double?, longitude: Double?): Boolean =
-    latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite() &&
-        latitude in -90.0..90.0 && longitude in -180.0..180.0
+    StopCoordinates.from(latitude, longitude) != null
 
 internal fun weatherLocalDate(epochSeconds: Long, offsetSeconds: Int): String =
     dateFormat().format(Date((epochSeconds + offsetSeconds) * 1000L))

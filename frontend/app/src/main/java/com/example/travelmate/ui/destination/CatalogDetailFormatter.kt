@@ -6,10 +6,7 @@ import java.util.Locale
 
 internal object CatalogDetailFormatter {
     fun hasValidCoordinates(latitude: Double, longitude: Double): Boolean =
-        latitude.isFinite() &&
-            longitude.isFinite() &&
-            latitude in -90.0..90.0 &&
-            longitude in -180.0..180.0
+        com.example.travelmate.domain.model.StopCoordinates.from(latitude, longitude) != null
 
     fun formatCoordinates(latitude: Double, longitude: Double, decimals: Int = 4): String? {
         if (!hasValidCoordinates(latitude, longitude)) return null

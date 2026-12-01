@@ -3,10 +3,10 @@
     <TextView style="@style/auth_Title" android:textSize="32sp" android:text="@string/auth_login_title" />
     <TextView style="@style/auth_Subtitle" android:text="@string/auth_login_subtitle" />
     <TextView style="@style/auth_Label" android:text="@string/auth_label_email" android:labelFor="@id/auth_login_email" />
-    <androidx.appcompat.widget.AppCompatEditText android:id="@+id/auth_login_email" style="@style/auth_Input" android:text="minh@travelmate.demo" android:hint="@string/auth_hint_email" android:inputType="textEmailAddress" android:autofillHints="emailAddress" android:drawableStart="@drawable/auth_ic_mail" />
+    <androidx.appcompat.widget.AppCompatEditText android:id="@+id/auth_login_email" style="@style/auth_Input" android:hint="@string/auth_hint_email" android:inputType="textEmailAddress" android:autofillHints="emailAddress" android:drawableStart="@drawable/auth_ic_mail" />
     <TextView style="@style/auth_Label" android:text="@string/auth_label_password" android:labelFor="@id/auth_login_password" />
     <FrameLayout android:layout_width="match_parent" android:layout_height="56dp">
-        <androidx.appcompat.widget.AppCompatEditText android:id="@+id/auth_login_password" style="@style/auth_Input" android:text="TravelMate123" android:hint="@string/auth_hint_password" android:inputType="textPassword" android:autofillHints="password" android:imeOptions="actionDone" android:paddingEnd="56dp" android:drawableStart="@drawable/auth_ic_lock" />
+        <androidx.appcompat.widget.AppCompatEditText android:id="@+id/auth_login_password" style="@style/auth_Input" android:hint="@string/auth_hint_password" android:inputType="textPassword" android:autofillHints="password" android:imeOptions="actionDone" android:paddingEnd="56dp" android:drawableStart="@drawable/auth_ic_lock" />
         <ImageButton android:id="@+id/auth_login_toggle" style="@style/auth_Toggle" />
     </FrameLayout>
     <TextView android:id="@+id/auth_login_error" style="@style/auth_Error" />

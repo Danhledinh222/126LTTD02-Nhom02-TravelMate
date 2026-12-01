@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="detail_back_cd">Quay lại</string>
-    <string name="detail_region">MIỀN TRUNG · VIỆT NAM</string>
-    <string name="detail_rating">★ 4.9</string>
-    <string name="detail_price_label">Giá tham khảo</string>
     <string name="detail_add_trip">Thêm vào chuyến đi</string>
 </resources>

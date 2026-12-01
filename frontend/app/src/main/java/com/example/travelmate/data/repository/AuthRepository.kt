@@ -365,7 +365,7 @@ class AuthRepository internal constructor(
         ensureInitialized()
         val identity = currentIdentityInternal()
         identity is FirebaseSession.Identity.Online &&
-            identity.role.trim().equals(ADMIN_ROLE, ignoreCase = true)
+            identity.role == ADMIN_ROLE
     }
 
     fun isSignedIn(): Boolean = runOnIo {
@@ -769,7 +769,7 @@ class AuthRepository internal constructor(
     private fun normalize(email: String): String = email.trim().lowercase(Locale.ROOT)
 
     private fun normalizeRole(role: String?): String =
-        role?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_ROLE
+        if (role == ADMIN_ROLE) ADMIN_ROLE else DEFAULT_ROLE
 
     private fun isValidEmailFormat(email: String): Boolean {
         if (email.isBlank()) return false

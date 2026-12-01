@@ -28,18 +28,20 @@ import androidx.lifecycle.lifecycleScope
 import com.example.travelmate.R
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.data.repository.CatalogRepository
-import com.example.travelmate.data.repository.DestinationRepository
 import com.example.travelmate.data.repository.JournalRepository
 import com.example.travelmate.data.repository.TripHistoryData
 import com.example.travelmate.data.repository.TripMapData
 import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.model.CatalogPlace
+import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.domain.model.JournalEntry
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.validation.TripLifecycle
 import com.example.travelmate.ui.trip.plannedCostLabel
 import com.example.travelmate.ui.common.AppChoiceSheet
 import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.ui.destination.recordedPlace
+import com.example.travelmate.ui.destination.withRecordedPlace
 import com.example.travelmate.ui.journal.JournalImages
 import com.example.travelmate.ui.journal.TripJournalActivity
 import com.example.travelmate.ui.profile.ProfileUi
@@ -73,6 +75,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
     private var googleMap: GoogleMap? = null
     private var tripId: String? = null
     private var singlePlaceId: String? = null
+    private var singlePlaceSnapshot: DestinationSpec? = null
     private var catalogPlaceId: String? = null
     private var hasCatalogIdsExtra = false
     private var suppliedCatalogIds: List<String> = emptyList()
@@ -115,7 +118,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
 
     private fun scopeOk(): Boolean {
         if (isFinishing || isDestroyed) return false
-        if (tripId == null || routeLoader.isCurrent) return true
+        if (isCatalogMode || routeLoader.isCurrent) return true
         window.decorView.visibility = View.INVISIBLE
         finish()
         return false
@@ -150,6 +153,13 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         fun placeIntent(context: Context, placeId: String) =
             Intent(context, InteractiveMapActivity::class.java)
                 .putExtra(EXTRA_PLACE_ID, placeId)
+                .putExtra(EXTRA_SCOPE, TripRepository.from(context).storageScopeKey)
+
+        internal fun placeIntent(context: Context, spec: DestinationSpec, scope: String?) =
+            Intent(context, InteractiveMapActivity::class.java)
+                .putExtra(EXTRA_PLACE_ID, spec.id)
+                .putExtra(EXTRA_SCOPE, scope)
+                .withRecordedPlace(spec, scope)
 
         fun catalogPlaceIntent(context: Context, placeId: String) =
             Intent(context, InteractiveMapActivity::class.java)
@@ -177,12 +187,19 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         catalogRegionId = intent.getStringExtra(EXTRA_CATALOG_REGION_ID)?.trim()?.takeIf { it.isNotEmpty() }
 
         val scopeState = savedInstanceState ?: intent.extras
-        if (tripId != null && scopeState?.containsKey(EXTRA_SCOPE) == true &&
+        if (!isCatalogMode && scopeState?.containsKey(EXTRA_SCOPE) == true &&
             scopeState.getString(EXTRA_SCOPE) != routeLoader.scopeKey) {
             finish()
             return
         }
         if (!scopeOk()) return
+        if (intent.hasExtra(DestinationDetailActivity.EXTRA_STOP_SNAPSHOT)) {
+            singlePlaceSnapshot = intent.recordedPlace(singlePlaceId, routeLoader.scopeKey)
+            if (singlePlaceSnapshot == null) {
+                finish()
+                return
+            }
+        }
         trip = tripId?.let { routeLoader.trips.resolveTrip(it) }
         selectedDay = savedInstanceState?.getInt("day") ?: intent.getIntExtra(EXTRA_DAY, -1)
         selectedFilter = savedInstanceState?.getString("filter") ?: "ALL"
@@ -198,11 +215,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         pendingCameraFit = !restoredCamera
 
         buildLayout()
-        if (isCatalogMode) {
-            loadCatalogPlaces(forceRefresh = false, fitCamera = !restoredCamera)
-        } else {
-            refreshData(fitCamera = false)
-        }
+        if (!isCatalogMode) refreshData(fitCamera = false)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -225,9 +238,8 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         super.onResume()
         if (!::bottomCard.isInitialized) return
         if (isCatalogMode) {
-            if (!catalogLoading && allCatalogPlaces.isEmpty() && catalogError == null && !hasCatalogIdsExtra && catalogPlaceId == null) {
-                loadCatalogPlaces(forceRefresh = false, fitCamera = false)
-            }
+            // Revalidate public pins on opening and returning to the map; another admin device may have hidden them.
+            loadCatalogPlaces(fitCamera = catalogLoadGeneration == 0 && !restoredCamera)
             return
         }
         if (!scopeOk()) return
@@ -272,7 +284,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         outState.putBoolean("visited_only", visitedOnly)
         outState.putString("selected_key", selectedKey)
         outState.putString("pending_focus", pendingFocus)
-        if (tripId != null) outState.putString(EXTRA_SCOPE, routeLoader.scopeKey)
+        if (!isCatalogMode) outState.putString(EXTRA_SCOPE, routeLoader.scopeKey)
         outState.putBoolean("card_open", cardOpen)
         outState.putBoolean("explicit_selection", cardWasSelected)
         super.onSaveInstanceState(outState)
@@ -475,7 +487,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         refreshData(fitCamera = true)
     }
 
-    private fun loadCatalogPlaces(forceRefresh: Boolean, fitCamera: Boolean) {
+    private fun loadCatalogPlaces(fitCamera: Boolean) {
         val repository = CatalogRepository.from(this)
         val generation = ++catalogLoadGeneration
         catalogLoadJob?.cancel()
@@ -490,14 +502,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 refreshData(fitCamera = fitCamera)
                 return
             }
-            if (!forceRefresh) {
-                repository.cachedPlace(singleId)?.let { cached ->
-                    allCatalogPlaces = listOf(cached)
-                    catalogLoading = false
-                    refreshData(fitCamera = fitCamera)
-                    return
-                }
-            }
+            allCatalogPlaces = emptyList()
             catalogLoading = true
             refreshData(fitCamera = false)
             catalogLoadJob = lifecycleScope.launch {
@@ -506,7 +511,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                         ids = listOf(singleId),
                         cachedPlace = repository::cachedPlace,
                         fetchPlace = repository::place,
-                        forceRefresh = forceRefresh
+                        forceRefresh = true
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -529,15 +534,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 refreshData(fitCamera = fitCamera)
                 return
             }
-            if (!forceRefresh) {
-                val cachedAll = suppliedCatalogIds.mapNotNull { repository.cachedPlace(it) }
-                if (cachedAll.size == suppliedCatalogIds.size) {
-                    allCatalogPlaces = cachedAll
-                    catalogLoading = false
-                    refreshData(fitCamera = fitCamera)
-                    return
-                }
-            }
+            allCatalogPlaces = emptyList()
             catalogLoading = true
             refreshData(fitCamera = false)
             catalogLoadJob = lifecycleScope.launch {
@@ -546,7 +543,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                         ids = suppliedCatalogIds,
                         cachedPlace = repository::cachedPlace,
                         fetchPlace = repository::place,
-                        forceRefresh = forceRefresh
+                        forceRefresh = true
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -601,8 +598,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
         val id: String,
         val name: String,
         val category: String,
-        val rating: String,
-        val price: String,
+        val detail: String,
         val image: Int,
         val imageUrl: String? = null,
         val latLng: LatLng?,
@@ -653,8 +649,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                     id = entry.stop.id,
                     name = "${index + 1}. ${entry.stop.title}",
                     category = "Ngày ${entry.day + 1} · ${entry.stop.time} · ${if (entry.visited) "Đã tham quan" else "Kế hoạch"}",
-                    rating = "",
-                    price = entry.stop.plannedCostLabel(),
+                    detail = entry.stop.plannedCostLabel(),
                     image = entry.stop.image.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder,
                     imageUrl = entry.stop.imageUrl,
                     latLng = entry.point?.let { LatLng(it.latitude, it.longitude) },
@@ -664,18 +659,18 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 )
             }
             tripId != null -> emptyList()
-            singlePlaceId != null -> listOfNotNull(singlePlaceId?.let { DestinationRepository.from(this).getDestination(it) }?.let { spec ->
+            singlePlaceId != null -> listOfNotNull((singlePlaceSnapshot ?: singlePlaceId?.let(routeLoader.destinations::getDestination))?.let { spec ->
                 PlaceMarkerData(
                     key = spec.id,
                     id = spec.id,
                     name = spec.name,
                     category = spec.category,
-                    rating = spec.rating,
-                    price = spec.budget,
-                    image = spec.image,
-                    imageUrl = null,
-                    latLng = coordinates(spec.latitude, spec.longitude),
-                    locationQuery = "${spec.locationTitle.ifBlank { spec.name }}, ${spec.locationArea}"
+                    detail = spec.budget,
+                    image = spec.image.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder,
+                    imageUrl = spec.imageUrl,
+                    latLng = if (spec.hasExplicitCoordinates) coordinates(spec.latitude, spec.longitude) else null,
+                    locationQuery = listOf(spec.locationTitle.ifBlank { spec.name }, spec.locationArea)
+                        .filter { it.isNotBlank() }.joinToString(", ")
                 )
             })
             else -> {
@@ -690,8 +685,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                         id = place.id,
                         name = place.name,
                         category = CatalogMapData.placeMeta(place),
-                        rating = "",
-                        price = CatalogMapData.formatDistance(place.distanceKm).orEmpty(),
+                        detail = CatalogMapData.formatDistance(place.distanceKm).orEmpty(),
                         image = R.drawable.bg_place_placeholder,
                         imageUrl = place.imageUrl,
                         latLng = coordinates(place.latitude, place.longitude),
@@ -811,11 +805,9 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
             ui.addGap(info, 4)
             info.addView(ui.text(data.category, 11.5f, color = ProfileUi.MUTED))
         }
-        val rating = data.rating.toDoubleOrNull()?.let { "★ ${data.rating} · " }.orEmpty()
-        val highlight = "$rating${data.price}".trim()
-        if (highlight.isNotEmpty()) {
+        if (data.detail.isNotBlank()) {
             ui.addGap(info, 4)
-            info.addView(ui.text(highlight, 12f, true, ProfileUi.TEAL))
+            info.addView(ui.text(data.detail, 12f, true, ProfileUi.TEAL))
         }
         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         bottomCard.addView(row)
@@ -843,6 +835,9 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
             when {
                 route != null && currentTrip != null -> startActivity(DestinationDetailActivity.tripIntent(this, currentTrip, route.stop))
                 data.isCatalog -> startActivity(DestinationDetailActivity.catalogIntent(this, data.id))
+                singlePlaceSnapshot?.id == data.id -> startActivity(
+                    DestinationDetailActivity.snapshotIntent(this, requireNotNull(singlePlaceSnapshot), routeLoader.scopeKey)
+                )
                 else -> startActivity(DestinationDetailActivity.intent(this, data.id))
             }
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -867,7 +862,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
             partialRow.addView(ui.text(getString(R.string.home_catalog_retry), 11.5f, true, ProfileUi.TEAL).apply {
                 setPadding(ui.dp(10), ui.dp(6), ui.dp(4), ui.dp(6))
                 isFocusable = true
-                setOnClickListener { loadCatalogPlaces(forceRefresh = true, fitCamera = true) }
+                setOnClickListener { loadCatalogPlaces(fitCamera = true) }
             })
             bottomCard.addView(partialRow)
         }
@@ -945,7 +940,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
                     bottomCard.addView(ui.text(catalogError!!, 13f, color = ProfileUi.MUTED))
                     ui.addGap(bottomCard, 10)
                     bottomCard.addView(action(getString(R.string.home_catalog_retry), primary = true) {
-                        loadCatalogPlaces(forceRefresh = true, fitCamera = true)
+                        loadCatalogPlaces(fitCamera = true)
                     }, LinearLayout.LayoutParams(-1, -2))
                 }
                 else -> {
@@ -1105,6 +1100,7 @@ class InteractiveMapActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun directions(data: PlaceMarkerData) {
+        if (!scopeOk()) return
         val position = data.latLng
         if (data.routeStop != null) {
             if (scopeOk() && position != null) openExternalMap()

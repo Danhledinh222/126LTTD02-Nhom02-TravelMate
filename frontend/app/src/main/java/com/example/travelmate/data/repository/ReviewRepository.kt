@@ -53,9 +53,16 @@ class ReviewRepository(
                 toDomain(entity)?.let { entity.destinationId to it }
             }.toMap()
         }
-        return destinationRepository.allDestinationSpecs().mapNotNull { spec ->
-            byId[spec.id]?.let { spec to it }
-        }
+        return destinationRepository.recordedPlaces(byId.keys).map { it to byId.getValue(it.id) }
+    }
+
+    /** Unknown IDs cannot start a review, but recorded private state or a review is evidence even if details are gone. */
+    fun reviewPlace(id: String): DestinationSpec? {
+        if (id.isBlank()) return null
+        return destinationRepository.getDestination(id)
+            ?: destinationRepository.unavailablePlace(id).takeIf {
+                ownReview(id) != null || destinationRepository.isFavorite(id) || destinationRepository.isVisited(id)
+            }
     }
 
     private fun toDomain(entity: DestinationReviewEntity): DestinationReview? {
@@ -68,7 +75,7 @@ class ReviewRepository(
         }
         return DestinationReview(
             author = appContext.getString(R.string.review_you),
-            initials = "M",
+            initials = appContext.getString(R.string.review_you).take(1),
             stars = entity.stars,
             text = text,
             dateLabel = date,

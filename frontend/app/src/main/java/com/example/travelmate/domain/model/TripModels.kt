@@ -16,6 +16,11 @@ data class TripStop(
     val latitude: Double? = null,
     val longitude: Double? = null
 ) {
+    // Older custom stops were saved under custom_<occurrence id>, never under a title-derived place ID.
+    internal val stablePlaceId: String?
+        get() = placeId?.takeIf { it.isNotBlank() && it != "null" }
+            ?: id.takeIf { it.isNotBlank() }?.let { if (it.startsWith("custom_")) it else "custom_$it" }
+
     internal val snapshotCoordinates: StopCoordinates?
         get() = StopCoordinates.from(latitude, longitude)
 }

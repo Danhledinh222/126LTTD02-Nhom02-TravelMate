@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="review_sheet_intro">Chia sẻ cảm nhận sau khi bạn đã tham quan.</string>
-    <string name="review_you">Bạn · Đánh giá của bạn</string>
+    <string name="review_you">Bạn</string>
     <string name="review_local_date">Lưu trên thiết bị</string>
-    <string name="review_sample_third">Biển Mỹ Khê đẹp vào sáng sớm, đồ ăn hợp khẩu vị. Đà Nẵng là điểm đến mình muốn quay lại.</string>
-    <string name="review_sample_fourth">Cảnh biển rất đẹp nhưng một số nơi khá đông vào cuối tuần. Nên sắp xếp thời gian tham quan sớm hơn.</string>
     <string name="review_local_note">Đánh giá của bạn được lưu trên thiết bị này, chưa đồng bộ trực tuyến.</string>
     <string name="review_local_saved">Đã lưu đánh giá của bạn trên thiết bị.</string>
     <string name="review_edit_title">Chỉnh sửa đánh giá</string>
@@ -19,5 +17,5 @@
     <string name="review_rating_5">Rất hài lòng</string>
     <string name="review_positive_prompt">Điều mình thích nhất ở %1$s là </string>
     <string name="review_improve_prompt">Để trải nghiệm ở %1$s tốt hơn, mình mong </string>
-    <string name="review_sample_notice">Các đánh giá cộng đồng mang tính chất tham khảo.</string>
+    <string name="recorded_place_unavailable">Địa điểm đã ghi nhận (chưa có thông tin)</string>
 </resources>

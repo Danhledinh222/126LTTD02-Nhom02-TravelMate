@@ -69,10 +69,6 @@ object TripMapData {
 
     fun dayCount(trip: ManualTrip): Int = TripDates.days(trip.startDate, trip.endDate)
 
-    private fun stablePlaceId(stop: TripStop): String? = stop.placeId?.takeIf { it.isNotBlank() && it != "null" }
-        // Legacy custom stop details are explicitly saved under this deterministic local-place key.
-        ?: stop.id.takeIf { it.isNotBlank() }?.let { if (it.startsWith("custom_")) it else "custom_$it" }
-
     private fun verified(id: String, place: CatalogPlace?): Point? = place?.takeIf {
         it.id == id && TripDates.parse(it.verifiedOn) != null && it.sourceUrl.isNotBlank()
     }?.let { Point.from(it.latitude, it.longitude) }
@@ -83,7 +79,7 @@ object TripMapData {
     ) = Route(stops.map { row ->
         val snapshot = Point.from(row.stop.latitude, row.stop.longitude)
         if (snapshot != null) return@map row.copy(point = snapshot, source = Source.SNAPSHOT)
-        val stableId = stablePlaceId(row.stop) ?: return@map row
+        val stableId = row.stop.stablePlaceId ?: return@map row
         if (stableId.startsWith(CatalogPlace.SAVED_STATE_PREFIX)) {
             val id = stableId.removePrefix(CatalogPlace.SAVED_STATE_PREFIX).takeIf { it.isNotBlank() } ?: return@map row
             val point = verified(id, cached(id))

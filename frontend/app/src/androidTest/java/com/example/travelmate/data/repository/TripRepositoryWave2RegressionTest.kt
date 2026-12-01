@@ -8,7 +8,6 @@ import com.example.travelmate.R
 import com.example.travelmate.data.local.database.TravelMateDatabase
 import com.example.travelmate.data.local.entity.DeletedTripEntity
 import com.example.travelmate.data.local.preferences.LegacyPreferencesImporter
-import com.example.travelmate.data.local.seed.TripSamples
 import com.example.travelmate.data.mapper.RoomMappers
 import com.example.travelmate.data.remote.AuthGateway
 import com.example.travelmate.data.remote.FirebaseSession
@@ -57,8 +56,8 @@ class TripRepositoryWave2RegressionTest {
         for (identity in listOf(Identity.Guest, Identity.Demo("Demo"))) {
             session.switchTo(identity)
             val (trips, journals) = createScope(identity)
-            val sample = TripSamples.pastSamples.first()
-            val planningId = TripSamples.planningTrip.id
+            val sample = legacyIdTrip()
+            val planningId = "initial_planning_da_lat"
 
             assertTrue(trips.allIncludingDefaults().isEmpty())
             val dashboard = trips.dashboard("2026-09-01")
@@ -91,7 +90,7 @@ class TripRepositoryWave2RegressionTest {
     fun persistedTripWinsOverSampleIdAndLegacyTombstone() {
         session.switchTo(Identity.Guest)
         val (trips, journals, database) = createScope(Identity.Guest)
-        val trip = TripSamples.pastSamples.first().copy(
+        val trip = legacyIdTrip().copy(
             name = "My saved trip",
             startDate = "2025-05-01",
             endDate = "2025-05-03",
@@ -116,6 +115,12 @@ class TripRepositoryWave2RegressionTest {
         assertEquals(trip.endedOn, review.actualEnd)
         assertEquals(listOf(expense), review.expenses)
 
+        val rename = awaitResult { trips.renameTripAsync(trip.id, "Renamed", it) }
+        assertTrue(rename is RemoteOpResult.Success)
+        val renamed = requireNotNull(trips.resolveTrip(trip.id))
+        assertEquals(trip.stops, renamed.stops)
+        assertEquals(listOf("saved-stop"), TripHistoryData.review(renamed, trips, journals).visitedStops.map { it.id })
+
         assertEquals(RemoteOpResult.Success(Unit), awaitResult { trips.deleteTripAsync(trip.id, it) })
         assertNull(trips.resolveTrip(trip.id))
         assertTrue(trips.allIncludingDefaults().isEmpty())
@@ -126,7 +131,7 @@ class TripRepositoryWave2RegressionTest {
     fun firebaseUsesServerResultsAndDoesNotExposeGuestOrDemoRecords() {
         val (guest, _, guestDb) = createScope(Identity.Guest)
         val (demo, _, demoDb) = createScope(Identity.Demo("Demo"))
-        val sample = TripSamples.pastSamples.first()
+        val sample = legacyIdTrip()
         guestDb.tripDao().upsertTrip(RoomMappers.toEntity(context, sample.copy(name = "Guest trip"), 0L).first)
         demoDb.tripDao().upsertTrip(RoomMappers.toEntity(context, sample.copy(name = "Demo trip"), 0L).first)
 
@@ -201,9 +206,9 @@ class TripRepositoryWave2RegressionTest {
 
     @Test
     fun imagesUseNeutralFallbackButKeepPersistedStopImages() {
-        val sampleId = TripSamples.pastSamples.first().id
+        val sampleId = legacyIdTrip().id
         val noPhoto = stop("no-photo", imageName = "not_a_real_drawable")
-        val trip = TripSamples.pastSamples.first().copy(id = sampleId, stops = listOf(noPhoto))
+        val trip = legacyIdTrip().copy(id = sampleId, stops = listOf(noPhoto))
         val placeholder = R.drawable.bg_place_placeholder
         val savedDrawable = R.drawable.ic_calendar
 
@@ -256,6 +261,13 @@ class TripRepositoryWave2RegressionTest {
         request { result.complete(it) }
         return result.get(5, TimeUnit.SECONDS)
     }
+
+    // Keep the *historical keys* in the migration regression, not a dependency on a runtime example trip.
+    private fun legacyIdTrip() = ManualTrip(
+        id = "sample_hue_da_nang", name = "Saved itinerary", destinationId = "da_nang", destinationName = "My area",
+        startDate = "2025-05-01", endDate = "2025-05-03", budget = 12_000L, people = 1,
+        travelType = "", interests = emptyList(), pace = "", stops = listOf(stop("sample_hdn_1"))
+    )
 
     private fun stop(id: String, imageName: String? = null) =
         TripStop(id = id, title = "Saved stop", category = "Visit", image = 0, imageName = imageName)
