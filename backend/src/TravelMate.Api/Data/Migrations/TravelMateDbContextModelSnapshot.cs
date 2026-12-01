@@ -36,6 +36,9 @@ namespace TravelMate.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -69,6 +72,8 @@ namespace TravelMate.Api.Data.Migrations
                     b.HasKey("Uid");
 
                     b.HasIndex("Email");
+
+                    b.HasIndex("DeletedAt", "IsLocked");
 
                     b.ToTable("Users", (string)null);
                 });

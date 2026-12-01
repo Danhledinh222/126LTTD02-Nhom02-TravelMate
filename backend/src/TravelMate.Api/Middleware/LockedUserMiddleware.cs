@@ -13,22 +13,25 @@ public sealed class LockedUserMiddleware(RequestDelegate next)
         if (context.User.Identity?.IsAuthenticated == true)
         {
             var uid = context.User.TryGetUid();
-            if (!string.IsNullOrWhiteSpace(uid))
+            if (!string.IsNullOrWhiteSpace(uid) && uid.Length <= 128)
             {
-                var isLocked = await db.Users
+                var candidates = await db.WithExactUid(uid)
                     .AsNoTracking()
-                    .Where(u => u.Uid == uid)
-                    .Select(u => u.IsLocked)
-                    .FirstOrDefaultAsync(context.RequestAborted);
+                    .Select(u => new { u.Uid, u.IsLocked, u.DeletedAt })
+                    .ToListAsync(context.RequestAborted);
 
-                if (isLocked)
+                var user = candidates.SingleOrDefault(u => string.Equals(u.Uid, uid, StringComparison.Ordinal));
+                if (user is not null && (user.IsLocked || user.DeletedAt is not null))
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    context.Response.Headers.CacheControl = "no-store";
                     await context.Response.WriteAsJsonAsync(new ProblemDetails
                     {
                         Status = StatusCodes.Status403Forbidden,
-                        Title  = "Tài khoản bị khóa",
-                        Detail = "Tài khoản này đã bị quản trị viên khóa."
+                        Title  = user.DeletedAt is not null ? "Tài khoản đã bị xóa" : "Tài khoản bị khóa",
+                        Detail = user.DeletedAt is not null
+                            ? "Tài khoản này đã bị quản trị viên xóa."
+                            : "Tài khoản này đã bị quản trị viên khóa."
                     }, context.RequestAborted);
                     return;
                 }

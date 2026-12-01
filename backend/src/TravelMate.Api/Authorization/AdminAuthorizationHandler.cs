@@ -23,14 +23,15 @@ internal sealed class AdminAuthorizationHandler(TravelMateDbContext db)
             return;
 
         var cancellationToken = (context.Resource as HttpContext)?.RequestAborted ?? CancellationToken.None;
-        var user = await db.Users.AsNoTracking()
-            .Where(u => u.Uid == uid)
-            .Select(u => new { u.Uid, u.Role, u.IsLocked })
-            .SingleOrDefaultAsync(cancellationToken);
+        var candidates = await db.WithExactUid(uid)
+            .AsNoTracking()
+            .Select(u => new { u.Uid, u.Role, u.IsLocked, u.DeletedAt })
+            .ToListAsync(cancellationToken);
+
+        var user = candidates.SingleOrDefault(u => string.Equals(u.Uid, uid, StringComparison.Ordinal));
 
         // Compare the stored values, not token roles or SQL's case/padding rules for strings.
-        if (user is { IsLocked: false } &&
-            string.Equals(user.Uid, uid, StringComparison.Ordinal) &&
+        if (user is { IsLocked: false, DeletedAt: null } &&
             string.Equals(user.Role, "admin", StringComparison.Ordinal))
         {
             context.Succeed(requirement);
