@@ -40,12 +40,13 @@ public sealed class AuthService(
 
     public async Task<UserResponse> GetMeAsync(string uid, CancellationToken cancellationToken = default)
     {
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Uid == uid, cancellationToken)
+        var user = await FindExactUserAsync(uid, asNoTracking: true, cancellationToken)
                    ?? throw new AppServiceException(
                        StatusCodes.Status404NotFound,
                        "Chưa có hồ sơ",
                        "Tài khoản chưa được đồng bộ trên server. Hãy gọi POST /api/auth/login trước.");
 
+        EnsureNotBlocked(user);
         return ToUserResponse(user);
     }
 
@@ -71,14 +72,13 @@ public sealed class AuthService(
             ? ValidateOptionalAvatarUrl(request.AvatarUrl)
             : null;
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Uid == uid, cancellationToken)
+        var user = await FindExactUserAsync(uid, asNoTracking: false, cancellationToken)
                    ?? throw new AppServiceException(
                        StatusCodes.Status404NotFound,
                        "Chưa có hồ sơ",
                        "Tài khoản chưa được đồng bộ trên server. Hãy gọi POST /api/auth/login trước.");
 
-        if (user.IsLocked)
-            throw new AppServiceException(StatusCodes.Status403Forbidden, "Tài khoản bị khóa", "Tài khoản này đã bị quản trị viên khóa.");
+        EnsureNotBlocked(user);
 
         var previousAvatar = string.IsNullOrWhiteSpace(user.AvatarUrl) ? null : user.AvatarUrl.Trim();
         var nextAvatar     = previousAvatar;
@@ -111,7 +111,7 @@ public sealed class AuthService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            var exists = await db.Users.AsNoTracking().AnyAsync(u => u.Uid == uid, CancellationToken.None);
+            var exists = await FindExactUserAsync(uid, asNoTracking: true, CancellationToken.None) is not null;
             if (!exists)
                 throw new AppServiceException(StatusCodes.Status404NotFound, "Chưa có hồ sơ", "Không tìm thấy hồ sơ tài khoản.");
             throw new AppServiceException(StatusCodes.Status409Conflict, "Xung đột cập nhật", "Hồ sơ vừa được cập nhật đồng thời, vui lòng thử lại.");
@@ -153,7 +153,7 @@ public sealed class AuthService(
         if (trimmedEmail.Length > 256)
             throw new AppServiceException(StatusCodes.Status400BadRequest, "Email không hợp lệ", "Email vượt quá 256 ký tự.");
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Uid == uid, cancellationToken);
+        var user = await FindExactUserAsync(uid, asNoTracking: false, cancellationToken);
         if (user is null)
         {
             user = new AppUser
@@ -168,8 +168,7 @@ public sealed class AuthService(
         }
         else
         {
-            if (user.IsLocked)
-                throw new AppServiceException(StatusCodes.Status403Forbidden, "Tài khoản bị khóa", "Tài khoản này đã bị quản trị viên khóa.");
+            EnsureNotBlocked(user);
 
             user.Email = trimmedEmail;
             // Không ghi đè tên/ảnh/vị trí đã chỉnh sửa của người dùng; chỉ điền tên nếu dữ liệu cũ bị trống.
@@ -182,10 +181,32 @@ public sealed class AuthService(
         return user;
     }
 
+    private async Task<AppUser?> FindExactUserAsync(string uid, bool asNoTracking, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(uid) || uid.Length > 128)
+            return null;
+
+        var query = db.WithExactUid(uid);
+        if (asNoTracking)
+            query = query.AsNoTracking();
+
+        var candidates = await query.ToListAsync(cancellationToken);
+        return candidates.SingleOrDefault(u => string.Equals(u.Uid, uid, StringComparison.Ordinal));
+    }
+
+    private static void EnsureNotBlocked(AppUser user)
+    {
+        if (user.DeletedAt is not null)
+            throw new AppServiceException(StatusCodes.Status403Forbidden, "Tài khoản đã bị xóa", "Tài khoản này đã bị quản trị viên xóa.");
+        if (user.IsLocked)
+            throw new AppServiceException(StatusCodes.Status403Forbidden, "Tài khoản bị khóa", "Tài khoản này đã bị quản trị viên khóa.");
+    }
+
     private static DateTime NextUpdatedAt(DateTime previous)
     {
+        var previousUtc = DateTime.SpecifyKind(previous, DateTimeKind.Utc);
         var now = DateTime.UtcNow;
-        return now > previous ? now : previous.AddTicks(1);
+        return now > previousUtc ? now : previousUtc.AddTicks(1);
     }
 
     private static UserResponse ToUserResponse(AppUser user) =>

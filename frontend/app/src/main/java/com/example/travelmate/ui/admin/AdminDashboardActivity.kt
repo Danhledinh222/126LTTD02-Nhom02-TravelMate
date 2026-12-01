@@ -6,11 +6,18 @@ import android.widget.LinearLayout
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.widget.AppCompatButton
 import com.example.travelmate.R
+import com.example.travelmate.data.remote.AdminAccountRole
+import com.example.travelmate.data.remote.AdminManagedUser
+import com.example.travelmate.data.remote.AdminManagedUserPage
 import com.example.travelmate.data.remote.AdminOverview
 import com.example.travelmate.data.remote.AdminPlace
 import com.example.travelmate.data.remote.AdminPlaceDraft
 import com.example.travelmate.data.remote.AdminPlacePage
 import com.example.travelmate.data.remote.AdminPlaceVisibilityFilter
+import com.example.travelmate.data.remote.AdminUserProfileDraft
+import com.example.travelmate.data.remote.AdminUserRoleFilter
+import com.example.travelmate.data.remote.AdminUserStatus
+import com.example.travelmate.data.remote.AdminUserStatusFilter
 import com.example.travelmate.data.remote.CreatedAdminAccount
 import com.example.travelmate.data.remote.FirebaseSession
 import com.example.travelmate.data.remote.NewAdminAccount
@@ -73,6 +80,27 @@ class AdminDashboardActivity : VerifiedAdminActivity() {
             })
         })
         content.addView(card().apply {
+            addView(text(getString(R.string.admin_users_entry_title), 18f, bold = true))
+            addView(text(getString(R.string.admin_users_entry_desc), 14f, MUTED).apply {
+                setPadding(0, dp(4), 0, dp(12))
+            })
+            addView(AppCompatButton(this@AdminDashboardActivity).apply {
+                id = R.id.btn_admin_open_users
+                setText(R.string.admin_users_open_button)
+                isAllCaps = false
+                minHeight = dp(48)
+                setTextColor(android.graphics.Color.WHITE)
+                setBackgroundResource(R.drawable.bg_admin_button_primary)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                setOnClickListener {
+                    if (isAttachedToWindow && checkScope()) {
+                        startActivity(Intent(context, AdminUsersActivity::class.java))
+                    }
+                }
+            })
+        })
+        content.addView(card().apply {
             addView(text(getString(R.string.admin_create_user_entry_title), 18f, bold = true))
             addView(text(getString(R.string.admin_create_user_entry_desc), 14f, MUTED).apply {
                 setPadding(0, dp(4), 0, dp(12))
@@ -121,11 +149,28 @@ class AdminDashboardActivity : VerifiedAdminActivity() {
     )
 
     @VisibleForTesting
+    internal class UsersSource(
+        val list: suspend (
+            admin: FirebaseSession.Identity.Online,
+            query: String?,
+            role: AdminUserRoleFilter,
+            status: AdminUserStatusFilter,
+            page: Int,
+            pageSize: Int
+        ) -> AdminManagedUserPage = { _, _, _, _, _, _ -> error("Unexpected listUsers") },
+        val get: suspend (FirebaseSession.Identity.Online, String) -> AdminManagedUser = { _, _ -> error("Unexpected getUser") },
+        val updateProfile: suspend (FirebaseSession.Identity.Online, String, String, AdminUserProfileDraft) -> AdminManagedUser = { _, _, _, _ -> error("Unexpected updateUserProfile") },
+        val updateRole: suspend (FirebaseSession.Identity.Online, String, AdminAccountRole, Boolean, String) -> AdminManagedUser = { _, _, _, _, _ -> error("Unexpected updateUserRole") },
+        val updateStatus: suspend (FirebaseSession.Identity.Online, String, AdminUserStatus, String) -> AdminManagedUser = { _, _, _, _ -> error("Unexpected updateUserStatus") }
+    )
+
+    @VisibleForTesting
     internal class Source(
         val session: FirebaseSession,
         val overview: suspend (String) -> AdminOverview,
         val create: suspend (FirebaseSession.Identity.Online, NewAdminAccount) -> CreatedAdminAccount = { _, _ -> error("Unexpected create") },
-        val places: PlacesSource? = null
+        val places: PlacesSource? = null,
+        val users: UsersSource? = null
     )
 
     companion object {

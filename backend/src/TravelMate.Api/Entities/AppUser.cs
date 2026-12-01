@@ -15,6 +15,12 @@ public class AppUser
     /// <summary>Trạng thái khóa tài khoản bởi quản trị viên.</summary>
     public bool IsLocked { get; set; }
 
+    /// <summary>Thời điểm xóa mềm (UTC). Giữ nguyên hồ sơ và dữ liệu liên quan.</summary>
+    public DateTime? DeletedAt { get; set; }
+
+    internal bool IsBlocked => IsLocked || DeletedAt.HasValue;
+    internal bool IsActiveAdmin => !IsBlocked && Role == "admin";
+
     /// <summary>Vị trí / địa điểm hiển thị trên hồ sơ người dùng.</summary>
     public string? Location { get; set; }
 
