@@ -72,8 +72,10 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Chỉ đăng ký tổng quan, tạo tài khoản và quản lý địa điểm qua máy chủ. -->
+        <!-- Chỉ đăng ký tổng quan, quản lý tài khoản và quản lý địa điểm qua máy chủ. -->
         <activity android:name=".ui.admin.AdminDashboardActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminUsersActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminUserDetailActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminCreateUserActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminPlacesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminPlaceFormActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

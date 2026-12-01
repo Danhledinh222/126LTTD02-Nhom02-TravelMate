@@ -820,4 +820,405 @@ class AdminGatewayTest {
         page: Int = 1,
         pageSize: Int = 20
     ) = """{"items":[${placeBody()}],"page":$page,"pageSize":$pageSize,"hasMore":$hasMore}"""
+
+    @Test fun listUsersEncodesFiltersParsesLegacyRolesAndRetriesGetAfter401() = runBlocking {
+        val f = Fixture().apply {
+            expectedMethod = "GET"
+            expectedUrl = "https://api.example.org/api/admin/users?q=Nguy%E1%BB%85n+An&role=admin&status=deleted&page=2&pageSize=15"
+            handle = {
+                if (sentTokens.last() == "initial") {
+                    TravelMateApiClient.ApiResponse(401, "")
+                } else {
+                    TravelMateApiClient.ApiResponse(200, managedUserPageBody(hasMore = true, page = 2, pageSize = 15))
+                }
+            }
+        }
+        val page = f.gateway.listUsers(
+            admin = f.identity,
+            query = " Nguyễn An ",
+            role = AdminUserRoleFilter.ADMIN,
+            status = AdminUserStatusFilter.DELETED,
+            page = 2,
+            pageSize = 15
+        )
+        assertEquals(2, page.page)
+        assertEquals(15, page.pageSize)
+        assertTrue(page.hasMore)
+        assertEquals(1, page.items.size)
+        val user = page.items.single()
+        assertEquals("uid-target", user.uid)
+        assertEquals("target@example.org", user.email)
+        assertEquals("Target User", user.name)
+        assertEquals("Đà Nẵng", user.location)
+        assertEquals("LEGACY_ROLE", user.role)
+        assertEquals(AdminUserStatus.DELETED, user.status)
+        assertEquals("2026-12-01T08:00:00.0000000Z", user.version)
+        assertEquals(listOf(false, true), f.auth.refreshes)
+        assertEquals(listOf("initial", "refreshed"), f.sentTokens)
+    }
+
+    @Test fun getUserEncodesSpecialUidRoutesExactQueryFallbackAndMaps404() = runBlocking {
+        val specialUid = "uid:alpha+1@test"
+        val f = Fixture().apply {
+            expectedMethod = "GET"
+            expectedUrl = "https://api.example.org/api/admin/users/uid%3Aalpha%2B1%40test"
+            response = TravelMateApiClient.ApiResponse(200, managedUserBody(uid = specialUid, location = null))
+        }
+        val user = f.gateway.getUser(f.identity, specialUid)
+        assertEquals(specialUid, user.uid)
+        assertNull(user.location)
+
+        f.response = TravelMateApiClient.ApiResponse(404, """{"detail":"secret-uid"}""")
+        val notFound = failure<AdminUserApiException> { f.gateway.getUser(f.identity, specialUid) }
+        assertEquals(404, notFound.statusCode)
+        assertEquals(AdminUserErrorReason.NOT_FOUND, notFound.reason)
+        assertFalse(notFound.message.orEmpty().contains("secret-uid"))
+
+        val exactCases = listOf(
+            "a/b" to "a%2Fb",
+            "a\\b" to "a%5Cb",
+            ".." to "..",
+            "by-uid" to "by-uid",
+            "uid%2F1" to "uid%252F1",
+            "uid-space " to "uid-space+"
+        )
+        for ((uid, encoded) in exactCases) {
+            val fGet = Fixture().apply {
+                expectedMethod = "GET"
+                expectedUrl = "https://api.example.org/api/admin/users/by-uid/exact?uid=$encoded"
+                response = TravelMateApiClient.ApiResponse(200, managedUserBody(uid = uid, location = null))
+            }
+            assertEquals(uid, fGet.gateway.getUser(fGet.identity, uid).uid)
+
+            val fRole = Fixture().apply {
+                expectedMethod = "PUT"
+                expectedUrl = "https://api.example.org/api/admin/users/by-uid/exact/role?uid=$encoded"
+                response = TravelMateApiClient.ApiResponse(200, managedUserBody(uid = uid, role = "admin", version = "v2"))
+            }
+            assertEquals("admin", fRole.gateway.updateUserRole(fRole.identity, uid, AdminAccountRole.ADMIN, true, "v1").role)
+
+            val fStatus = Fixture().apply {
+                expectedMethod = "PUT"
+                expectedUrl = "https://api.example.org/api/admin/users/by-uid/exact/status?uid=$encoded"
+                response = TravelMateApiClient.ApiResponse(200, managedUserBody(uid = uid, status = "locked", version = "v3"))
+            }
+            assertEquals(AdminUserStatus.LOCKED, fStatus.gateway.updateUserStatus(fStatus.identity, uid, AdminUserStatus.LOCKED, "v2").status)
+        }
+
+        for (badUid in listOf("", "   ", "bad\nuid", "x".repeat(129))) {
+            val bad = failure<AdminUserApiException> { f.gateway.getUser(f.identity, badUid) }
+            assertEquals(400, bad.statusCode)
+            assertEquals(AdminUserErrorReason.VALIDATION, bad.reason)
+        }
+    }
+
+    @Test fun updateUserProfileRoleAndStatusSendExactPayloads() = runBlocking {
+        val fProfile = Fixture().apply {
+            expectedMethod = "PUT"
+            expectedUrl = "https://api.example.org/api/admin/users/uid-target"
+            response = TravelMateApiClient.ApiResponse(200, managedUserBody(name = "Renamed", location = null, version = "v2"))
+        }
+        val updatedProfile = fProfile.gateway.updateUserProfile(
+            admin = fProfile.identity,
+            uid = "uid-target",
+            version = "v1",
+            draft = AdminUserProfileDraft(" Renamed ", "  ")
+        )
+        assertEquals("Renamed", updatedProfile.name)
+        assertNull(updatedProfile.location)
+        val profileBody = JSONObject(fProfile.capturedBody!!)
+        assertEquals(setOf("name", "location", "version"), profileBody.keys().asSequence().toSet())
+        assertEquals("Renamed", profileBody.getString("name"))
+        assertTrue(profileBody.isNull("location"))
+        assertEquals("v1", profileBody.getString("version"))
+
+        val fRole = Fixture().apply {
+            expectedMethod = "PUT"
+            expectedUrl = "https://api.example.org/api/admin/users/uid-target/role"
+            response = TravelMateApiClient.ApiResponse(200, managedUserBody(role = "admin", version = "v3"))
+        }
+        val promoted = fRole.gateway.updateUserRole(
+            admin = fRole.identity,
+            uid = "uid-target",
+            role = AdminAccountRole.ADMIN,
+            confirmAdmin = true,
+            version = "v2"
+        )
+        assertEquals("admin", promoted.role)
+        val roleBody = JSONObject(fRole.capturedBody!!)
+        assertEquals(setOf("role", "confirmAdmin", "version"), roleBody.keys().asSequence().toSet())
+        assertEquals("admin", roleBody.getString("role"))
+        assertTrue(roleBody.getBoolean("confirmAdmin"))
+        assertEquals("v2", roleBody.getString("version"))
+
+        val fStatus = Fixture().apply {
+            expectedMethod = "PUT"
+            expectedUrl = "https://api.example.org/api/admin/users/uid-target/status"
+            response = TravelMateApiClient.ApiResponse(200, managedUserBody(status = "locked", version = "v4"))
+        }
+        val locked = fStatus.gateway.updateUserStatus(
+            admin = fStatus.identity,
+            uid = "uid-target",
+            status = AdminUserStatus.LOCKED,
+            version = "v3"
+        )
+        assertEquals(AdminUserStatus.LOCKED, locked.status)
+        val statusBody = JSONObject(fStatus.capturedBody!!)
+        assertEquals(setOf("status", "version"), statusBody.keys().asSequence().toSet())
+        assertEquals("locked", statusBody.getString("status"))
+        assertEquals("v3", statusBody.getString("version"))
+    }
+
+    @Test fun managedUserEndpointsRejectMalformedOversizedAndMismatchedPayloads(): Unit = runBlocking {
+        val valid = managedUserBody()
+        val invalidUsers = listOf(
+            "",
+            "[]",
+            "{}",
+            "$valid trailing",
+            valid.replace("\"uid\"", "uid"),
+            JSONObject(valid).put("uid", "different-uid").toString(),
+            JSONObject(valid).put("uid", "").toString(),
+            JSONObject(valid).put("email", "   ").toString(),
+            JSONObject(valid).put("name", "").toString(),
+            JSONObject(valid).put("status", "archived").toString(),
+            JSONObject(valid).put("version", "").toString(),
+            JSONObject(valid).put("location", "x".repeat(201)).toString(),
+            valid + " ".repeat(AdminGateway.MAX_USER_RESPONSE_CHARS)
+        )
+        for (body in invalidUsers) {
+            val f = Fixture().apply {
+                expectedMethod = "GET"
+                expectedUrl = "https://api.example.org/api/admin/users/uid-target"
+                response = TravelMateApiClient.ApiResponse(200, body)
+            }
+            failure<IOException> { f.gateway.getUser(f.identity, "uid-target") }
+        }
+
+        val validPage = managedUserPageBody()
+        val invalidPages = listOf(
+            "",
+            "[]",
+            "$validPage trailing",
+            JSONObject(validPage).put("page", 2).toString(),
+            JSONObject(validPage).put("pageSize", 10).toString(),
+            """{"items":[$valid,$valid],"page":1,"pageSize":20,"hasMore":false}""",
+            """{"items":[$valid],"page":1,"pageSize":101,"hasMore":false}""",
+            validPage.replace(""""hasMore":false""", """"hasMore":"false""""),
+            validPage + " ".repeat(AdminGateway.MAX_USERS_PAGE_RESPONSE_CHARS)
+        )
+        for (body in invalidPages) {
+            val f = Fixture().apply {
+                expectedMethod = "GET"
+                expectedUrl = "https://api.example.org/api/admin/users?role=all&status=all&page=1&pageSize=20"
+                response = TravelMateApiClient.ApiResponse(200, body)
+            }
+            failure<IOException> { f.gateway.listUsers(f.identity) }
+        }
+
+        val wrongStatus = Fixture().apply {
+            expectedMethod = "PUT"
+            expectedUrl = "https://api.example.org/api/admin/users/uid-target/status"
+            response = TravelMateApiClient.ApiResponse(201, managedUserBody(status = "locked"))
+        }
+        failure<IOException> { wrongStatus.gateway.updateUserStatus(wrongStatus.identity, "uid-target", AdminUserStatus.LOCKED, "v1") }
+    }
+
+    @Test fun managedUserMutationsMapConflictCodesSanitizeDetailsAndNeverReplayAfter401() = runBlocking {
+        val cases = listOf(
+            Triple(400, """{"detail":"secret-400"}""", AdminUserErrorReason.VALIDATION),
+            Triple(422, """{"detail":"secret-422"}""", AdminUserErrorReason.VALIDATION),
+            Triple(404, """{"detail":"secret-404"}""", AdminUserErrorReason.NOT_FOUND),
+            Triple(409, """{"code":"admin_user_version_conflict","detail":"secret-ver"}""", AdminUserErrorReason.VERSION_CONFLICT),
+            Triple(409, """{"code":"admin_user_self_protected","detail":"secret-self"}""", AdminUserErrorReason.SELF_PROTECTED),
+            Triple(409, """{"code":"admin_user_last_admin","detail":"secret-last"}""", AdminUserErrorReason.LAST_ADMIN),
+            Triple(409, """{"code":"admin_user_state_conflict","detail":"secret-state"}""", AdminUserErrorReason.STATE_CONFLICT),
+            Triple(409, """{"code":"unknown_code","detail":"secret-unk"}""", AdminUserErrorReason.UNAVAILABLE),
+            Triple(409, "raw-secret", AdminUserErrorReason.UNAVAILABLE),
+            Triple(503, "secret-503".repeat(4000), AdminUserErrorReason.UNAVAILABLE)
+        )
+        for ((status, body, expectedReason) in cases) {
+            val f = Fixture().apply {
+                expectedMethod = "PUT"
+                expectedUrl = "https://api.example.org/api/admin/users/uid-target/status"
+                response = TravelMateApiClient.ApiResponse(status, body)
+            }
+            val error = failure<AdminUserApiException> {
+                f.gateway.updateUserStatus(f.identity, "uid-target", AdminUserStatus.LOCKED, "v1")
+            }
+            assertEquals(status, error.statusCode)
+            assertEquals(expectedReason, error.reason)
+            assertFalse(error.message.orEmpty().contains("secret"))
+            assertEquals(listOf(false), f.auth.refreshes)
+            assertEquals(listOf("initial"), f.sentTokens)
+        }
+
+        for (status in listOf(401, 403)) {
+            val f = Fixture().apply {
+                expectedMethod = "PUT"
+                expectedUrl = "https://api.example.org/api/admin/users/uid-target/role"
+                response = TravelMateApiClient.ApiResponse(status, "secret-auth".repeat(4000))
+            }
+            val error = failure<AdminRejectedException> {
+                f.gateway.updateUserRole(f.identity, "uid-target", AdminAccountRole.USER, false, "v1")
+            }
+            assertEquals(status, error.statusCode)
+            assertFalse(error.message.orEmpty().contains("secret-auth"))
+            assertEquals(listOf(false), f.auth.refreshes)
+            assertEquals(listOf("initial"), f.sentTokens)
+        }
+    }
+
+    @Test fun managedUserEndpointsRequireExactAdminSessionBeforeAndAfterTransport() = runBlocking {
+        val f = Fixture().apply {
+            expectedMethod = "PUT"
+            expectedUrl = "https://api.example.org/api/admin/users/uid-target"
+            response = TravelMateApiClient.ApiResponse(200, managedUserBody())
+        }
+        f.session.switchTo(f.identity.copy())
+        failure<AdminSessionException> { f.gateway.listUsers(f.identity) }
+        failure<AdminSessionException> { f.gateway.getUser(f.identity, "uid-target") }
+        failure<AdminSessionException> { f.gateway.updateUserProfile(f.identity, "uid-target", "v1", AdminUserProfileDraft("Name", null)) }
+        failure<AdminSessionException> { f.gateway.updateUserRole(f.identity, "uid-target", AdminAccountRole.USER, false, "v1") }
+        failure<AdminSessionException> { f.gateway.updateUserStatus(f.identity, "uid-target", AdminUserStatus.LOCKED, "v1") }
+
+        val regular = f.identity.copy(role = "user")
+        f.session.switchTo(regular)
+        failure<AdminSessionException> { f.gateway.listUsers(regular) }
+        assertTrue(f.auth.refreshes.isEmpty())
+        assertTrue(f.sentTokens.isEmpty())
+
+        f.session.switchTo(f.identity)
+        f.handle = {
+            f.session.switchTo(f.identity.copy())
+            TravelMateApiClient.ApiResponse(200, managedUserBody())
+        }
+        failure<AdminSessionException> {
+            f.gateway.updateUserProfile(f.identity, "uid-target", "v1", AdminUserProfileDraft("Name", null))
+        }
+        assertEquals(listOf("initial"), f.sentTokens)
+    }
+
+    @Test fun loopbackManagedUserMutationsDoNotReplayAfter401OrFollowRedirect() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val profileCalls = AtomicInteger()
+        val roleCalls = AtomicInteger()
+        val statusCalls = AtomicInteger()
+        val redirects = AtomicInteger()
+
+        server.createContext("/api/admin/users") { exchange ->
+            exchange.requestBody.use { it.readBytes() }
+            val path = exchange.requestURI.path
+            val status = when {
+                exchange.requestMethod == "PUT" && path == "/api/admin/users/uid-target" ->
+                    if (profileCalls.incrementAndGet() == 1) 401 else 307
+                exchange.requestMethod == "PUT" && path == "/api/admin/users/uid-target/role" ->
+                    if (roleCalls.incrementAndGet() == 1) 401 else 307
+                exchange.requestMethod == "PUT" && path == "/api/admin/users/uid-target/status" ->
+                    if (statusCalls.incrementAndGet() == 1) 401 else 307
+                else -> 500
+            }
+            exchange.responseHeaders.set("Location", "/redirected")
+            exchange.sendResponseHeaders(status, -1)
+            exchange.close()
+        }
+        server.createContext("/redirected") { exchange ->
+            redirects.incrementAndGet()
+            exchange.sendResponseHeaders(500, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val fixture = Fixture()
+            val gateway = AdminGateway(TravelMateApiClient("http://127.0.0.1:${server.address.port}"), fixture.session)
+
+            assertEquals(401, failure<AdminRejectedException> {
+                gateway.updateUserProfile(fixture.identity, "uid-target", "v1", AdminUserProfileDraft("Name", "Da Nang"))
+            }.statusCode)
+            assertEquals(1, profileCalls.get())
+            failure<AdminUserApiException> {
+                gateway.updateUserProfile(fixture.identity, "uid-target", "v1", AdminUserProfileDraft("Name", "Da Nang"))
+            }
+            assertEquals(2, profileCalls.get())
+
+            assertEquals(401, failure<AdminRejectedException> {
+                gateway.updateUserRole(fixture.identity, "uid-target", AdminAccountRole.ADMIN, true, "v1")
+            }.statusCode)
+            assertEquals(1, roleCalls.get())
+            failure<AdminUserApiException> {
+                gateway.updateUserRole(fixture.identity, "uid-target", AdminAccountRole.ADMIN, true, "v1")
+            }
+            assertEquals(2, roleCalls.get())
+
+            assertEquals(401, failure<AdminRejectedException> {
+                gateway.updateUserStatus(fixture.identity, "uid-target", AdminUserStatus.DELETED, "v1")
+            }.statusCode)
+            assertEquals(1, statusCalls.get())
+            failure<AdminUserApiException> {
+                gateway.updateUserStatus(fixture.identity, "uid-target", AdminUserStatus.DELETED, "v1")
+            }
+            assertEquals(2, statusCalls.get())
+
+            assertEquals(0, redirects.get())
+            assertTrue(fixture.auth.refreshes.all { !it })
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun userProfileDraftValidationEnforcesNameAndLocationBounds() {
+        val valid = AdminUserProfileDraft.validate("  Nguyễn Văn A  ", "  Đà Nẵng  ")
+        assertEquals(AdminUserProfileValidationResult.Valid(AdminUserProfileDraft("Nguyễn Văn A", "Đà Nẵng")), valid)
+
+        val validNullLocation = AdminUserProfileDraft.validate("A".repeat(150), "   ")
+        assertEquals(AdminUserProfileValidationResult.Valid(AdminUserProfileDraft("A".repeat(150), null)), validNullLocation)
+
+        val validMaxLocation = AdminUserProfileDraft.validate("User", "B".repeat(200))
+        assertEquals(AdminUserProfileValidationResult.Valid(AdminUserProfileDraft("User", "B".repeat(200))), validMaxLocation)
+
+        assertEquals(
+            AdminUserProfileValidationResult.Invalid(AdminUserProfileValidationError.INVALID_NAME),
+            AdminUserProfileDraft.validate("   ", null)
+        )
+        assertEquals(
+            AdminUserProfileValidationResult.Invalid(AdminUserProfileValidationError.INVALID_NAME),
+            AdminUserProfileDraft.validate("A".repeat(151), null)
+        )
+        assertEquals(
+            AdminUserProfileValidationResult.Invalid(AdminUserProfileValidationError.INVALID_NAME),
+            AdminUserProfileDraft.validate("Bad\nName", null)
+        )
+        assertEquals(
+            AdminUserProfileValidationResult.Invalid(AdminUserProfileValidationError.INVALID_LOCATION),
+            AdminUserProfileDraft.validate("Valid", "B".repeat(201))
+        )
+        assertEquals(
+            AdminUserProfileValidationResult.Invalid(AdminUserProfileValidationError.INVALID_LOCATION),
+            AdminUserProfileDraft.validate("Valid", "Bad\u0000Loc")
+        )
+    }
+
+    private fun managedUserBody(
+        uid: String = "uid-target",
+        email: String = "target@example.org",
+        name: String = "Target User",
+        location: String? = "Đà Nẵng",
+        role: String = "LEGACY_ROLE",
+        status: String = "deleted",
+        version: String = "2026-12-01T08:00:00.0000000Z"
+    ): String = JSONObject().apply {
+        put("uid", uid)
+        put("email", email)
+        put("name", name)
+        put("location", location ?: JSONObject.NULL)
+        put("role", role)
+        put("status", status)
+        put("version", version)
+    }.toString()
+
+    private fun managedUserPageBody(
+        hasMore: Boolean = false,
+        page: Int = 1,
+        pageSize: Int = 20
+    ) = """{"items":[${managedUserBody()}],"page":$page,"pageSize":$pageSize,"hasMore":$hasMore}"""
 }

@@ -445,6 +445,104 @@ class AdminPlaceApiException internal constructor(
     val reason: AdminPlaceErrorReason
 ) : IOException(reason.defaultMessage)
 
+/** Trạng thái tài khoản người dùng được quản lý bởi quản trị viên (/api/admin/users). */
+enum class AdminUserStatus(val wireValue: String) {
+    ACTIVE("active"),
+    LOCKED("locked"),
+    DELETED("deleted");
+
+    companion object {
+        fun fromWire(value: String): AdminUserStatus? = entries.firstOrNull { it.wireValue == value }
+    }
+}
+
+/** Bộ lọc vai trò khi liệt kê tài khoản quản trị. */
+enum class AdminUserRoleFilter(val wireValue: String) {
+    ALL("all"),
+    USER("user"),
+    ADMIN("admin")
+}
+
+/** Bộ lọc trạng thái khi liệt kê tài khoản quản trị. */
+enum class AdminUserStatusFilter(val wireValue: String) {
+    ALL("all"),
+    ACTIVE("active"),
+    LOCKED("locked"),
+    DELETED("deleted")
+}
+
+/** Hồ sơ tài khoản thật từ máy chủ (/api/admin/users). */
+data class AdminManagedUser(
+    val uid: String,
+    val email: String,
+    val name: String,
+    val location: String?,
+    val role: String,
+    val status: AdminUserStatus,
+    val version: String
+)
+
+/** Trang danh sách tài khoản quản trị từ backend. */
+data class AdminManagedUserPage(
+    val items: List<AdminManagedUser>,
+    val page: Int,
+    val pageSize: Int,
+    val hasMore: Boolean
+)
+
+/** Kết quả kiểm tra đầu vào biểu mẫu cập nhật hồ sơ tài khoản phía client. */
+enum class AdminUserProfileValidationError {
+    INVALID_NAME,
+    INVALID_LOCATION
+}
+
+sealed interface AdminUserProfileValidationResult {
+    data class Valid(val draft: AdminUserProfileDraft) : AdminUserProfileValidationResult
+    data class Invalid(val error: AdminUserProfileValidationError) : AdminUserProfileValidationResult
+}
+
+/** Dữ liệu cập nhật hồ sơ SQL của tài khoản (không thay đổi email/UID/mật khẩu Firebase). */
+data class AdminUserProfileDraft(
+    val name: String,
+    val location: String?
+) {
+    companion object {
+        private const val MAX_NAME_LENGTH = 150
+        private const val MAX_LOCATION_LENGTH = 200
+
+        fun validate(name: String, location: String?): AdminUserProfileValidationResult {
+            val trimmedName = name.trim()
+            if (trimmedName.isEmpty() || trimmedName.length > MAX_NAME_LENGTH || trimmedName.any { it.isISOControl() }) {
+                return AdminUserProfileValidationResult.Invalid(AdminUserProfileValidationError.INVALID_NAME)
+            }
+            val trimmedLocation = location?.trim()?.takeIf { it.isNotEmpty() }
+            if (trimmedLocation != null &&
+                (trimmedLocation.length > MAX_LOCATION_LENGTH || trimmedLocation.any { it.isISOControl() })
+            ) {
+                return AdminUserProfileValidationResult.Invalid(AdminUserProfileValidationError.INVALID_LOCATION)
+            }
+            return AdminUserProfileValidationResult.Valid(AdminUserProfileDraft(trimmedName, trimmedLocation))
+        }
+    }
+}
+
+/** Mã nguyên nhân đã được làm sạch cho các thao tác quản lý tài khoản. */
+enum class AdminUserErrorReason(val defaultMessage: String) {
+    VALIDATION("Thông tin cập nhật tài khoản không hợp lệ. Vui lòng kiểm tra lại."),
+    NOT_FOUND("Không tìm thấy tài khoản trên máy chủ."),
+    VERSION_CONFLICT("Tài khoản đã được thay đổi ở phiên khác. Vui lòng tải lại bản mới nhất."),
+    SELF_PROTECTED("Không thể tự thay đổi vai trò, khóa hoặc xóa chính tài khoản đang đăng nhập."),
+    LAST_ADMIN("Không thể khóa, xóa hoặc hạ quyền quản trị viên đang hoạt động cuối cùng."),
+    STATE_CONFLICT("Thao tác không hợp lệ với trạng thái hiện tại của tài khoản."),
+    UNAVAILABLE("Dịch vụ quản lý tài khoản tạm thời không khả dụng. Vui lòng thử lại sau.")
+}
+
+/** Lỗi nghiệp vụ hoặc dịch vụ đã được làm sạch khi gọi API quản lý tài khoản. */
+class AdminUserApiException internal constructor(
+    val statusCode: Int,
+    val reason: AdminUserErrorReason
+) : IOException(reason.defaultMessage)
+
 /** Backend từ chối phiên xác thực (401) hoặc quyền quản trị (403). */
 class AdminRejectedException internal constructor(val statusCode: Int) : IOException(
     if (statusCode == 401) "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
@@ -470,6 +568,7 @@ class AdminGateway internal constructor(
     private enum class ErrorMode {
         OVERVIEW,
         CREATE_USER,
+        MANAGED_USER,
         PLACE
     }
 
@@ -510,6 +609,158 @@ class AdminGateway internal constructor(
         } finally {
             account.clearPassword()
         }
+    }
+
+    /** Truy vấn danh sách tài khoản quản trị có tìm kiếm, lọc vai trò, trạng thái và phân trang. */
+    @Throws(IOException::class)
+    internal suspend fun listUsers(
+        admin: FirebaseSession.Identity.Online,
+        query: String? = null,
+        role: AdminUserRoleFilter = AdminUserRoleFilter.ALL,
+        status: AdminUserStatusFilter = AdminUserStatusFilter.ALL,
+        page: Int = 1,
+        pageSize: Int = 20
+    ): AdminManagedUserPage {
+        if (page !in 1..MAX_PAGE || pageSize !in 1..MAX_PAGE_SIZE) {
+            throw AdminUserApiException(400, AdminUserErrorReason.VALIDATION)
+        }
+        val normalizedQuery = query?.trim()?.takeIf { it.isNotEmpty() }
+        if (normalizedQuery != null &&
+            (normalizedQuery.length > MAX_USER_QUERY_LENGTH || hasDisallowedControlChars(normalizedQuery))
+        ) {
+            throw AdminUserApiException(400, AdminUserErrorReason.VALIDATION)
+        }
+        val params = buildList {
+            normalizedQuery?.let { add("q=${encodeQuery(it)}") }
+            add("role=${role.wireValue}")
+            add("status=${status.wireValue}")
+            add("page=$page")
+            add("pageSize=$pageSize")
+        }.joinToString("&")
+        return request(
+            expectedUid = admin.uid,
+            expectedIdentity = admin,
+            requireAdminRole = true,
+            method = "GET",
+            path = "$PATH_ADMIN_USERS?$params",
+            maxResponseChars = MAX_USERS_PAGE_RESPONSE_CHARS,
+            successStatus = 200,
+            errorMode = ErrorMode.MANAGED_USER,
+            parse = { raw -> parseAdminManagedUserPage(raw)?.takeIf { it.page == page && it.pageSize == pageSize } }
+        )
+    }
+
+    /** Lấy chi tiết một tài khoản quản trị theo đúng Firebase UID. */
+    @Throws(IOException::class)
+    internal suspend fun getUser(
+        admin: FirebaseSession.Identity.Online,
+        uid: String
+    ): AdminManagedUser {
+        val validUid = requireValidUserUid(uid)
+        return request(
+            expectedUid = admin.uid,
+            expectedIdentity = admin,
+            requireAdminRole = true,
+            method = "GET",
+            path = adminUserPath(validUid),
+            maxResponseChars = MAX_USER_RESPONSE_CHARS,
+            successStatus = 200,
+            errorMode = ErrorMode.MANAGED_USER,
+            parse = { raw -> parseAdminManagedUser(raw)?.takeIf { it.uid == validUid } }
+        )
+    }
+
+    /** Cập nhật thông tin hồ sơ SQL (tên hiển thị, địa điểm) kèm khóa phiên bản lạc quan. */
+    @Throws(IOException::class)
+    internal suspend fun updateUserProfile(
+        admin: FirebaseSession.Identity.Online,
+        uid: String,
+        version: String,
+        draft: AdminUserProfileDraft
+    ): AdminManagedUser {
+        val validUid = requireValidUserUid(uid)
+        val normalizedVersion = requireValidUserVersion(version)
+        val validated = (AdminUserProfileDraft.validate(draft.name, draft.location)
+            as? AdminUserProfileValidationResult.Valid)?.draft
+            ?: throw AdminUserApiException(400, AdminUserErrorReason.VALIDATION)
+        return request(
+            expectedUid = admin.uid,
+            expectedIdentity = admin,
+            requireAdminRole = true,
+            method = "PUT",
+            path = adminUserPath(validUid),
+            maxResponseChars = MAX_USER_RESPONSE_CHARS,
+            successStatus = 200,
+            errorMode = ErrorMode.MANAGED_USER,
+            bodyProvider = {
+                JSONObject().apply {
+                    put("name", validated.name)
+                    put("location", validated.location ?: JSONObject.NULL)
+                    put("version", normalizedVersion)
+                }
+            },
+            parse = { raw -> parseAdminManagedUser(raw)?.takeIf { it.uid == validUid } }
+        )
+    }
+
+    /** Cập nhật vai trò tài khoản (user/admin) kèm xác nhận nâng quyền admin và kiểm soát phiên bản. */
+    @Throws(IOException::class)
+    internal suspend fun updateUserRole(
+        admin: FirebaseSession.Identity.Online,
+        uid: String,
+        role: AdminAccountRole,
+        confirmAdmin: Boolean,
+        version: String
+    ): AdminManagedUser {
+        val validUid = requireValidUserUid(uid)
+        val normalizedVersion = requireValidUserVersion(version)
+        return request(
+            expectedUid = admin.uid,
+            expectedIdentity = admin,
+            requireAdminRole = true,
+            method = "PUT",
+            path = adminUserPath(validUid, "/role"),
+            maxResponseChars = MAX_USER_RESPONSE_CHARS,
+            successStatus = 200,
+            errorMode = ErrorMode.MANAGED_USER,
+            bodyProvider = {
+                JSONObject().apply {
+                    put("role", role.wireValue)
+                    put("confirmAdmin", confirmAdmin)
+                    put("version", normalizedVersion)
+                }
+            },
+            parse = { raw -> parseAdminManagedUser(raw)?.takeIf { it.uid == validUid && it.role == role.wireValue } }
+        )
+    }
+
+    /** Cập nhật trạng thái tài khoản (active/locked/deleted) kèm kiểm soát phiên bản. */
+    @Throws(IOException::class)
+    internal suspend fun updateUserStatus(
+        admin: FirebaseSession.Identity.Online,
+        uid: String,
+        status: AdminUserStatus,
+        version: String
+    ): AdminManagedUser {
+        val validUid = requireValidUserUid(uid)
+        val normalizedVersion = requireValidUserVersion(version)
+        return request(
+            expectedUid = admin.uid,
+            expectedIdentity = admin,
+            requireAdminRole = true,
+            method = "PUT",
+            path = adminUserPath(validUid, "/status"),
+            maxResponseChars = MAX_USER_RESPONSE_CHARS,
+            successStatus = 200,
+            errorMode = ErrorMode.MANAGED_USER,
+            bodyProvider = {
+                JSONObject().apply {
+                    put("status", status.wireValue)
+                    put("version", normalizedVersion)
+                }
+            },
+            parse = { raw -> parseAdminManagedUser(raw)?.takeIf { it.uid == validUid && it.status == status } }
+        )
     }
 
     /** Truy vấn danh sách địa điểm quản trị có lọc từ khóa, danh mục, khu vực, trạng thái hiển thị và phân trang. */
@@ -697,6 +948,7 @@ class AdminGateway internal constructor(
             401, 403 -> throw AdminRejectedException(response.statusCode)
             404 -> when (errorMode) {
                 ErrorMode.PLACE -> throw AdminPlaceApiException(404, AdminPlaceErrorReason.NOT_FOUND)
+                ErrorMode.MANAGED_USER -> throw AdminUserApiException(404, AdminUserErrorReason.NOT_FOUND)
                 ErrorMode.CREATE_USER -> throw AdminAccountCreateException(AdminAccountCreateErrorReason.UNAVAILABLE)
                 ErrorMode.OVERVIEW -> throw IOException("Không thể tải dữ liệu quản trị từ máy chủ. Vui lòng thử lại.")
             }
@@ -711,16 +963,30 @@ class AdminGateway internal constructor(
                     }
                     throw AdminPlaceApiException(409, reason)
                 }
+                ErrorMode.MANAGED_USER -> {
+                    val code = withContext(ioDispatcher) { parseProblemCode(response.body) }
+                    requireCurrent(session, expectedIdentity)
+                    val reason = when (code) {
+                        PROBLEM_CODE_USER_VERSION_CONFLICT -> AdminUserErrorReason.VERSION_CONFLICT
+                        PROBLEM_CODE_USER_SELF_PROTECTED -> AdminUserErrorReason.SELF_PROTECTED
+                        PROBLEM_CODE_USER_LAST_ADMIN -> AdminUserErrorReason.LAST_ADMIN
+                        PROBLEM_CODE_USER_STATE_CONFLICT -> AdminUserErrorReason.STATE_CONFLICT
+                        else -> AdminUserErrorReason.UNAVAILABLE
+                    }
+                    throw AdminUserApiException(409, reason)
+                }
                 ErrorMode.CREATE_USER -> throw AdminAccountCreateException(AdminAccountCreateErrorReason.DUPLICATE_EMAIL)
                 ErrorMode.OVERVIEW -> throw IOException("Không thể tải dữ liệu quản trị từ máy chủ. Vui lòng thử lại.")
             }
             400, 422 -> when (errorMode) {
                 ErrorMode.PLACE -> throw AdminPlaceApiException(response.statusCode, AdminPlaceErrorReason.VALIDATION)
+                ErrorMode.MANAGED_USER -> throw AdminUserApiException(response.statusCode, AdminUserErrorReason.VALIDATION)
                 ErrorMode.CREATE_USER -> throw AdminAccountCreateException(AdminAccountCreateErrorReason.VALIDATION)
                 ErrorMode.OVERVIEW -> throw IOException("Không thể tải dữ liệu quản trị từ máy chủ. Vui lòng thử lại.")
             }
             else -> when (errorMode) {
                 ErrorMode.PLACE -> throw AdminPlaceApiException(response.statusCode, AdminPlaceErrorReason.UNAVAILABLE)
+                ErrorMode.MANAGED_USER -> throw AdminUserApiException(response.statusCode, AdminUserErrorReason.UNAVAILABLE)
                 ErrorMode.CREATE_USER -> {
                     val problem = if (response.statusCode == 503) parseObject(response.body) else null
                     val reference = (problem?.opt("recoveryId") as? String)?.takeIf {
@@ -810,6 +1076,52 @@ class AdminGateway internal constructor(
         return trimmed
     }
 
+    private fun requireValidUserUid(uid: String): String {
+        if (uid.isBlank() || uid.length > MAX_UID_LENGTH || hasDisallowedControlChars(uid)) {
+            throw AdminUserApiException(400, AdminUserErrorReason.VALIDATION)
+        }
+        return uid
+    }
+
+    private fun adminUserPath(uid: String, suffix: String = ""): String {
+        val needsExactQuery = uid == "." || uid == ".." ||
+            '/' in uid || '\\' in uid || '%' in uid ||
+            uid != uid.trim() || uid.equals("by-uid", ignoreCase = true)
+        return if (needsExactQuery) {
+            "$PATH_ADMIN_USERS/by-uid/exact$suffix?uid=${encodeQuery(uid)}"
+        } else {
+            "$PATH_ADMIN_USERS/${encodePathSegment(uid)}$suffix"
+        }
+    }
+
+    private fun requireValidUserVersion(version: String): String {
+        val trimmed = version.trim()
+        if (trimmed.isEmpty() || trimmed.length > MAX_VERSION_LENGTH || hasDisallowedControlChars(trimmed)) {
+            throw AdminUserApiException(400, AdminUserErrorReason.VALIDATION)
+        }
+        return trimmed
+    }
+
+    private fun encodePathSegment(segment: String): String {
+        val bytes = segment.toByteArray(Charsets.UTF_8)
+        val encoded = StringBuilder(bytes.size)
+        for (byte in bytes) {
+            val code = byte.toInt() and 0xFF
+            val isUnreserved = (code in 'A'.code..'Z'.code) ||
+                (code in 'a'.code..'z'.code) ||
+                (code in '0'.code..'9'.code) ||
+                code == '-'.code || code == '.'.code || code == '_'.code || code == '~'.code
+            if (isUnreserved) {
+                encoded.append(code.toChar())
+            } else {
+                encoded.append('%')
+                encoded.append(HEX_DIGITS[code ushr 4])
+                encoded.append(HEX_DIGITS[code and 0x0F])
+            }
+        }
+        return encoded.toString()
+    }
+
     private fun buildPlacePayload(
         draft: AdminPlaceDraft,
         includeId: Boolean,
@@ -884,6 +1196,63 @@ class AdminGateway internal constructor(
             email = email,
             name = name,
             role = requested.role
+        )
+    }
+
+    internal fun parseAdminManagedUserPage(body: String): AdminManagedUserPage? {
+        val root = AdminPlaceJson.parse(body) ?: return null
+        val itemsArray = root.optJSONArray("items") ?: return null
+        if (itemsArray.length() > MAX_PAGE_SIZE) return null
+        val page = root.readPositiveInt("page") ?: return null
+        val pageSize = root.readPositiveInt("pageSize")?.takeIf { it <= MAX_PAGE_SIZE } ?: return null
+        val hasMore = root.opt("hasMore") as? Boolean ?: return null
+        if (itemsArray.length() > pageSize) return null
+        val uids = HashSet<String>()
+        val items = buildList(itemsArray.length()) {
+            for (index in 0 until itemsArray.length()) {
+                val obj = itemsArray.optJSONObject(index) ?: return null
+                val user = parseAdminManagedUserObject(obj) ?: return null
+                if (!uids.add(user.uid)) return null
+                add(user)
+            }
+        }
+        return AdminManagedUserPage(
+            items = items,
+            page = page,
+            pageSize = pageSize,
+            hasMore = hasMore
+        )
+    }
+
+    internal fun parseAdminManagedUser(body: String): AdminManagedUser? {
+        val root = AdminPlaceJson.parse(body) ?: return null
+        return parseAdminManagedUserObject(root)
+    }
+
+    private fun parseAdminManagedUserObject(obj: JSONObject): AdminManagedUser? {
+        val uid = (obj.opt("uid") as? String)?.takeIf {
+            it.isNotBlank() && it.length <= MAX_UID_LENGTH && !hasDisallowedControlChars(it)
+        } ?: return null
+        val email = obj.readRequiredString("email", MAX_EMAIL_LENGTH) ?: return null
+        val name = obj.readRequiredString("name", MAX_USER_NAME_LENGTH) ?: return null
+        val location = when (val result = obj.readOptionalString("location", MAX_USER_LOCATION_LENGTH)) {
+            OptionalString.Invalid -> return null
+            is OptionalString.Valid -> result.value
+        }
+        val role = (obj.opt("role") as? String)?.takeIf {
+            it.length <= MAX_USER_ROLE_LENGTH && !hasDisallowedControlChars(it)
+        } ?: return null
+        val statusWire = obj.readRequiredString("status", MAX_USER_STATUS_LENGTH) ?: return null
+        val status = AdminUserStatus.fromWire(statusWire) ?: return null
+        val version = obj.readRequiredString("version", MAX_VERSION_LENGTH) ?: return null
+        return AdminManagedUser(
+            uid = uid,
+            email = email,
+            name = name,
+            location = location,
+            role = role,
+            status = status,
+            version = version
         )
     }
 
@@ -1056,10 +1425,18 @@ class AdminGateway internal constructor(
         const val PATH_ADMIN_PLACES = "/api/admin/places"
         internal const val MAX_OVERVIEW_RESPONSE_CHARS = 32_768
         internal const val MAX_CREATE_USER_RESPONSE_CHARS = 8_192
+        internal const val MAX_USER_RESPONSE_CHARS = 16_384
+        internal const val MAX_USERS_PAGE_RESPONSE_CHARS = 262_144
         internal const val MAX_PLACE_RESPONSE_CHARS = 32_768
         internal const val MAX_PLACES_PAGE_RESPONSE_CHARS = 262_144
         private const val MAX_CATEGORIES = 256
         private const val MAX_UID_LENGTH = 128
+        private const val MAX_EMAIL_LENGTH = 256
+        private const val MAX_USER_NAME_LENGTH = 150
+        private const val MAX_USER_LOCATION_LENGTH = 200
+        private const val MAX_USER_ROLE_LENGTH = 64
+        private const val MAX_USER_STATUS_LENGTH = 16
+        private const val MAX_USER_QUERY_LENGTH = 200
         private const val MAX_PAGE = 1000
         private const val MAX_PAGE_SIZE = 100
         private const val MAX_PLACE_ID_LENGTH = 120
@@ -1076,7 +1453,12 @@ class AdminGateway internal constructor(
         private const val MAX_PROBLEM_CODE_LENGTH = 64
         private const val PROBLEM_CODE_PLACE_ID_CONFLICT = "place_id_conflict"
         private const val PROBLEM_CODE_PLACE_VERSION_CONFLICT = "place_version_conflict"
+        private const val PROBLEM_CODE_USER_VERSION_CONFLICT = "admin_user_version_conflict"
+        private const val PROBLEM_CODE_USER_SELF_PROTECTED = "admin_user_self_protected"
+        private const val PROBLEM_CODE_USER_LAST_ADMIN = "admin_user_last_admin"
+        private const val PROBLEM_CODE_USER_STATE_CONFLICT = "admin_user_state_conflict"
         private const val ROLE_ADMIN = "admin"
+        private const val HEX_DIGITS = "0123456789ABCDEF"
         private val CATEGORY_CODE = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
         fun from(context: Context): AdminGateway {
