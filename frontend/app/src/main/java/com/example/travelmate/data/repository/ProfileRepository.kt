@@ -226,7 +226,7 @@ class ProfileRepository internal constructor(
 
     /**
      * Lưu hồ sơ:
-     * - Phiên khách / demo: lưu cục bộ vào Room như cũ.
+     * - Phiên demo (debug): lưu cục bộ vào Room.
      * - Phiên Firebase: tải ảnh đại diện mới lên Cloudinary (nếu là ảnh cục bộ), gọi PUT /api/auth/me rồi phản chiếu Room.
      */
     fun saveProfileAsync(
@@ -611,7 +611,7 @@ class ProfileRepository internal constructor(
         )
         val accountKey = authRepository.currentFirebaseUid()
             ?: authRepository.currentEmail()
-            ?: GUEST_ACCOUNT_KEY
+            ?: SIGNED_OUT_ACCOUNT_KEY
         if (isScopeCurrent()) block(accountKey) else unavailable
     }
 
@@ -634,8 +634,8 @@ class ProfileRepository internal constructor(
     companion object {
         val INTERESTS = setOf("beach", "nature", "food", "culture")
         val NOTIFICATIONS = setOf("trip_reminders", "itinerary_updates", "recommendations")
-        private const val GUEST_ACCOUNT_KEY = "guest"
-        private const val DEFAULT_NAME = "Khách du lịch"
+        private const val SIGNED_OUT_ACCOUNT_KEY = "signed_out"
+        private const val DEFAULT_NAME = "Bạn đồng hành"
         private const val DEFAULT_LOCALE = "vi"
         private val mainHandler = Handler(Looper.getMainLooper())
         private val fallbackNetworkExecutor: ExecutorService by lazy {

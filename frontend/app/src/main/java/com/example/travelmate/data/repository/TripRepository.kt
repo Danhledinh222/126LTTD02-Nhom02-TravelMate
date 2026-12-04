@@ -33,7 +33,7 @@ import java.util.concurrent.Executors
 /**
  * Nguồn dữ liệu chính của chuyến đi, điểm dừng và chi phí.
  * - Phiên Firebase: máy chủ ASP.NET Core là nguồn chân lý duy nhất; Room theo từng UID chỉ lưu bản sao đã đồng bộ.
- * - Phiên Khách / Demo: đọc và ghi hoàn toàn trên Room theo phạm vi phiên, không tự chèn dữ liệu mẫu.
+ * - Phiên Demo (debug): đọc và ghi hoàn toàn trên Room theo phạm vi phiên, không tự chèn dữ liệu mẫu.
  */
 class TripRepository internal constructor(
     context: Context,
@@ -119,7 +119,9 @@ class TripRepository internal constructor(
     fun isFirebaseSessionActive(): Boolean = currentFirebaseUid() != null
 
     internal fun isScopeCurrent(): Boolean {
-        val identity = activeSession()?.activeIdentity() ?: FirebaseSession.Identity.SignedOut
+        val session = activeSession()
+        if (session == null && scopeKey == null) return true
+        val identity = session?.activeIdentity() ?: FirebaseSession.Identity.SignedOut
         return TripScope.matches(scopeKey, identity)
     }
 
@@ -412,7 +414,7 @@ class TripRepository internal constructor(
         }
     }
 
-    /** Xác nhận tham quan cục bộ (Khách / Demo). Phiên Firebase dùng [recordVisitAsync]. */
+    /** Xác nhận tham quan cục bộ (Demo debug). Phiên Firebase dùng [recordVisitAsync]. */
     fun recordVisit(tripId: String, stopId: String, visitDate: String, expense: ExpenseItem? = null) {
         if (!isScopeCurrent()) return
         if (isFirebaseSessionActive() && expense != null) return

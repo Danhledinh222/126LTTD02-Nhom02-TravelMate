@@ -3,7 +3,7 @@ package com.example.travelmate.data.local.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/** Hồ sơ cá nhân và tùy chọn cục bộ theo từng tài khoản hoặc chế độ khách. */
+/** Hồ sơ cá nhân và tùy chọn cục bộ theo từng tài khoản. */
 @Entity(tableName = "user_profiles")
 data class UserProfileEntity(
     @PrimaryKey val accountKey: String,

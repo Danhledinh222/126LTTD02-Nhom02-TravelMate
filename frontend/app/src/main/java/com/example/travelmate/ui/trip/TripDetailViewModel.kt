@@ -18,14 +18,14 @@ class TripDetailViewModel(application: Application) : AndroidViewModel(applicati
     /** Trả về true nếu đang dùng phiên Firebase (cần các thao tác async). */
     val isFirebase: Boolean get() = repository.isFirebaseSessionActive()
 
-    /** Đọc từ Room (không gọi mạng) – dùng cho cả Firebase và khách. */
+    /** Đọc từ Room (không gọi mạng) – dùng cho mọi phiên đã đăng nhập. */
     fun findTrip(tripId: String): ManualTrip? = repository.findTrip(tripId)
 
     fun expenses(tripId: String) = repository.expenses(tripId)
 
     fun visitedIds(tripId: String) = repository.visitedIds(tripId)
 
-    // ─── Phiên Khách / Demo – ghi đồng bộ ─────────────────────────────────────
+    // ─── Phiên Demo debug – ghi đồng bộ ─────────────────────────────────────
 
     fun saveTrip(trip: ManualTrip): Boolean = repository.saveTrip(trip)
 
