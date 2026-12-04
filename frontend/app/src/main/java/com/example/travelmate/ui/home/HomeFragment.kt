@@ -1,6 +1,10 @@
 package com.example.travelmate.ui.home
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -27,7 +31,9 @@ import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.CatalogRegion
 import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.ui.common.BaseFragment
+import com.example.travelmate.ui.common.TabNav
 import com.example.travelmate.ui.destination.DestinationDetailActivity
+import com.example.travelmate.ui.explore.DiscoveryActivity
 import com.example.travelmate.ui.map.InlineGoogleMapView
 import com.example.travelmate.ui.map.InteractiveMapActivity
 import com.example.travelmate.ui.weather.WeatherUi
@@ -39,6 +45,7 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Màn hình Home sử dụng dữ liệu danh mục thật từ backend và vị trí foreground khi người dùng chọn. */
 class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::inflate) {
@@ -46,20 +53,22 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
     private val interestLabels = intArrayOf(R.string.beach, R.string.nature, R.string.food, R.string.culture)
     private val interestViews = intArrayOf(R.id.category_beach, R.id.category_nature, R.id.category_food, R.id.category_culture)
     private val interestIcons = intArrayOf(R.id.category_beach_icon, R.id.category_nature_icon, R.id.category_food_icon, R.id.category_culture_icon)
+    private var consentDialog: AlertDialog? = null
     private var regionDialog: AlertDialog? = null
     private var interestDialog: AlertDialog? = null
+    private var settingsDialog: AlertDialog? = null
     private var loadingRegions = false
 
     private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
-            viewModel.startNearby()
-        } else {
-            viewModel.loadCatalog(useLocation = false, hint = R.string.home_location_denied)
-        }
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onPermissionResult(granted, shouldShowLocationRationale())
+    }
+
+    private val locationSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.onLocationSettingsResult()
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -76,12 +85,17 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
 
     override fun onResume() {
         super.onResume()
+        viewModel.onHomeResumed()
+        showLocationConsent()
         viewModel.refresh()
     }
 
-    override fun onStop() {
-        viewModel.stopNearbyRequest()
-        super.onStop()
+    override fun onPause() {
+        viewModel.onHomePaused()
+        // Hide rather than cancel the consent window on lifecycle transitions; the choice is still pending.
+        consentDialog?.dismiss()
+        consentDialog = null
+        super.onPause()
     }
 
     override fun onDestroyView() {
@@ -89,6 +103,8 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
         regionDialog = null
         interestDialog?.dismiss()
         interestDialog = null
+        settingsDialog?.dismiss()
+        settingsDialog = null
         super.onDestroyView()
     }
 
@@ -119,17 +135,14 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
     }
 
     private fun configureInteractions() {
-        find<View>(R.id.btn_use_my_location).setOnClickListener { requestNearbyPlaces() }
         find<View>(R.id.btn_choose_region).setOnClickListener { showRegionPicker() }
 
         interestViews.forEachIndexed { index, id ->
-            find<View>(id).setOnClickListener {
-                hideKeyboard()
-                val text = find<AppCompatEditText>(R.id.search_input).text?.toString().orEmpty()
-                viewModel.toggleInterest(index, text)
-            }
+            find<View>(id).setOnClickListener { openCategory(index) }
         }
-        find<View>(R.id.filter_button).setOnClickListener { showInterestPicker() }
+        find<View>(R.id.filter_button).setOnClickListener {
+            openCatalogSearch(find<AppCompatEditText>(R.id.search_input).text?.toString().orEmpty(), openFilters = true)
+        }
         find<View>(R.id.choose_interests).setOnClickListener { showInterestPicker() }
 
         find<View>(R.id.favorite_button).setOnClickListener {
@@ -140,8 +153,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
 
         find<AppCompatEditText>(R.id.search_input).setOnEditorActionListener { input, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                hideKeyboard()
-                viewModel.search(input.text?.toString().orEmpty())
+                openCatalogSearch(input.text?.toString().orEmpty())
                 true
             } else {
                 false
@@ -163,58 +175,108 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
         find<View>(R.id.tab_home).setOnClickListener { binding.homeScroll.smoothScrollTo(0, 0) }
     }
 
-    private fun requestNearbyPlaces() {
+    private fun shouldShowLocationRationale() =
+        shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    private fun showLocationConsent(manualRequest: Boolean = false) {
+        if (!isResumed || consentDialog?.isShowing == true) return
+        val owner = viewModel.pendingLocationConsent(manualRequest) ?: return
         hideKeyboard()
-        if (viewModel.hasLocationPermission()) {
-            viewModel.startNearby()
-        } else {
-            locationPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
+        consentDialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.home_location_choice_title)
+            .setMessage(R.string.home_location_choice_body)
+            .setPositiveButton(R.string.home_location_consent_yes) { _, _ ->
+                if (viewModel.answerLocationConsent(owner, accepted = true)) requestNearbyPlaces()
+            }
+            .setNegativeButton(R.string.home_location_consent_no) { _, _ ->
+                viewModel.answerLocationConsent(owner, accepted = false)
+            }
+            .setOnCancelListener { viewModel.answerLocationConsent(owner, accepted = false) }
+            .show()
+        viewModel.onConsentShown(owner)
+    }
+
+    private fun requestNearbyPlaces() {
+        when (viewModel.nearbyAction(shouldShowLocationRationale())) {
+            NearbyPermissionAction.USE_GRANTED_PERMISSION -> viewModel.startNearby()
+            NearbyPermissionAction.REQUEST_PERMISSION -> locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            NearbyPermissionAction.OFFER_SETTINGS -> {
+                viewModel.showPermissionFallback(canAskAgain = false)
+                settingsDialog = MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.home_use_my_location)
+                    .setMessage(R.string.home_location_blocked)
+                    .setPositiveButton(R.string.home_open_location_settings) { _, _ ->
+                        val appUri = Uri.fromParts("package", requireContext().packageName, null)
+                        try {
+                            if (viewModel.onLocationSettingsOpened()) {
+                                locationSettingsLauncher.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri))
+                            }
+                        } catch (_: ActivityNotFoundException) {
+                            viewModel.onLocationSettingsResult(allowNearby = false)
+                            showMessage(getString(R.string.home_location_blocked))
+                        }
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+            }
+            null -> Unit
         }
     }
 
+    // Keep the location action out of the dialog's stacked, scrollable button bar on narrow screens.
+    private fun regionPickerBuilder(): MaterialAlertDialogBuilder {
+        val builder = MaterialAlertDialogBuilder(requireContext())
+        val title = android.view.LayoutInflater.from(builder.context).inflate(R.layout.home_region_picker_title, null)
+        ViewCompat.setAccessibilityHeading(title.findViewById(R.id.home_region_picker_heading), true)
+        title.findViewById<View>(R.id.home_region_use_location).setOnClickListener {
+            regionDialog?.dismiss()
+            showLocationConsent(manualRequest = true)
+        }
+        return builder.setCustomTitle(title)
+    }
+
     private fun showRegionPicker() {
-        if (loadingRegions) return
+        if (loadingRegions || consentDialog?.isShowing == true) return
         hideKeyboard()
         loadingRegions = true
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val regions = viewModel.regions()
                 if (!isBindingAvailable) return@launch
-                if (regions.isEmpty()) {
-                    showMessage(getString(R.string.home_region_empty))
-                    return@launch
-                }
-                val scope = viewModel.catalogState.value?.scope
+                val scope = viewModel.preferredScope()
                 val options = mutableListOf<String>()
                 options.add(getString(R.string.home_nationwide_option))
                 options.addAll(regions.map(CatalogRegion::name))
 
-                val checkedIndex = if (scope?.mode == CatalogRepository.LocationPreferenceMode.MANUAL_REGION) {
-                    val idx = regions.indexOfFirst { it.id.equals(scope.regionId, ignoreCase = true) }
-                    if (idx >= 0) idx + 1 else 0
-                } else {
-                    0
+                val checkedIndex = when (scope.mode) {
+                    CatalogRepository.LocationPreferenceMode.MANUAL_REGION -> {
+                        val idx = regions.indexOfFirst { it.id.equals(scope.regionId, ignoreCase = true) }
+                        if (idx >= 0) idx + 1 else -1
+                    }
+                    CatalogRepository.LocationPreferenceMode.NATIONWIDE -> 0
+                    CatalogRepository.LocationPreferenceMode.DEVICE_LOCATION -> -1
                 }
                 var pendingIndex = checkedIndex
                 regionDialog?.dismiss()
-                regionDialog = MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.home_region_picker_title)
-                    .setSingleChoiceItems(options.toTypedArray(), checkedIndex) { _, which ->
+                regionDialog = regionPickerBuilder()
+                    .setSingleChoiceItems(options.toTypedArray(), checkedIndex) { dialog, which ->
                         pendingIndex = which
+                        (dialog as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                     }
                     .setPositiveButton(R.string.apply) { _, _ ->
-                        val selected = if (pendingIndex <= 0) null else regions.getOrNull(pendingIndex - 1)
-                        viewModel.selectRegion(selected)
+                        viewModel.selectRegion(regions.getOrNull(pendingIndex - 1))
                     }
                     .setNegativeButton(R.string.cancel, null)
-                    .show()
+                    .show().also { it.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = checkedIndex >= 0 }
             } catch (_: IOException) {
-                if (isBindingAvailable) showMessage(getString(R.string.home_catalog_error))
+                if (isBindingAvailable) {
+                    regionDialog = regionPickerBuilder()
+                        .setMessage(R.string.home_catalog_error)
+                        .setPositiveButton(R.string.home_catalog_retry) { _, _ -> showRegionPicker() }
+                        .setNeutralButton(R.string.home_continue_nationwide) { _, _ -> viewModel.selectRegion(null) }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
             } finally {
                 loadingRegions = false
             }
@@ -225,7 +287,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
         val statusView = find<TextView>(R.id.home_location_status)
         statusView.text = when {
             state.locating -> getString(R.string.home_location_loading)
-            state.nearby -> getString(R.string.home_scope_nearby)
+            state.nearby -> getString(R.string.home_scope_nearby, HomeCatalogLoader.NEARBY_RADIUS_KM.toInt())
             state.scope.mode == CatalogRepository.LocationPreferenceMode.MANUAL_REGION &&
                 !state.scope.regionName.isNullOrBlank() -> getString(R.string.home_scope_region, state.scope.regionName)
             else -> getString(R.string.home_scope_nationwide)
@@ -233,7 +295,9 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
 
         val hintView = find<TextView>(R.id.home_location_hint)
         if (state.hint != null) {
-            hintView.setText(state.hint)
+            hintView.text = if (state.hint == R.string.home_location_no_matches) {
+                getString(state.hint, HomeCatalogLoader.NEARBY_RADIUS_KM.toInt())
+            } else getString(state.hint)
             hintView.visibility = View.VISIBLE
         } else {
             hintView.visibility = View.GONE
@@ -276,25 +340,12 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
             stateCard.visibility = View.VISIBLE
             progress.visibility = View.GONE
             stateText.setText(
-                when {
-                    state.hasActiveFilters -> R.string.home_catalog_empty_filtered
-                    state.nearby -> R.string.home_catalog_empty_nearby
-                    state.scope.regionId != null -> R.string.home_catalog_empty_region
-                    else -> R.string.home_catalog_error
-                }
+                if (state.scope.regionId != null) R.string.home_catalog_empty_region
+                else R.string.home_catalog_empty_nationwide
             )
-            if (state.hasActiveFilters) {
-                retryBtn.setText(R.string.home_catalog_clear_filters)
-                retryBtn.visibility = View.VISIBLE
-                retryBtn.setOnClickListener {
-                    find<AppCompatEditText>(R.id.search_input).setText("")
-                    viewModel.clearFilters()
-                }
-            } else {
-                retryBtn.setText(R.string.home_catalog_retry)
-                retryBtn.visibility = View.VISIBLE
-                retryBtn.setOnClickListener { viewModel.retry() }
-            }
+            retryBtn.setText(R.string.home_catalog_retry)
+            retryBtn.visibility = View.VISIBLE
+            retryBtn.setOnClickListener { viewModel.retry() }
             featuredCard.visibility = View.GONE
             secondarySection.visibility = View.GONE
             mapSection.visibility = View.GONE
@@ -319,7 +370,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
         imageView.contentDescription = place.name
         TripImages.load(imageView, place.imageUrl, R.drawable.bg_place_placeholder, 900)
 
-        find<TextView>(R.id.featured_badge).text = categoryLabel(place.category)
+        find<TextView>(R.id.featured_badge).text = (place.categoryName ?: categoryLabel(place.category))
         find<TextView>(R.id.featured_title).text = place.name
         find<TextView>(R.id.featured_description).text = place.description
         find<TextView>(R.id.weather_home_featured).apply {
@@ -370,8 +421,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
             titleId = R.id.home_secondary_title_1,
             descId = R.id.home_secondary_desc_1,
             metaId = R.id.home_secondary_meta_1,
-            badgeId = R.id.home_secondary_badge_1,
-            hideMode = View.GONE
+            badgeId = R.id.home_secondary_badge_1
         )
         bindSecondaryCard(
             place = places.getOrNull(1),
@@ -380,8 +430,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
             titleId = R.id.home_secondary_title_2,
             descId = R.id.home_secondary_desc_2,
             metaId = R.id.home_secondary_meta_2,
-            badgeId = R.id.home_secondary_badge_2,
-            hideMode = View.INVISIBLE
+            badgeId = R.id.home_secondary_badge_2
         )
     }
 
@@ -392,12 +441,11 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
         titleId: Int,
         descId: Int,
         metaId: Int,
-        badgeId: Int,
-        hideMode: Int
+        badgeId: Int
     ) {
         val card = find<View>(cardId)
         if (place == null) {
-            card.visibility = hideMode
+            card.visibility = View.GONE
             card.isClickable = false
             card.setOnClickListener(null)
             return
@@ -412,10 +460,11 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
         find<TextView>(titleId).text = place.name
         find<TextView>(descId).text = place.description
         find<TextView>(metaId).text = place.regionName
-        find<TextView>(badgeId).text = formatDistance(place.distanceKm) ?: categoryLabel(place.category)
+        find<TextView>(badgeId).text = formatDistance(place.distanceKm) ?: (place.categoryName ?: categoryLabel(place.category))
     }
 
     private fun renderUpcomingTrip(summary: HomeViewModel.UpcomingTripSummary?) {
+        val sectionTitle = find<TextView>(R.id.home_trip_section_title)
         val dateBadge = find<TextView>(R.id.home_trip_date_badge)
         val title = find<TextView>(R.id.home_trip_title)
         val dates = find<TextView>(R.id.home_trip_dates)
@@ -427,6 +476,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
         val tripCard = find<View>(R.id.trip_card)
 
         if (summary == null) {
+            sectionTitle.setText(R.string.upcoming_title)
             dateBadge.setText(R.string.home_trip_empty_badge)
             title.setText(R.string.home_trip_empty_title)
             dates.setText(R.string.home_trip_empty_dates)
@@ -440,6 +490,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
             return
         }
 
+        sectionTitle.setText(if (summary.isUnderway) R.string.home_trip_underway_title else R.string.upcoming_title)
         val trip = summary.trip
         val days = TripDates.days(trip.startDate, trip.endDate).coerceAtLeast(1)
         val startLabel = TripDates.label(trip.startDate)
@@ -494,9 +545,9 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
     private fun formatDistance(distanceKm: Double?): String? {
         if (distanceKm == null || !distanceKm.isFinite() || distanceKm < 0.0) return null
         return if (distanceKm < 1.0) {
-            getString(R.string.home_distance_m, (distanceKm * 1000.0).toInt().coerceAtLeast(10))
+            getString(R.string.home_nearby_distance_under_km)
         } else {
-            getString(R.string.home_distance_km, String.format(Locale.US, "%.1f", distanceKm))
+            getString(R.string.home_nearby_distance_km, distanceKm.roundToInt())
         }
     }
 
@@ -509,11 +560,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
         hideKeyboard()
         val navController = try { findNavController() } catch (_: Exception) { null }
         if (navController != null) {
-            if (navController.currentDestination?.id == R.id.homeFragment) {
-                navController.navigate(R.id.action_homeFragment_to_tripsFragment)
-            } else if (navController.currentDestination?.id != R.id.tripsFragment) {
-                navController.navigate(R.id.tripsFragment)
-            }
+            TabNav.navigateMainTab(navController, R.id.tripsFragment)
         } else {
             startActivity(MainActivity.tripsIntent(requireContext()))
         }
@@ -521,9 +568,23 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
 
     private fun openExplore() {
         hideKeyboard()
-        if (findNavController().currentDestination?.id == R.id.homeFragment) {
-            findNavController().navigate(R.id.action_homeFragment_to_exploreFragment)
+        val navController = try { findNavController() } catch (_: Exception) { null }
+        if (navController != null) {
+            TabNav.navigateMainTab(navController, R.id.exploreFragment)
+        } else {
+            startActivity(MainActivity.exploreIntent(requireContext()))
         }
+    }
+
+    private fun openCategory(index: Int) {
+        hideKeyboard()
+        val category = viewModel.rememberInterest(index)
+        startActivity(DiscoveryActivity.catalogIntent(requireContext(), category = category))
+    }
+
+    private fun openCatalogSearch(text: String, openFilters: Boolean = false) {
+        hideKeyboard()
+        startActivity(DiscoveryActivity.catalogIntent(requireContext(), query = text.trim(), openFilters = openFilters))
     }
 
     private fun showInterestPicker() {
@@ -540,8 +601,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
                 pendingIndex = which
             }
             .setPositiveButton(R.string.apply) { _, _ ->
-                val text = find<AppCompatEditText>(R.id.search_input).text?.toString().orEmpty()
-                viewModel.search(text, pendingIndex - 1)
+                openCategory(pendingIndex - 1)
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -576,21 +636,25 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(FragmentHomeBinding::infl
 
     private fun openProfile() {
         hideKeyboard()
-        if (findNavController().currentDestination?.id == R.id.homeFragment) {
-            findNavController().navigate(R.id.action_homeFragment_to_profileFragment)
+        val navController = try { findNavController() } catch (_: Exception) { null }
+        if (navController != null) {
+            TabNav.navigateMainTab(navController, R.id.profileFragment)
+        } else {
+            startActivity(MainActivity.profileIntent(requireContext()))
         }
     }
 
     private fun updateAccountUi(name: String?) {
-        find<TextView>(R.id.home_greeting).text = if (name != null) {
-            getString(R.string.account_greeting, name)
+        val displayName = name?.trim()?.takeIf { it.isNotEmpty() }
+        find<TextView>(R.id.home_greeting).text = if (displayName != null) {
+            getString(R.string.account_greeting, displayName)
         } else {
-            getString(R.string.account_guest_greeting)
+            getString(R.string.account_default_greeting)
         }
-        find<TextView>(R.id.avatar_text).text = if (name != null) {
-            name.firstOrNull()?.uppercaseChar()?.toString() ?: "M"
+        find<TextView>(R.id.avatar_text).text = if (displayName != null) {
+            displayName.firstOrNull()?.uppercaseChar()?.toString() ?: getString(R.string.account_default_avatar)
         } else {
-            getString(R.string.account_guest_avatar)
+            getString(R.string.account_default_avatar)
         }
     }
 }

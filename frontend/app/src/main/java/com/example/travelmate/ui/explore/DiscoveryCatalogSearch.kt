@@ -29,7 +29,15 @@ internal enum class DiscoveryCategory(val code: String) {
 
 internal data class DiscoveryRegion(val id: String, val name: String?)
 
-/** One paged result set per normalized query, category and region. */
+internal enum class DiscoverySort(val code: String) {
+    NAME("name"), RATING("rating");
+
+    companion object {
+        fun fromCode(code: String?) = entries.firstOrNull { it.code == code } ?: NAME
+    }
+}
+
+/** All applied criteria identify one server-paged result set. */
 internal class DiscoveryCatalogSearch(
     private val scope: CoroutineScope,
     private val fetch: suspend (Criteria, page: Int) -> CatalogPage
@@ -37,8 +45,12 @@ internal class DiscoveryCatalogSearch(
     data class Criteria(
         val query: String = "",
         val category: DiscoveryCategory? = null,
-        val region: DiscoveryRegion? = null
+        val region: DiscoveryRegion? = null,
+        val minStars: Int? = null,
+        val sort: DiscoverySort = DiscoverySort.NAME
     ) {
+        val hasRatingCriteria: Boolean get() = minStars != null || sort != DiscoverySort.NAME
+
         fun normalized() = copy(query = query.trim().take(MAX_QUERY_LENGTH))
     }
 

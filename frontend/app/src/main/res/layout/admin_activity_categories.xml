@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/AdminRecordRoot">
+    <LinearLayout style="@style/AdminRecordHeader">
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/btn_admin_categories_back"
+            style="@style/AdminScreenHeaderBack" />
+        <LinearLayout style="@style/AdminScreenHeaderLabels">
+            <TextView
+                android:id="@+id/tv_admin_categories_title"
+                style="@style/AdminScreenHeaderTitle"
+                android:text="@string/admin_categories_title" />
+            <TextView style="@style/AdminRecordBreadcrumb" />
+        </LinearLayout>
+    </LinearLayout>
+    <View style="@style/AdminScreenHeaderDivider" />
+    <ScrollView
+        android:id="@+id/scroll_admin_categories"
+        style="@style/AdminScreenScroll">
+        <LinearLayout
+            android:id="@+id/admin_categories_content"
+            style="@style/AdminRecordBody"
+            android:orientation="vertical" />
+    </ScrollView>
+</LinearLayout>

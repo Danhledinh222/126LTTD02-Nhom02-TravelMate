@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wr_title">Viết đánh giá</string>
-    <string name="wr_danang_subtitle">Đà Nẵng · Chia sẻ cảm nhận sau khi bạn đã tham quan</string>
     <string name="wr_star_caption">Chọn số sao cho trải nghiệm của bạn</string>
     <string name="wr_comment_label">Nhận xét của bạn</string>
     <string name="wr_comment_hint">Chia sẻ trải nghiệm của bạn về địa điểm này…</string>
@@ -23,6 +22,5 @@
     <string name="wr_error_stars">Vui lòng chọn số sao cho trải nghiệm của bạn.</string>
     <string name="wr_error_comment">Vui lòng nhập nhận xét của bạn về %1$s.</string>
     <string name="wr_success">Đã gửi đánh giá thành công! Cảm ơn bạn đã đóng góp.</string>
-    <string name="wr_prompt_positive">Biển Mỹ Khê và không khí tại Đà Nẵng rất tuyệt vời! </string>
     <string name="wr_prompt_improve">Một vài điểm cần chú ý: vào giờ cao điểm các điểm tham quan khá đông. </string>
 </resources>

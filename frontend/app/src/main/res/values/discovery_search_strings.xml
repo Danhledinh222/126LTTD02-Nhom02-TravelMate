@@ -39,7 +39,13 @@
     <string name="discovery_load_more_loading">Đang tải thêm địa điểm…</string>
     <string name="discovery_load_more_error">Không thể tải thêm địa điểm. Vui lòng thử lại.</string>
 
-    <string name="discovery_filter_note">Lọc địa điểm theo danh mục và khu vực từ danh mục công khai của TravelMate.</string>
+    <string name="discovery_filter_note">Điểm sao là trung bình các đánh giá công khai. Khi lọc theo số sao, địa điểm chưa có đánh giá sẽ không xuất hiện.</string>
+    <string name="discovery_min_stars_title">Điểm trung bình tối thiểu</string>
+    <string name="discovery_min_stars_any">Không giới hạn</string>
+    <string name="discovery_min_stars_value">Từ %1$d sao</string>
+    <string name="discovery_sort_title">Sắp xếp theo</string>
+    <string name="discovery_sort_name">Tên (A–Z)</string>
+    <string name="discovery_sort_rating">Điểm cao nhất</string>
     <string name="discovery_filter_category_title">Danh mục</string>
     <string name="discovery_filter_region_title">Khu vực</string>
     <string name="discovery_filter_regions_loading">Đang tải danh sách khu vực…</string>

@@ -115,7 +115,7 @@ abstract class TravelMateDatabase : RoomDatabase() {
                 instance ?: open(context, DATABASE_NAME).also { instance = it }
             }
 
-        /** Trả về kho Room riêng biệt cho từng phạm vi danh tính (UID Firebase, demo hoặc khách). */
+        /** Trả về kho Room riêng biệt cho từng phạm vi danh tính (UID Firebase, demo hoặc signed_out). */
         internal fun forDatabaseName(context: Context, dbName: String): TravelMateDatabase {
             if (dbName == DATABASE_NAME) return getInstance(context)
             return synchronized(scopedInstances) {

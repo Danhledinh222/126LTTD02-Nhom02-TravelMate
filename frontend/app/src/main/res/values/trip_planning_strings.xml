@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trip_region_picker_title">Bạn muốn đi đâu?</string>
+    <string name="trip_manual_region_help">Chọn khu vực cho chuyến đi. Bạn sẽ thêm điểm dừng ở bước sau.</string>
+    <string name="trip_manual_destination_options">Cách chọn khác</string>
+    <string name="trip_manual_filter_category">Loại địa điểm: %1$s</string>
+    <string name="trip_manual_filter_title">Lọc theo loại địa điểm</string>
+    <string name="trip_manual_selected_stops">Xem điểm dừng đã chọn (%1$d)</string>
+    <string name="trip_manual_hide_selected_stops">Thu gọn điểm dừng đã chọn (%1$d)</string>
+    <string name="trip_ai_info_help">Chọn điểm đến, ngày đi và ngân sách để bắt đầu.</string>
+    <string name="trip_catalog_regions">Khu vực trong danh mục</string>
+    <string name="trip_search_regions">Tìm tên khu vực…</string>
+    <string name="trip_manual_region_not_found">Không tìm thấy khu vực phù hợp. Bạn có thể nhập điểm đến riêng hoặc tìm một điểm dừng trong danh mục.</string>
+    <string name="trip_manual_selected_region">Khu vực đã chọn: %1$s</string>
+    <string name="trip_manual_selected_destination">Điểm đến: %1$s</string>
+    <string name="trip_manual_selected_custom_destination">Điểm đến riêng: %1$s</string>
+    <string name="trip_manual_custom_destination_action">Nhập điểm đến riêng</string>
+    <string name="trip_manual_edit_custom_destination">Sửa tên điểm đến riêng</string>
+    <string name="trip_manual_custom_destination_hint">Tên tỉnh, thành phố hoặc khu vực</string>
+    <string name="trip_manual_custom_destination_help">Không cần có trong danh mục. Bạn có thể tự thêm điểm dừng và hoạt động mà không cần tải danh mục.</string>
+    <string name="trip_manual_custom_destination_error">Nhập tên điểm đến từ 1 đến %1$d ký tự.</string>
+    <string name="trip_manual_use_destination">Dùng điểm đến này</string>
+    <string name="trip_manual_find_seed">Tìm điểm dừng theo tên</string>
+    <string name="trip_manual_seed_help">Chọn một địa điểm cụ thể làm điểm dừng đầu tiên. Chuyến đi sẽ dùng khu vực của địa điểm đó nếu danh mục có thông tin khu vực.</string>
+    <string name="trip_manual_seed_action">Chọn làm điểm dừng đầu tiên</string>
+    <string name="trip_manual_seed_action_description">Chọn %1$s làm điểm dừng đầu tiên</string>
+    <string name="trip_manual_back_to_regions">Quay lại chọn khu vực</string>
+    <string name="trip_manual_stops_title">Chọn điểm dừng</string>
+    <string name="trip_manual_stops_region_help">Chọn điểm dừng trong danh mục của %1$s hoặc tự thêm hoạt động.</string>
+    <string name="trip_manual_stops_nationwide_help">Duyệt các địa điểm hiện có trong danh mục hoặc tự thêm hoạt động.</string>
+    <string name="trip_manual_stops_custom_help">Tự thêm hoạt động tại %1$s. Nếu mở danh mục, kết quả không được lọc theo điểm đến riêng này.</string>
+    <string name="trip_manual_remote_save_help">Tài khoản trực tuyến cần kết nối máy chủ để lưu chuyến đi.</string>
+    <string name="trip_manual_add_custom_stop">Thêm hoạt động riêng</string>
+    <string name="trip_manual_browse_catalog">Duyệt điểm dừng trong danh mục</string>
+    <string name="trip_manual_search_places">Tìm tên địa điểm trong danh mục…</string>
+    <string name="trip_manual_pick_at_least_one_stop">Thêm ít nhất một điểm dừng hoặc hoạt động tùy chỉnh.</string>
+    <string name="trip_ai_region_help">AI chỉ đề xuất địa điểm đã xác minh trong khu vực có dữ liệu phù hợp. Danh mục không bao phủ mọi điểm đến.</string>
+    <string name="trip_ai_manual_fallback">Tự lên lịch trình</string>
+    <string name="trip_ai_manual_fallback_help">Bạn có thể nhập điểm đến riêng trong lịch trình thủ công. Thông tin đã chọn sẽ được giữ lại.</string>
+    <string name="trip_ai_manual_catalog_unavailable">Bạn vẫn có thể tự chọn điểm dừng hoặc thêm hoạt động riêng.</string>
+    <string name="trip_ai_regions_no_match">Không tìm thấy khu vực trong danh mục. Thử từ khóa ngắn hơn hoặc gõ không dấu.</string>
+    <string name="trip_ai_review_note">Sở thích được ưu tiên. Nếu không có đề xuất AI phù hợp, TravelMate sẽ tự xếp các điểm đã xác minh trong khu vực. Ngày chưa có điểm dừng sẽ để trống.</string>
+    <string name="trip_creation_ai_description">Nhận gợi ý từ các địa điểm đã xác minh ở khu vực có dữ liệu phù hợp.</string>
+    <string name="trip_creation_manual_description">Chọn khu vực hoặc nhập điểm đến riêng, rồi tự thêm điểm dừng.</string>
+    <string name="trip_manual_options">Tùy chọn chuyến đi</string>
+</resources>

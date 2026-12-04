@@ -13,6 +13,8 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import com.google.android.material.button.MaterialButton
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.graphics.Color
@@ -47,7 +49,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.content.IntentCompat
 import com.example.travelmate.domain.model.CatalogPlace
@@ -81,7 +83,7 @@ import java.util.UUID
  *   Bước 5 - Lịch trình của bạn (lịch trình chi tiết với phân bổ theo ngày và chỉnh sửa - Hình 1)
  *   Bước 6 - Chuyến đi đã sẵn sàng! (màn hình tổng kết sau khi hoàn tất - Hình 2)
  */
-class ManualTripActivity : AppCompatActivity() {
+class ManualTripActivity : SignedInActivity() {
 
     // region Trạng thái
     private lateinit var ui: ProfileUi
@@ -104,8 +106,14 @@ class ManualTripActivity : AppCompatActivity() {
     private var activeDay = 0
     private var tripName = ""
     private var searchQuery = ""
+    private var choosingSeed = false
+    private var seedQuery = ""
     private var stopQuery = ""
     private var stopCategory = ""
+    private var selectedStopsExpanded = false
+    private var browsingCustomCatalog = false
+    private var customDestinationOpen = false
+    private var customDestinationName = ""
     private var savedTripId: String? = null
     private var draftId = UUID.randomUUID().toString()
     private var coverImageUrl: String? = null
@@ -122,7 +130,16 @@ class ManualTripActivity : AppCompatActivity() {
     private var isGenerating = false
     private var calendarMonth = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
     private var selectingEnd = false
-    private var regionList: LinearLayout? = null
+    private class RegionList(val holder: LinearLayout) {
+        val rows = mutableMapOf<String, ManualRegionPreviewBinding>()
+        var renderedRegions: ManualTripCatalog.RegionsState? = null
+        var renderedQuery = ""
+
+        fun updatePreviews(previews: Map<String, ManualTripCatalog.RegionPreview>) {
+            rows.forEach { (id, row) -> row.update(previews[id]) }
+        }
+    }
+    private var regionList: RegionList? = null
     private var placeList: LinearLayout? = null
     private var activeScroll: ScrollView? = null
     private var renderedStage = -1
@@ -131,8 +148,15 @@ class ManualTripActivity : AppCompatActivity() {
     private val placeDetailLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data ?: return@registerForActivityResult
         if (result.resultCode == Activity.RESULT_OK && checkEditorScope()) {
+            val catalogSeed = IntentCompat.getSerializableExtra(
+                data, DestinationDetailActivity.EXTRA_SELECTED_CATALOG_PLACE, CatalogTripSeed::class.java
+            )
+            if (stage == 0 && choosingSeed) {
+                catalogSeed?.let { selectCatalogSeed(it) }
+                return@registerForActivityResult
+            }
             val stop = if (data.hasExtra(DestinationDetailActivity.EXTRA_SELECTED_CATALOG_PLACE)) {
-                IntentCompat.getSerializableExtra(data, DestinationDetailActivity.EXTRA_SELECTED_CATALOG_PLACE, CatalogTripSeed::class.java)?.stop()
+                catalogSeed?.stop()
             } else if (data.hasExtra(DestinationDetailActivity.EXTRA_STOP_SNAPSHOT)) {
                 data.recordedPlace(data.getStringExtra(DestinationDetailActivity.EXTRA_SELECTED_PLACE), boundScopeKey)?.toTripStop()
             } else {
@@ -165,11 +189,10 @@ class ManualTripActivity : AppCompatActivity() {
     // endregion
 
     // region Vòng đời
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         ui = ProfileUi(this)
         boundScopeKey = savedInstanceState?.getString("boundScopeKey") ?: viewModel.scopeKey
-        if (intent.hasExtra(EXTRA_DRAFT) || intent.hasExtra(EXTRA_STORAGE_SCOPE)) {
+        if (intent.hasExtra(EXTRA_DRAFT) || intent.hasExtra(EXTRA_MANUAL_HANDOFF) || intent.hasExtra(EXTRA_STORAGE_SCOPE)) {
             val launchScope = intent.getStringExtra(EXTRA_STORAGE_SCOPE)
             if (launchScope.isNullOrBlank() || launchScope != boundScopeKey) {
                 finish()
@@ -194,6 +217,24 @@ class ManualTripActivity : AppCompatActivity() {
             savedTripId = null
             dirty = true
             stage = 5
+        } else if (intent.hasExtra(EXTRA_MANUAL_HANDOFF)) {
+            val handoff = IntentCompat.getSerializableExtra(intent, EXTRA_MANUAL_HANDOFF, PlannerManualHandoff::class.java)
+            if (handoff == null) { finish(); return }
+            selectedDestination = handoff.destination()
+            searchQuery = handoff.regionQuery
+            if (TripDates.days(handoff.start, handoff.end) in 1..30) {
+                startDate = handoff.start
+                endDate = handoff.end
+                calendarMonth = requireNotNull(TripDates.parse(startDate)).apply { set(Calendar.DAY_OF_MONTH, 1) }
+            }
+            people = handoff.people
+            handoff.budgetText.toLongOrNull()?.takeIf { it in 1L..MAX_BUDGET }?.let { budget = it }
+            budgetText = handoff.budgetText.ifBlank { budget.toString() }
+            travelType = handoff.travelType
+            interests.addAll(handoff.interests)
+            pace = handoff.pace
+            stage = if (handoff.chooseDestination || selectedDestination == null) 0 else 4
+            dirty = true
         } else if (intent.hasExtra(EXTRA_CATALOG_SEED)) {
             val seed = IntentCompat.getSerializableExtra(intent, EXTRA_CATALOG_SEED, CatalogTripSeed::class.java)
             if (seed == null || seed.placeId.isBlank() || seed.name.isBlank()) {
@@ -201,10 +242,9 @@ class ManualTripActivity : AppCompatActivity() {
                 finish()
                 return
             }
-            selectedDestination = seed.destination()
-            chosenStops.add(seed.stop().also { unscheduledIds.add(it.id) })
-            coverImageUrl = seed.imageUrl
-            stage = 1
+            val stop = seed.stop()
+            stop.catalogTripIdError()?.let { toast(it); finish(); return }
+            applyCatalogSeed(seed, stop, seed.manualSeedDestination())
             dirty = true
         } else if (intent.hasExtra(EXTRA_PLACE_ID)) {
             val placeId = intent.getStringExtra(EXTRA_PLACE_ID).orEmpty()
@@ -268,9 +308,11 @@ class ManualTripActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.catalog.regions.collect { regionList?.let(::refillDestinations) } }
+                launch { viewModel.catalog.regionPreviews.collect { regionList?.updatePreviews(it) } }
                 launch { viewModel.catalog.places.collect { placeList?.let(::refillStops) } }
             }
         }
+        if (customDestinationOpen) openCustomDestinationDialog(reset = false)
         if (customOpen) openCustomActivityDialog(reset = false)
     }
 
@@ -331,8 +373,7 @@ class ManualTripActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         checkEditorScope()
     }
 
@@ -343,7 +384,7 @@ class ManualTripActivity : AppCompatActivity() {
         return false
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString("boundScopeKey", boundScopeKey)
         outState.putString("draft", TripStore.encode(currentTrip(tripName)))
         baseTrip?.let { outState.putString("baseTrip", TripStore.encode(it)) }
@@ -358,8 +399,14 @@ class ManualTripActivity : AppCompatActivity() {
         outState.putInt("stage", stage)
         outState.putString("budgetText", budgetText)
         outState.putString("query", searchQuery)
+        outState.putBoolean("choosingSeed", choosingSeed)
+        outState.putString("seedQuery", seedQuery)
         outState.putString("stop_query", stopQuery)
         outState.putString("stop_category", stopCategory)
+        outState.putBoolean("selectedStopsExpanded", selectedStopsExpanded)
+        outState.putBoolean("browsingCustomCatalog", browsingCustomCatalog)
+        outState.putBoolean("customDestinationOpen", customDestinationOpen)
+        outState.putString("customDestinationName", customDestinationName)
         outState.putInt("day", activeDay)
         outState.putInt("scroll_y", activeScroll?.scrollY ?: scrollY)
         outState.putBoolean("dirty", dirty)
@@ -375,7 +422,6 @@ class ManualTripActivity : AppCompatActivity() {
         outState.putLong("calendarMonth", calendarMonth.timeInMillis)
         // Khi màn hình tạo lại, tiếp tục từ lịch trình đã được phân bổ.
         if (isGenerating) outState.putInt("stage", 5)
-        super.onSaveInstanceState(outState)
     }
 
     private fun restore(b: Bundle) {
@@ -394,8 +440,14 @@ class ManualTripActivity : AppCompatActivity() {
         stage = b.getInt("stage").coerceIn(0, 6)
         budgetText = b.getString("budgetText", budget.toString()).orEmpty()
         searchQuery = b.getString("query", "").orEmpty()
+        choosingSeed = b.getBoolean("choosingSeed")
+        seedQuery = b.getString("seedQuery").orEmpty()
         stopQuery = b.getString("stop_query", "").orEmpty()
         stopCategory = b.getString("stop_category", "").orEmpty()
+        selectedStopsExpanded = b.getBoolean("selectedStopsExpanded")
+        browsingCustomCatalog = b.getBoolean("browsingCustomCatalog")
+        customDestinationOpen = b.getBoolean("customDestinationOpen")
+        customDestinationName = b.getString("customDestinationName").orEmpty()
         activeDay = b.getInt("day").coerceIn(0, (dayCount() - 1).coerceAtLeast(0))
         scrollY = b.getInt("scroll_y", 0)
         renderedStage = stage
@@ -466,7 +518,8 @@ class ManualTripActivity : AppCompatActivity() {
     private fun openStopDetail(stop: TripStop) {
         val area = selectedDestination?.name.orEmpty()
         val areaId = selectedDestination?.id.orEmpty()
-        val intent = DestinationDetailActivity.editorIntent(this, stop.withLocalPlaceIdentity(), area, areaId, isStopSelected(stop))
+        val selected = !(stage == 0 && choosingSeed) && isStopSelected(stop)
+        val intent = DestinationDetailActivity.editorIntent(this, stop.withLocalPlaceIdentity(), area, areaId, selected)
         placeDetailLauncher.launch(intent)
     }
 
@@ -543,6 +596,7 @@ class ManualTripActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        regionList = null
         generationHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -608,7 +662,7 @@ class ManualTripActivity : AppCompatActivity() {
             }
             body.addView(ui.action("Quay lại") { finish() })
         } else if (isGenerating) generationPage(body) else when (stage) {
-            0 -> destinationPage(body)
+            0 -> if (choosingSeed) seedPage(body) else destinationPage(body)
             1 -> datesPage(body)
             2 -> budgetPage(body)
             3 -> interestsPage(body)
@@ -617,14 +671,13 @@ class ManualTripActivity : AppCompatActivity() {
             else -> successPage(body)
         }
 
-        // Thanh nút hành động cố định phía dưới (trừ lúc bước 5 đang tạo hoặc bước 6 đã có các nút riêng trong vùng cuộn)
-        if (!initialLoading && !(initialLoadError != null && baseTrip == null) && stage < 6 && !isGenerating) {
-            renderBottomBar(root)
-        }
+        val showFooter = !initialLoading && !(initialLoadError != null && baseTrip == null) &&
+            stage < 6 && !isGenerating && !(stage == 0 && choosingSeed)
+        if (showFooter) renderBottomBar(root)
 
         setContentView(root)
         ui.insets(root)
-        if (!initialLoading && !(initialLoadError != null && baseTrip == null) && stage < 6 && !isGenerating) {
+        if (showFooter) {
             val footer = root.getChildAt(root.childCount - 1)
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
                 val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
@@ -670,17 +723,18 @@ class ManualTripActivity : AppCompatActivity() {
         if (stage == 5) {
             val menuBtn = FrameLayout(this).apply {
                 background = ui.rounded(Color.WHITE, 20, BORDER)
-                val dotText = TextView(this@ManualTripActivity).apply {
+                addView(TextView(this@ManualTripActivity).apply {
                     text = "···"
                     textSize = 18f
                     setTextColor(ProfileUi.INK)
                     gravity = Gravity.CENTER
-                }
-                addView(dotText, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, FrameLayout.LayoutParams(-1, -1))
+                contentDescription = getString(R.string.trip_manual_options)
                 isFocusable = true
                 setOnClickListener { showTripOptions() }
             }
-            bar.addView(menuBtn, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
+            bar.addView(menuBtn, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
         } else {
             bar.addView(View(this), LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
         }
@@ -695,7 +749,8 @@ class ManualTripActivity : AppCompatActivity() {
             editingStops -> "THÊM ĐỊA ĐIỂM"
             else -> "BƯỚC ${stage + 1} / 6"
         }
-        progressArea.contentDescription = label
+        progressArea.addView(ui.text(label, 11f, true, ProfileUi.TEAL))
+        ui.addGap(progressArea, 6)
         val track = FrameLayout(this).apply { background = ui.rounded(BORDER, 4) }
         val fill = View(this).apply { background = ui.rounded(ProfileUi.TEAL, 4) }
         track.addView(fill, FrameLayout.LayoutParams(0, -1))
@@ -724,7 +779,11 @@ class ManualTripActivity : AppCompatActivity() {
 
         val actionBtn = ui.action(ctaLabel) { continueStage() }.apply {
             contentDescription = ctaLabel
-            isEnabled = !busy && (stage != 0 || selectedDestination != null)
+            isEnabled = !busy && when (stage) {
+                0 -> selectedDestination != null
+                4 -> chosenStops.isNotEmpty()
+                else -> true
+            }
             alpha = if (isEnabled) 1f else .45f
         }
         if (stage == 4) {
@@ -747,7 +806,7 @@ class ManualTripActivity : AppCompatActivity() {
             2 -> { if (!validateBudget()) return }
             4 -> {
                 if (chosenStops.isEmpty()) {
-                    toast("Hãy chọn ít nhất một địa điểm")
+                    toast(getString(R.string.trip_manual_pick_at_least_one_stop))
                     return
                 }
                 hideKeyboard()
@@ -889,9 +948,17 @@ class ManualTripActivity : AppCompatActivity() {
 
     // region Bước 0: Chọn điểm đến (tương ứng Hình 3 và 4)
     private fun destinationPage(body: LinearLayout) {
-        sectionHead(body, "Bạn muốn đi đâu?")
-        subNote(body, "Chọn điểm đến để bắt đầu hành trình của bạn.")
-
+        sectionHead(body, getString(R.string.trip_region_picker_title))
+        subNote(body, getString(R.string.trip_manual_region_help))
+        selectedDestination?.let { selected ->
+            val label = when {
+                selected.isCustomDestination -> R.string.trip_manual_selected_custom_destination
+                catalogRegion -> R.string.trip_manual_selected_region
+                else -> R.string.trip_manual_selected_destination
+            }
+            body.addView(ui.text(getString(label, selected.name), 14f, true, ProfileUi.TEAL))
+            ui.addGap(body, 12)
+        }
         // Thanh tìm kiếm có biểu tượng ghim vị trí
         val searchBox = ui.row().apply {
             background = ui.rounded(Color.WHITE, 16, Color.parseColor("#E2EBE9"))
@@ -899,7 +966,7 @@ class ManualTripActivity : AppCompatActivity() {
         }
         searchBox.addView(ui.icon(R.drawable.ic_search, 20, ProfileUi.MUTED))
         val searchInput = EditText(this).apply {
-            hint = "Tìm tỉnh, thành phố..."
+            hint = getString(R.string.trip_search_regions)
             typeface = ResourcesCompat.getFont(this@ManualTripActivity, R.font.inter_regular)
             textSize = 14f
             setTextColor(ProfileUi.INK)
@@ -922,27 +989,44 @@ class ManualTripActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams(ui.dp(18), ui.dp(18), Gravity.CENTER))
             setOnClickListener { openDestinationMap() }
         }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
-        body.addView(searchBox, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(20) })
-
-        body.addView(ui.text("Khu vực trong danh mục", 18f, true, ProfileUi.INK).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(12) }
-        })
+        body.addView(searchBox)
+        ui.addGap(body, 12)
+        val listHeader = ui.row()
+        listHeader.addView(ui.text(getString(R.string.trip_catalog_regions), 16f, true, ProfileUi.INK),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        listHeader.addView(chip(getString(R.string.trip_manual_destination_options)) { showDestinationOptions() })
+        body.addView(listHeader)
+        ui.addGap(body, 8)
 
         val listHolder = ui.column()
-        regionList = listHolder
+        val list = RegionList(listHolder)
+        regionList = list
         body.addView(listHolder)
 
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (regionList !== list) return
                 searchQuery = s?.toString().orEmpty()
-                refillDestinations(listHolder)
+                refillDestinations(list)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
 
         viewModel.catalog.loadRegions()
-        refillDestinations(listHolder)
+        refillDestinations(list)
+    }
+
+    private fun showDestinationOptions() {
+        hideKeyboard()
+        val customAction = if (selectedDestination.isCustomDestination) R.string.trip_manual_edit_custom_destination
+            else R.string.trip_manual_custom_destination_action
+        AlertDialog.Builder(this)
+            .setTitle(R.string.trip_manual_destination_options)
+            .setItems(arrayOf(getString(customAction), getString(R.string.trip_manual_find_seed))) { _, position ->
+                if (position == 0) openCustomDestinationDialog(reset = true) else showSeedPicker(true)
+            }
+            .show()
     }
 
     private fun openDestinationMap() {
@@ -960,13 +1044,16 @@ class ManualTripActivity : AppCompatActivity() {
         }
     }
 
-    private fun refillDestinations(holder: LinearLayout) {
+    private fun refillDestinations(list: RegionList) {
+        val state = viewModel.catalog.regions.value
+        // A STARTED collector replays the state that destinationPage may already have rendered.
+        if (list.renderedRegions == state && list.renderedQuery == searchQuery) return
+        list.renderedRegions = state
+        list.renderedQuery = searchQuery
+        val holder = list.holder
+        list.rows.clear()
         holder.removeAllViews()
-        selectedDestination?.let { selected ->
-            holder.addView(ui.text("Đã chọn: ${selected.name}", 14f, true, ProfileUi.TEAL))
-            ui.addGap(holder, 12)
-        }
-        val regions = when (val state = viewModel.catalog.regions.value) {
+        val regions = when (state) {
             ManualTripCatalog.RegionsState.Idle, ManualTripCatalog.RegionsState.Loading -> {
                 pickerStatus(holder, "Đang tải khu vực…", loading = true)
                 return
@@ -982,7 +1069,7 @@ class ManualTripActivity : AppCompatActivity() {
             if (regions.isEmpty()) {
                 pickerStatus(holder, "Danh mục chưa có khu vực nào.") { viewModel.catalog.loadRegions(forceRefresh = true) }
             } else {
-                pickerStatus(holder, "Không tìm thấy khu vực phù hợp. Hãy thử từ khóa khác hoặc xóa tìm kiếm.")
+                pickerStatus(holder, getString(R.string.trip_manual_region_not_found))
             }
             return
         }
@@ -997,17 +1084,34 @@ class ManualTripActivity : AppCompatActivity() {
                 )
                 setPadding(ui.dp(12), ui.dp(12), ui.dp(14), ui.dp(12))
                 isFocusable = true
+                this.isSelected = isSelected
                 contentDescription = "${dest.name}, ${if (isSelected) "đã chọn" else "chọn"}"
                 setOnClickListener { selectDestination(dest) }
             }
 
-            card.addView(ui.icon(R.drawable.ic_map_pin, 24, CORAL))
-            val info = ui.column().apply { setPadding(ui.dp(14), 0, ui.dp(8), 0) }
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = ui.rounded(Color.WHITE, 12)
+                clipToOutline = true
+                setImageResource(R.drawable.bg_place_placeholder)
+            }
+            card.addView(image, LinearLayout.LayoutParams(ui.dp(68), ui.dp(68)))
+            val info = ui.column().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
             info.addView(ui.text(dest.name, 16f, true, ProfileUi.INK))
             if (region.countryCode.isNotBlank()) {
                 ui.addGap(info, 3)
-                info.addView(small(if (region.countryCode == "VN") "Việt Nam" else region.countryCode))
+                info.addView(small(if (region.countryCode.equals("VN", true)) "Việt Nam" else region.countryCode))
             }
+            val tags = small("", color = ProfileUi.TEAL).apply { visibility = View.GONE }
+            info.addView(tags, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(3) })
+            list.rows[region.id] = ManualRegionPreviewBinding(
+                loadImage = { url -> TripImages.load(image, url, R.drawable.bg_place_placeholder, 240) },
+                setPhotoDescription = { image.contentDescription = it },
+                setCategories = { codes ->
+                    tags.text = codes.joinToString(" · ", transform = ::catalogCategoryLabel)
+                    tags.visibility = if (codes.isEmpty()) View.GONE else View.VISIBLE
+                }
+            )
             card.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
 
             // Dấu chọn một đáp án bên phải (gọn và rõ ràng)
@@ -1024,23 +1128,114 @@ class ManualTripActivity : AppCompatActivity() {
 
             holder.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(12) })
         }
+        list.updatePreviews(viewModel.catalog.regionPreviews.value)
     }
 
-    private fun selectDestination(dest: TripDestination) {
-        if (dest.id == selectedDestination?.id) return
-        val changingDestination = selectedDestination != null
-        val doSelect = {
-            if (changingDestination) {
-                chosenStops.clear()
-                unscheduledIds.clear()
-                stopQuery = ""
-                stopCategory = ""
+    private fun openCustomDestinationDialog(reset: Boolean) {
+        if (!checkEditorScope()) return
+        if (reset) {
+            customDestinationName = selectedDestination?.takeIf { it.isCustomDestination }?.name
+                ?: searchQuery.trim().take(MAX_CUSTOM_DESTINATION_NAME_LENGTH).dropLastWhile { it.isHighSurrogate() }
+        }
+        customDestinationOpen = true
+        val box = ui.column().apply { setPadding(ui.dp(20), ui.dp(12), ui.dp(20), 0) }
+        subNote(box, getString(R.string.trip_manual_custom_destination_help))
+        val nameInput = interInput(getString(R.string.trip_manual_custom_destination_hint), customDestinationName) {
+            customDestinationName = it
+        }.apply { filters = arrayOf(android.text.InputFilter.LengthFilter(MAX_CUSTOM_DESTINATION_NAME_LENGTH)) }
+        box.addView(nameInput)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.trip_manual_custom_destination_action)
+            .setView(box)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton(R.string.trip_manual_use_destination, null)
+            .create()
+        dialog.setOnDismissListener { customDestinationOpen = false }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val destination = customTripDestination(customDestinationName, selectedDestination)
+                if (destination == null) {
+                    nameInput.error = getString(R.string.trip_manual_custom_destination_error, MAX_CUSTOM_DESTINATION_NAME_LENGTH)
+                    nameInput.requestFocus()
+                } else {
+                    dialog.dismiss()
+                    selectDestination(destination)
+                }
             }
-            hideKeyboard()
-            selectedDestination = dest
-            activeDay = 0
+        }
+        dialog.show()
+    }
+
+    private fun showSeedPicker(show: Boolean) {
+        hideKeyboard()
+        choosingSeed = show
+        renderedStage = -1
+        render()
+    }
+
+    private fun seedPage(body: LinearLayout) {
+        sectionHead(body, getString(R.string.trip_manual_find_seed))
+        subNote(body, getString(R.string.trip_manual_seed_help))
+        body.addView(chip(getString(R.string.trip_manual_back_to_regions)) { showSeedPicker(false) })
+        ui.addGap(body, 12)
+        val searchInput = interInput(getString(R.string.trip_manual_search_places), seedQuery) {
+            seedQuery = it
+            viewModel.catalog.browseStops(null, seedQuery, null, debounce = true)
+        }
+        addPlaceSearchRow(body, searchInput)
+        val holder = ui.column()
+        placeList = holder
+        body.addView(holder)
+        viewModel.catalog.browseStops(null, seedQuery, null)
+        refillStops(holder)
+    }
+
+    private fun applyCatalogSeed(seed: CatalogTripSeed, stop: TripStop, destination: TripDestination?) {
+        selectedDestination = destination
+        if (!isStopSelected(stop)) {
+            chosenStops.add(stop)
+            unscheduledIds.add(stop.id)
+        }
+        if (coverImageUrl.isNullOrBlank()) coverImageUrl = seed.imageUrl
+        choosingSeed = false
+        renderedStage = -1
+        stage = if (destination == null) 0 else 1
+    }
+
+    private fun selectCatalogSeed(seed: CatalogTripSeed): Boolean {
+        if (!checkEditorScope() || seed.placeId.isBlank() || seed.name.isBlank()) return false
+        val stop = seed.stop()
+        stop.catalogTripIdError()?.let { toast(it); return false }
+        val destination = seed.manualSeedDestination() ?: selectedDestination
+        if (destination == null) {
+            applyCatalogSeed(seed, stop, null)
             dirty = true
             render()
+            return true
+        }
+        selectDestination(destination) { applyCatalogSeed(seed, stop, destination) }
+        return true
+    }
+
+    private fun selectDestination(dest: TripDestination, afterSelection: (() -> Unit)? = null) {
+        if (dest == selectedDestination && afterSelection == null) return
+        val changingDestination = selectedDestination != null && selectedDestination?.id != dest?.id
+        val doSelect = {
+            if (checkEditorScope()) {
+                if (changingDestination) {
+                    chosenStops.clear()
+                    unscheduledIds.clear()
+                    stopQuery = ""
+                    stopCategory = ""
+                    browsingCustomCatalog = false
+                    activeDay = 0
+                }
+                hideKeyboard()
+                selectedDestination = dest
+                afterSelection?.invoke()
+                dirty = true
+                render()
+            }
         }
         if (changingDestination && chosenStops.isNotEmpty()) {
             AlertDialog.Builder(this)
@@ -1072,7 +1267,7 @@ class ManualTripActivity : AppCompatActivity() {
         if (!seededCatalogEntry) destBanner.addView(ui.text("Thay đổi", 13f, true, ProfileUi.TEAL).apply {
             layoutParams = LinearLayout.LayoutParams(-2, -2)
             isFocusable = true
-            setOnClickListener { stage = 0; render() }
+            setOnClickListener { choosingSeed = false; stage = 0; render() }
         })
         body.addView(destBanner, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(14) })
 
@@ -1424,57 +1619,99 @@ class ManualTripActivity : AppCompatActivity() {
 
     // region Bước 4: Địa điểm dành cho bạn
     private fun stopsPage(body: LinearLayout) {
-        sectionHead(body, "Địa điểm dành cho bạn")
-        val regionName = selectedDestination?.takeIf { catalogRegion }?.name
-        subNote(body, if (regionName != null) "Tìm trong danh mục tại $regionName." else "Tìm trong danh mục trên toàn Việt Nam.")
-        compactSummary(body)
-        body.addView(chip("+ Thêm hoạt động tùy chỉnh") { openCustomActivityDialog(true) })
-        ui.addGap(body, 12)
-        if (chosenStops.isNotEmpty()) {
-            val selection = panel()
-            selection.addView(ui.text("Địa điểm đã chọn", 15f, true, ProfileUi.INK))
-            chosenStops.forEach { stop ->
-                val row = ui.row()
-                row.addView(ui.text(stop.title, 14f, true, ProfileUi.INK).apply {
-                    minimumHeight = ui.dp(48)
-                    gravity = Gravity.CENTER_VERTICAL
-                    isFocusable = true
-                    setOnClickListener { openStopDetail(stop) }
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(chip("×") { removePickerStop(stop) }.apply { contentDescription = "Xóa ${stop.title}" })
-                selection.addView(row)
-            }
-            mountPanel(body, selection)
+        sectionHead(body, getString(R.string.trip_manual_stops_title))
+        val customDestination = selectedDestination.isCustomDestination
+        val name = selectedDestination?.name.orEmpty()
+        subNote(body, when {
+            customDestination -> getString(R.string.trip_manual_stops_custom_help, name)
+            catalogRegion -> getString(R.string.trip_manual_stops_region_help, name)
+            else -> getString(R.string.trip_manual_stops_nationwide_help)
+        })
+        if (customDestination && viewModel.isFirebase) {
+            subNote(body, getString(R.string.trip_manual_remote_save_help))
+        }
+        if (intent.hasExtra(EXTRA_MANUAL_HANDOFF)) {
+            val dates = "${TripDates.label(startDate)} – ${TripDates.label(endDate)}"
+            val details = "$people người · $travelType · ${TripDates.money(budget)}"
+            subNote(body, "$dates · $details")
+        }
+        if (customDestination && !browsingCustomCatalog) {
+            body.addView(chip("+ Thêm hoạt động tùy chỉnh") { openCustomActivityDialog(true) })
+            ui.addGap(body, 8)
+            selectedStopsPanel(body)
+            body.addView(chip(getString(R.string.trip_manual_browse_catalog)) {
+                browsingCustomCatalog = true
+                render()
+            })
+            return
         }
         val holder = ui.column()
         placeList = holder
-        val searchInput = interInput("Tìm địa điểm trong danh mục...", stopQuery) {
+        val searchInput = interInput(getString(R.string.trip_manual_search_places), stopQuery) {
             stopQuery = it
             browseStops(debounce = true)
         }
-        configureSearch(searchInput)
-        val searchRow = ui.row()
-        searchRow.addView(searchInput, LinearLayout.LayoutParams(0, -2, 1f))
-        searchRow.addView(clearSearchButton(searchInput), LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
-        body.addView(searchRow)
+        addPlaceSearchRow(body, searchInput)
         ui.addGap(body, 8)
-        val categories = ui.row()
-        (listOf(null) + DiscoveryCategory.entries).forEach { category ->
-            val code = category?.code.orEmpty()
-            val label = category?.let { catalogCategoryLabel(it.code) } ?: "Tất cả"
-            categories.addView(chip(label, code == stopCategory) {
-                stopCategory = code
-                render()
-            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(8) })
-        }
-        body.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(categories)
-        })
-        ui.addGap(body, 12)
+        val actions = ui.row()
+        actions.addView(chip(getString(R.string.trip_manual_filter_category, stopCategoryLabel(stopCategory)),
+            selected = stopCategory.isNotEmpty(), action = ::showStopCategoryPicker),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = ui.dp(8) })
+        actions.addView(chip(getString(R.string.trip_manual_add_custom_stop)) { openCustomActivityDialog(true) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(actions)
+        ui.addGap(body, 8)
+        selectedStopsPanel(body)
+        ui.addGap(body, 4)
         body.addView(holder)
         browseStops()
         refillStops(holder)
+    }
+
+    private fun selectedStopsPanel(body: LinearLayout) {
+        if (chosenStops.isEmpty()) return
+        val label = if (selectedStopsExpanded) R.string.trip_manual_hide_selected_stops else R.string.trip_manual_selected_stops
+        body.addView(chip(getString(label, chosenStops.size)) {
+            selectedStopsExpanded = !selectedStopsExpanded
+            render()
+        })
+        if (!selectedStopsExpanded) return
+        val selection = panel()
+        chosenStops.forEach { stop ->
+            val row = ui.row()
+            row.addView(ui.text(stop.title, 14f, true, ProfileUi.INK).apply {
+                minimumHeight = ui.dp(48)
+                gravity = Gravity.CENTER_VERTICAL
+                isFocusable = true
+                setOnClickListener { openStopDetail(stop) }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(chip("×") { removePickerStop(stop) }.apply { contentDescription = "Xóa ${stop.title}" })
+            selection.addView(row)
+        }
+        mountPanel(body, selection)
+    }
+
+    private fun stopCategoryLabel(code: String) = if (code.isBlank()) "Tất cả" else catalogCategoryLabel(code)
+
+    private fun showStopCategoryPicker() {
+        hideKeyboard()
+        val codes = listOf("") + DiscoveryCategory.entries.map { it.code }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.trip_manual_filter_title)
+            .setSingleChoiceItems(codes.map(::stopCategoryLabel).toTypedArray(), codes.indexOf(stopCategory)) { dialog, index ->
+                dialog.dismiss()
+                stopCategory = codes[index]
+                render()
+            }
+            .show()
+    }
+
+    private fun addPlaceSearchRow(body: LinearLayout, input: EditText) {
+        configureSearch(input)
+        val row = ui.row()
+        row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(clearSearchButton(input), LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
+        body.addView(row)
     }
 
     private fun browseStops(debounce: Boolean = false) {
@@ -1502,7 +1739,8 @@ class ManualTripActivity : AppCompatActivity() {
             body.addView(small("Đã tải ${state.places.size} địa điểm", color = ProfileUi.TEAL))
             ui.addGap(body, 10)
         }
-        state.places.forEach { place -> body.addView(catalogStopCard(place)) }
+        val seedPicker = stage == 0 && choosingSeed
+        state.places.forEach { place -> body.addView(catalogStopCard(place, seedPicker)) }
         when (state.status) {
             DiscoveryCatalogSearch.Status.LOADING -> pickerStatus(body,
                 if (state.places.isEmpty()) "Đang tải địa điểm…" else "Đang tải thêm địa điểm…", loading = true)
@@ -1511,9 +1749,10 @@ class ManualTripActivity : AppCompatActivity() {
                 retry = viewModel.catalog::retryStops)
             DiscoveryCatalogSearch.Status.READY -> {
                 if (state.places.isEmpty()) {
-                    pickerStatus(body, "Không có địa điểm phù hợp. Hãy thử từ khóa khác hoặc chọn Tất cả.")
+                    pickerStatus(body, if (seedPicker) "Không tìm thấy địa điểm. Hãy thử từ khóa khác."
+                        else "Không có địa điểm phù hợp. Hãy thử từ khóa khác hoặc chọn Tất cả.")
                 }
-                if (state.nextPage != null) body.addView(ui.action("Tải thêm địa điểm", viewModel.catalog::loadMoreStops))
+                if (state.nextPage != null) body.addView(chip("Tải thêm địa điểm", action = viewModel.catalog::loadMoreStops))
             }
         }
     }
@@ -1526,13 +1765,13 @@ class ManualTripActivity : AppCompatActivity() {
         }
     }
 
-    private fun catalogStopCard(place: CatalogPlace): View {
-        val selected = chosenStops.selectedCatalogStop(place)
+    private fun catalogStopCard(place: CatalogPlace, seedPicker: Boolean): View {
+        val selected = if (seedPicker) null else chosenStops.selectedCatalogStop(place)
         val stop = selected ?: place.toTripStop()
-        val isSelected = selected != null
+        val stopSelected = selected != null
         return panel().apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(12) }
-            if (isSelected) background = ui.rounded(SELECTED_BG, 16, ProfileUi.TEAL)
+            if (stopSelected) background = ui.rounded(SELECTED_BG, 16, ProfileUi.TEAL)
             if (!place.imageUrl.isNullOrBlank()) {
                 addView(ImageView(context).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
@@ -1541,7 +1780,7 @@ class ManualTripActivity : AppCompatActivity() {
                 ui.addGap(this, 8)
             }
             addView(ui.text(place.name, 17f, true, ProfileUi.INK))
-            addView(small("${catalogCategoryLabel(place.category)} · ${place.regionName}", color = ProfileUi.TEAL))
+            addView(small("${place.categoryName ?: catalogCategoryLabel(place.category)} · ${place.regionName}", color = ProfileUi.TEAL))
             if (place.description.isNotBlank()) {
                 ui.addGap(this, 6)
                 addView(ui.text(place.description, 13f, color = ProfileUi.MUTED).apply {
@@ -1551,17 +1790,72 @@ class ManualTripActivity : AppCompatActivity() {
             }
             ui.addGap(this, 6)
             addView(WeatherUi.text(context, "").also { WeatherUi.bindBadge(it, place) }, LinearLayout.LayoutParams(-2, -2))
-            val actions = ui.row()
-            actions.addView(chip("Chi tiết ↗") { openStopDetail(stop) }.apply {
-                contentDescription = "Xem chi tiết ${place.name}"
-            })
-            actions.addView(chip(if (isSelected) "✓ Đã chọn" else "+ Thêm", isSelected) {
-                if (selected != null) removePickerStop(selected) else addDetailSelection(stop)
-            }.apply { contentDescription = if (isSelected) "Bỏ chọn ${place.name}" else "Chọn ${place.name}" })
-            ui.addGap(this, 8)
-            addView(actions)
+            ui.addGap(this, if (seedPicker) 8 else 12)
+            if (seedPicker) {
+                addView(chip("Chi tiết ↗") { openStopDetail(stop) }.apply {
+                    contentDescription = getString(R.string.manual_stop_picker_view_details, place.name)
+                })
+                addView(chip(getString(R.string.trip_manual_seed_action)) { selectCatalogSeed(place.toTripSeed()) }.apply {
+                    contentDescription = getString(R.string.trip_manual_seed_action_description, place.name)
+                })
+            } else {
+                val stacked = resources.configuration.fontScale >= 1.3f
+                val actions = if (stacked) ui.column() else ui.row()
+                fun actionSize() = if (stacked) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)
+                actions.addView(stopActionButton(
+                    R.string.manual_stop_picker_details, R.drawable.ic_arrow_up_right,
+                    getString(R.string.manual_stop_picker_view_details, place.name)
+                ) { openStopDetail(stop) }, actionSize())
+                ui.addGap(actions, 8)
+                actions.addView(stopActionButton(
+                    if (stopSelected) R.string.manual_stop_picker_selected else R.string.manual_stop_picker_add,
+                    if (stopSelected) R.drawable.settings_ic_check else R.drawable.ic_plus,
+                    getString(if (stopSelected) R.string.manual_stop_picker_unselect else R.string.manual_stop_picker_select, place.name),
+                    primary = true, selected = stopSelected
+                ) {
+                    if (selected != null) removePickerStop(selected) else addDetailSelection(stop)
+                }, actionSize())
+                addView(actions)
+            }
         }
     }
+
+    private fun stopActionButton(label: Int, iconRes: Int, description: String,
+                                 primary: Boolean = false, selected: Boolean = false, action: () -> Unit) =
+        MaterialButton(this).apply {
+            val filled = primary && !selected
+            val ink = if (filled) Color.WHITE else ProfileUi.TEAL
+            setText(label)
+            textSize = 14f
+            typeface = ResourcesCompat.getFont(context, R.font.inter_semibold)
+            isAllCaps = false
+            setSingleLine(false)
+            ellipsize = null
+            setTextColor(ink)
+            setIconResource(iconRes)
+            iconTint = ColorStateList.valueOf(ink)
+            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+            iconSize = ui.dp(18)
+            iconPadding = ui.dp(6)
+            insetTop = 0
+            insetBottom = 0
+            minWidth = ui.dp(48)
+            minHeight = ui.dp(48)
+            setPaddingRelative(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
+            cornerRadius = ui.dp(12)
+            strokeWidth = ui.dp(1)
+            strokeColor = ColorStateList.valueOf(if (primary) ProfileUi.TEAL else ProfileUi.BORDER)
+            backgroundTintList = ColorStateList.valueOf(when {
+                filled -> ProfileUi.TEAL
+                selected -> ProfileUi.MINT
+                else -> Color.WHITE
+            })
+            rippleColor = context.getColorStateList(if (filled) R.color.ripple_dark else R.color.ripple_light)
+            isSelected = selected
+            contentDescription = description
+            isFocusable = true
+            setOnClickListener { action() }
+        }
 
     /**
      * Phân bổ đều các điểm dừng đã chọn vào mọi ngày của chuyến đi,
@@ -1660,11 +1954,11 @@ class ManualTripActivity : AppCompatActivity() {
     private fun itineraryContent(body: LinearLayout) {
         if (intent.hasExtra(EXTRA_DRAFT)) {
             val preview = panel().apply { background = ui.rounded(SELECTED_BG, 16) }
-            preview.addView(ui.text("Lịch trình AI đề xuất", 15f, true, ProfileUi.TEAL))
+            preview.addView(ui.text(PlannerDraftPresentation.heading(intent), 15f, true, ProfileUi.TEAL))
             ui.addGap(preview, 6)
-            preview.addView(ui.text("Lịch trình được đề xuất từ danh mục địa điểm. Bạn có thể chỉnh sửa trước khi lưu.", 12f, color = ProfileUi.MUTED))
+            preview.addView(ui.text(PlannerDraftPresentation.description(intent), 12f, color = ProfileUi.MUTED))
             ui.addGap(preview, 10)
-            preview.addView(ui.action("Điều chỉnh yêu cầu") { finish() })
+            preview.addView(chip("Điều chỉnh yêu cầu") { confirmLeave() })
             body.addView(preview)
             ui.addGap(body, 16)
         }
@@ -1737,7 +2031,7 @@ class ManualTripActivity : AppCompatActivity() {
                     setOnClickListener { openStopDetail(stop) }
                 }
 
-                val hasPhoto = stop.image != 0 || !stop.imageUrl.isNullOrBlank()
+                val hasPhoto = !stop.imageUrl.isNullOrBlank()
                 if (hasPhoto) {
                     val imgView = ImageView(this).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -1801,11 +2095,8 @@ class ManualTripActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         })
         ui.addGap(freeDayCard, 14)
-        val addActBtn = ui.action("+ Thêm hoạt động tùy chỉnh") {
+        val addActBtn = chip("+ Thêm hoạt động tùy chỉnh") {
             openCustomActivityDialog(reset = true)
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(-1, ui.dp(46))
-            gravity = Gravity.CENTER
         }
         freeDayCard.addView(addActBtn)
         if (dayStops.isEmpty()) body.addView(freeDayCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(12) })
@@ -1965,11 +2256,18 @@ class ManualTripActivity : AppCompatActivity() {
             hint = "Tên chuyến đi"
             setText(tripName.ifBlank { "Chuyến đi ${selectedDestination?.name ?: "mới"}" })
             setSingleLine()
-            setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12))
+            setTextColor(ProfileUi.INK)
+            textSize = 14f
+            background = ui.rounded(ProfileUi.PALE, 12, ProfileUi.BORDER)
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+        }
+        val inputContainer = FrameLayout(this).apply {
+            setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(4))
+            addView(input, FrameLayout.LayoutParams(-1, -2))
         }
         AlertDialog.Builder(this)
             .setTitle("Đổi tên chuyến đi")
-            .setView(input)
+            .setView(inputContainer)
             .setNegativeButton("Hủy", null)
             .setPositiveButton("Lưu") { _, _ ->
                 tripName = input.text.toString().trim()
@@ -2409,6 +2707,7 @@ class ManualTripActivity : AppCompatActivity() {
             editingInfo && stage > (if (seededCatalogEntry) 1 else 0) -> { stage--; render() }
             editingInfo -> { editingInfo = false; stage = 5; render() }
             seededCatalogEntry && stage == 1 -> confirmLeave()
+            stage == 0 && choosingSeed -> showSeedPicker(false)
             editingStops -> { editingStops = false; stage = 5; render() }
             stage == 5 && (savedTripId != null || intent.hasExtra(EXTRA_DRAFT)) -> confirmLeave()
             stage > 0 -> { stage--; render() }
@@ -2449,6 +2748,10 @@ class ManualTripActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_TRIP_ID = "trip_id"
         private const val EXTRA_DRAFT = "trip_draft"
+        internal const val EXTRA_MANUAL_HANDOFF = "planner_manual_handoff"
+
+        internal fun intentForHandoff(context: Context, scopeKey: String, handoff: PlannerManualHandoff): Intent =
+            intentForScope(context, scopeKey).putExtra(EXTRA_MANUAL_HANDOFF, handoff)
         private const val EXTRA_STORAGE_SCOPE = "trip_storage_scope"
         private const val EXTRA_PLACE_ID = "trip_initial_place_id"
         private const val EXTRA_AREA_ID = "trip_initial_area_id"

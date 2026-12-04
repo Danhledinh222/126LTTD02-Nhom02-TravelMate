@@ -1,15 +1,13 @@
 package com.example.travelmate.ui.admin
 
 import android.content.Intent
-import android.text.InputFilter
-import android.text.InputType
+import android.text.TextUtils
 import android.view.View
-import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.appcompat.widget.AppCompatButton
-import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
@@ -20,15 +18,15 @@ import com.example.travelmate.data.remote.AdminRejectedException
 import com.example.travelmate.data.remote.AdminUserRoleFilter
 import com.example.travelmate.data.remote.AdminUserStatus
 import com.example.travelmate.data.remote.AdminUserStatusFilter
-import com.example.travelmate.ui.admin.AdminWidgets.INK
+import com.example.travelmate.ui.admin.AdminWidgets.DANGER_INK
 import com.example.travelmate.ui.admin.AdminWidgets.MUTED
 import com.example.travelmate.ui.admin.AdminWidgets.TEAL
 import com.example.travelmate.ui.admin.AdminWidgets.card
 import com.example.travelmate.ui.admin.AdminWidgets.dp
+import com.example.travelmate.ui.admin.AdminWidgets.monogramAvatar
+import com.example.travelmate.ui.admin.AdminWidgets.pillBadge
 import com.example.travelmate.ui.admin.AdminWidgets.row
 import com.example.travelmate.ui.admin.AdminWidgets.text
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -52,42 +50,22 @@ class AdminUsersActivity : VerifiedAdminActivity() {
     }
 
     override fun renderOverview(overview: AdminOverview) {
-        val filters = card()
-        val search = AppCompatEditText(this).apply {
-            id = R.id.et_admin_users_search
-            setHint(R.string.admin_users_search_hint)
-            setSingleLine(true)
-            inputType = InputType.TYPE_CLASS_TEXT
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            this.filters = arrayOf(InputFilter.LengthFilter(200))
-            setBackgroundResource(R.drawable.bg_admin_input_field)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            minHeight = dp(48)
-            isSaveEnabled = false
-            isSaveFromParentEnabled = false
-            setText(appliedQuery)
+        val add = adminDirectoryAddButton(R.string.admin_users_create_button, R.id.btn_admin_users_create) {
+            if (checkScope()) startActivity(Intent(this, AdminCreateUserActivity::class.java))
         }
+        val search = adminRecordSearchInput(R.id.et_admin_users_search, R.string.admin_users_search_hint, appliedQuery, 200)
         fun applySearch() {
             if (!checkScope()) return
             WindowCompat.getInsetsController(window, content).hide(WindowInsetsCompat.Type.ime())
             appliedQuery = search.text?.toString()?.trim()?.takeIf(String::isNotEmpty)
             loadPage(1)
         }
-        search.setOnEditorActionListener { _, action, _ ->
-            (action == EditorInfo.IME_ACTION_SEARCH).also { if (it) applySearch() }
-        }
-        val searchButton = placeButton(R.string.admin_users_search_action, R.id.btn_admin_users_search) {
-            applySearch()
-        }
-        filters.addView(row().apply {
-            addView(search, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(searchButton)
-        })
-
-        val roleGroup = filterGroup(
+        val searchRow = adminRecordSearchRow(search, R.id.btn_admin_users_search, R.string.admin_users_search_action, ::applySearch)
+        val roleGroup = adminFilterChipGroup(
             ROLE_CHIP_IDS,
             ROLE_CHIP_LABELS.map(::getString),
-            roleFilter.ordinal
+            roleFilter.ordinal,
+            canSelect = ::checkScope
         ) { index ->
             val next = AdminUserRoleFilter.entries[index]
             if (next != roleFilter) {
@@ -95,10 +73,11 @@ class AdminUsersActivity : VerifiedAdminActivity() {
                 loadPage(1)
             }
         }
-        val statusGroup = filterGroup(
+        val statusGroup = adminFilterChipGroup(
             STATUS_CHIP_IDS,
             STATUS_CHIP_LABELS.map(::getString),
-            statusFilter.ordinal
+            statusFilter.ordinal,
+            canSelect = ::checkScope
         ) { index ->
             val next = AdminUserStatusFilter.entries[index]
             if (next != statusFilter) {
@@ -107,57 +86,63 @@ class AdminUsersActivity : VerifiedAdminActivity() {
             }
         }
 
-        filters.addView(text(getString(R.string.admin_users_filter_role), bold = true).apply {
-            setPadding(0, dp(10), 0, dp(2))
-        })
-        filters.addView(roleGroup)
-        filters.addView(text(getString(R.string.admin_users_filter_status), bold = true).apply {
-            setPadding(0, dp(8), 0, dp(2))
-        })
-        filters.addView(statusGroup)
-
-        val createButton = placeButton(R.string.admin_users_create_button, R.id.btn_admin_users_create, primary = true) {
-            if (checkScope()) startActivity(Intent(this, AdminCreateUserActivity::class.java))
+        val countLabel = text("", 12.5f, MUTED, semibold = true).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, dp(10))
         }
-        filters.addView(createButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
-        val status = text("", color = MUTED).apply {
+        val statusSpinner = adminProgressIndicator().apply { visibility = View.GONE }
+        val status = text("", 14f, MUTED).apply {
             id = R.id.tv_admin_users_status
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        val retry = placeButton(R.string.admin_overview_retry, R.id.btn_admin_users_retry) { loadPage(1) }
+        val retry = adminActionButton(
+            label = R.string.admin_overview_retry,
+            id = R.id.btn_admin_users_retry,
+            tone = AdminButtonTone.SECONDARY
+        ) { loadPage(1) }.apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+        }
+        val statusCard = card(paddingDp = 16).apply {
+            visibility = View.GONE
+            addView(row().apply {
+                addView(statusSpinner)
+                addView(status)
+            })
+            addView(retry)
+        }
+
         val list = LinearLayout(this).apply {
             id = R.id.layout_admin_users_list
             orientation = LinearLayout.VERTICAL
         }
-        val more = placeButton(R.string.admin_users_load_more, R.id.btn_admin_users_load_more) {
+        val more = adminActionButton(
+            label = R.string.admin_users_load_more,
+            id = R.id.btn_admin_users_load_more,
+            tone = AdminButtonTone.OUTLINE
+        ) {
             loadPage(page + 1)
+        }.apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
         }
         content.removeAllViews()
-        for (view in listOf(filters, status, retry, list, more)) content.addView(view)
-        views = Results(status, retry, list, more)
+        content.addView(adminDirectoryIntro(R.string.admin_users_hero_title, getString(R.string.admin_users_hero_desc), add))
+        content.addView(
+            adminDirectoryFilters(
+                searchRow,
+                adminRecordFilterStrip(R.string.admin_users_filter_status, statusGroup),
+                adminRecordFilterStrip(R.string.admin_users_filter_role, roleGroup)
+            )
+        )
+        for (view in listOf(countLabel, statusCard, list, more)) content.addView(view)
+        views = Results(countLabel, statusCard, statusSpinner, status, retry, list, more, overview.userCount, overview.lockedUserCount)
         loadPage(1)
     }
-
-    private fun filterGroup(ids: List<Int>, labels: List<String>, selected: Int, onSelect: (Int) -> Unit) =
-        ChipGroup(this).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
-            ids.forEachIndexed { index, chipId ->
-                addView(Chip(this@AdminUsersActivity).apply {
-                    id = chipId
-                    text = labels[index]
-                    isCheckable = true
-                    setEnsureMinTouchTargetSize(true)
-                })
-            }
-            check(ids[selected])
-            setOnCheckedStateChangeListener { _, checkedIds ->
-                val index = ids.indexOf(checkedIds.singleOrNull())
-                if (index >= 0 && checkScope()) onSelect(index)
-            }
-        }
 
     private fun loadPage(requestedPage: Int) {
         val current = views ?: return
@@ -167,10 +152,11 @@ class AdminUsersActivity : VerifiedAdminActivity() {
             page = 0
             items.clear()
             current.list.removeAllViews()
+            current.countLabel.visibility = View.GONE
         }
         current.more.visibility = View.GONE
         current.retry.visibility = View.GONE
-        current.status.setStatus(R.string.admin_users_loading)
+        current.showStatus(R.string.admin_users_loading, loading = true)
         val requestedQuery = appliedQuery
         val requestedRole = roleFilter
         val requestedStatus = statusFilter
@@ -196,7 +182,14 @@ class AdminUsersActivity : VerifiedAdminActivity() {
                 page = result.page
                 result.items.forEach { items[it.uid] = it }
                 renderItems(current)
-                current.status.setStatus(R.string.admin_users_empty.takeIf { items.isEmpty() })
+                if (items.isEmpty()) {
+                    current.countLabel.visibility = View.GONE
+                    current.showStatus(R.string.admin_users_empty)
+                } else {
+                    current.countLabel.text = getString(R.string.admin_users_directory_counts, items.size, current.total, current.locked)
+                    current.countLabel.visibility = View.VISIBLE
+                    current.showStatus(null)
+                }
                 current.more.visibility = if (result.hasMore) View.VISIBLE else View.GONE
             } catch (error: AdminRejectedException) {
                 ensureActive()
@@ -204,7 +197,7 @@ class AdminUsersActivity : VerifiedAdminActivity() {
             } catch (_: IOException) {
                 ensureActive()
                 if (checkScope()) {
-                    current.status.setStatus(R.string.admin_users_load_error)
+                    current.showStatus(R.string.admin_users_load_error)
                     current.retry.visibility = View.VISIBLE
                     current.retry.setOnClickListener { loadPage(requestedPage) }
                 }
@@ -215,50 +208,58 @@ class AdminUsersActivity : VerifiedAdminActivity() {
     private fun renderItems(current: Results) {
         current.list.removeAllViews()
         items.values.forEach { user ->
-            current.list.addView(card().apply {
-                addView(text(user.name, 17f, INK, bold = true))
-                addView(text(getString(R.string.admin_users_row_meta, user.email, roleLabel(user.role)), color = MUTED))
-                addView(text(getString(R.string.admin_users_row_uid, user.uid), 12f, MUTED).apply {
-                    setPadding(0, dp(2), 0, 0)
-                })
-                user.location?.let { loc ->
-                    addView(text(getString(R.string.admin_users_row_location, loc), 13f, MUTED).apply {
-                        setPadding(0, dp(2), 0, 0)
+            val isSelf = user.uid == boundIdentity.uid
+
+            val displayName = user.name.ifBlank { user.email }
+            val role = roleLabel(user.role)
+            val metadata = user.location?.takeIf(String::isNotBlank)?.let { location ->
+                getString(R.string.admin_users_row_meta, role, location)
+            } ?: role
+            current.list.addView(adminDirectoryCard().apply {
+                val body = adminRecordIdentityText().apply {
+                    addView(adminRecordTitle(displayName))
+                    addView(text(user.email, 13f, MUTED).apply {
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(0, dp(3), 0, 0)
                     })
-                }
-                addView(row().apply {
-                    setPadding(0, dp(8), 0, 0)
-                    addView(statusBadge(user.status))
-                    if (user.uid == boundIdentity.uid) {
-                        addView(text(getString(R.string.admin_users_badge_self), 12f, TEAL, bold = true).apply {
-                            setBackgroundResource(R.drawable.bg_admin_badge_soft)
-                            setPadding(dp(10), dp(5), dp(10), dp(5))
-                            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) }
+                    addView(text(metadata, 12.5f, MUTED).apply {
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                    if (isSelf) {
+                        addView(text(getString(R.string.admin_users_badge_self), 12f, TEAL, semibold = true).apply {
+                            setPadding(0, dp(3), 0, 0)
                         })
                     }
-                })
-                addView(placeButton(R.string.admin_users_open_detail) { openDetail(user.uid) }.apply {
-                    contentDescription = "${getString(R.string.admin_users_open_detail)} ${user.email}"
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
-                })
+                }
+                addView(adminRecordIdentityRow(monogramAvatar(displayName, sizeDp = 42, textSizeSp = 14f), 42, body))
+                addView(adminRecordFooter(statusBadge(user.status),
+                    adminActionButton(R.string.admin_users_detail_short) { openDetail(user.uid) }.apply {
+                        contentDescription = "${getString(R.string.admin_users_open_detail)} ${user.email}"
+                    }
+                ))
             })
         }
     }
 
-    private fun statusBadge(status: AdminUserStatus) = text(
-        getString(
-            when (status) {
-                AdminUserStatus.ACTIVE -> R.string.admin_users_badge_active
-                AdminUserStatus.LOCKED -> R.string.admin_users_badge_locked
-                AdminUserStatus.DELETED -> R.string.admin_users_badge_deleted
-            }
-        ),
-        12f,
-        if (status == AdminUserStatus.ACTIVE) TEAL else INK,
-        bold = true
-    ).apply {
-        setBackgroundResource(if (status == AdminUserStatus.ACTIVE) R.drawable.bg_admin_badge_soft else R.drawable.bg_admin_alert_peach)
-        setPadding(dp(10), dp(5), dp(10), dp(5))
+    private fun statusBadge(status: AdminUserStatus) = when (status) {
+        AdminUserStatus.ACTIVE -> pillBadge(
+            label = getString(R.string.admin_users_badge_active),
+            textColor = TEAL,
+            backgroundRes = R.drawable.bg_admin_badge_soft
+        )
+        AdminUserStatus.LOCKED -> pillBadge(
+            label = getString(R.string.admin_users_badge_locked),
+            textColor = DANGER_INK,
+            backgroundRes = R.drawable.bg_admin_badge_danger
+        )
+        AdminUserStatus.DELETED -> pillBadge(
+            label = getString(R.string.admin_users_badge_deleted),
+            textColor = MUTED,
+            backgroundRes = R.drawable.bg_admin_badge_slate
+        )
     }
 
     private fun roleLabel(role: String): String = when (role) {
@@ -282,17 +283,31 @@ class AdminUsersActivity : VerifiedAdminActivity() {
         page = 0
     }
 
-    private fun TextView.setStatus(@StringRes message: Int?) {
-        if (message != null) setText(message) else text = ""
-        visibility = if (message == null) View.GONE else View.VISIBLE
-    }
-
     private class Results(
+        val countLabel: TextView,
+        val statusCard: LinearLayout,
+        val statusSpinner: ProgressBar,
         val status: TextView,
         val retry: AppCompatButton,
         val list: LinearLayout,
-        val more: AppCompatButton
-    )
+        val more: AppCompatButton,
+        val total: Int,
+        val locked: Int
+    ) {
+        fun showStatus(@StringRes message: Int?, loading: Boolean = false) {
+            if (message != null) {
+                status.setText(message)
+                status.visibility = View.VISIBLE
+                statusSpinner.visibility = if (loading) View.VISIBLE else View.GONE
+                statusCard.visibility = View.VISIBLE
+            } else {
+                status.text = ""
+                status.visibility = View.GONE
+                statusSpinner.visibility = View.GONE
+                statusCard.visibility = View.GONE
+            }
+        }
+    }
 
     private companion object {
         const val PAGE_SIZE = 20

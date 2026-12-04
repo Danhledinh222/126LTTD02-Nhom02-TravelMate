@@ -4,8 +4,14 @@
     <string name="admin_users_entry_desc">Tìm kiếm, xem chi tiết, chỉnh sửa hồ sơ, phân quyền, khóa/mở khóa và xóa mềm tài khoản trên máy chủ.</string>
     <string name="admin_users_open_button">Quản lý tài khoản</string>
 
-    <string name="admin_users_title">Quản lý tài khoản</string>
-    <string name="admin_users_create_button">+ Tạo tài khoản mới</string>
+    <string name="admin_users_title">Quản lý người dùng</string>
+    <string name="admin_users_subtitle">Hồ sơ, phân quyền &amp; trạng thái</string>
+    <string name="admin_users_hero_title">Danh bạ tài khoản</string>
+    <string name="admin_users_hero_desc">Tra cứu hồ sơ, vai trò và trạng thái tài khoản.</string>
+    <string name="admin_users_stat_total">Tổng tài khoản</string>
+    <string name="admin_users_stat_locked">Đang khóa</string>
+    <string name="admin_users_results_count">Đang hiển thị %1$d tài khoản</string>
+    <string name="admin_users_create_button">Thêm người dùng</string>
     <string name="admin_users_search_hint">Tìm theo tên, email hoặc UID</string>
     <string name="admin_users_search_action">Tìm</string>
 
@@ -38,6 +44,7 @@
     <string name="admin_users_open_detail">Chi tiết &amp; quản lý</string>
 
     <string name="admin_user_detail_title">Chi tiết tài khoản</string>
+    <string name="admin_user_detail_subtitle">Hồ sơ, vai trò &amp; kiểm soát truy cập</string>
     <string name="admin_user_detail_loading">Đang tải thông tin tài khoản…</string>
     <string name="admin_user_detail_load_error">Không thể tải thông tin tài khoản từ máy chủ.</string>
     <string name="admin_user_detail_pending">Đang cập nhật tài khoản trên máy chủ…</string>
@@ -52,6 +59,7 @@
     <string name="admin_user_detail_deleted_notice">Tài khoản này đang ở trạng thái xóa mềm nên không thể chỉnh sửa hồ sơ hoặc vai trò. Hãy khôi phục về trạng thái khóa trước nếu cần.</string>
 
     <string name="admin_user_profile_section_title">Chỉnh sửa hồ sơ</string>
+    <string name="admin_user_profile_section_desc">Cập nhật tên hiển thị và địa điểm lưu trên hệ thống.</string>
     <string name="admin_user_field_name_label">Tên hiển thị *</string>
     <string name="admin_user_field_name_hint">Nhập tên hiển thị</string>
     <string name="admin_user_field_location_label">Địa điểm (tùy chọn)</string>
@@ -60,6 +68,7 @@
     <string name="admin_user_profile_saved">Đã cập nhật thông tin hồ sơ tài khoản.</string>
 
     <string name="admin_user_role_section_title">Phân quyền vai trò</string>
+    <string name="admin_user_role_section_desc">Thay đổi quyền truy cập quản trị có hiệu lực ngay lập tức.</string>
     <string name="admin_user_role_admin_warning">Vai trò admin có toàn quyền truy cập bảng điều khiển quản trị và quản lý tài khoản khác. Cần xác nhận trước khi nâng quyền.</string>
     <string name="admin_user_save_role">Cập nhật vai trò</string>
     <string name="admin_user_role_saved">Đã cập nhật vai trò tài khoản.</string>
@@ -71,6 +80,11 @@
     <string name="admin_user_confirm_demote_action">Hạ về người dùng</string>
 
     <string name="admin_user_status_section_title">Trạng thái tài khoản</string>
+    <string name="admin_user_status_section_desc_active">Tài khoản đang hoạt động bình thường trên TravelMate.</string>
+    <string name="admin_user_status_section_desc_locked">Tài khoản hiện bị chặn đăng nhập cho đến khi được mở khóa lại.</string>
+    <string name="admin_user_status_section_desc_deleted">Tài khoản đang ở trạng thái xóa mềm. Khôi phục sẽ đưa về trạng thái đã khóa.</string>
+    <string name="admin_user_danger_zone_label">Thao tác nhạy cảm</string>
+    <string name="admin_user_danger_zone_note">Xóa mềm chặn đăng nhập ngay nhưng vẫn bảo toàn lịch sử chuyến đi và ảnh.</string>
     <string name="admin_user_action_lock">Khóa tài khoản</string>
     <string name="admin_user_action_unlock">Mở khóa tài khoản</string>
     <string name="admin_user_action_delete">Xóa tài khoản (xóa mềm)</string>

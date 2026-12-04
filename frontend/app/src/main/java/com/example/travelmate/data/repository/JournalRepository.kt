@@ -29,7 +29,7 @@ class JournalRepository(
     fun hasEntries(tripId: String): Boolean = read(false) { journalDao.hasEntries(tripId) }
 
     /** Chỉnh sửa và đăng bản nháp giữ nguyên định danh và thời điểm tạo ban đầu. */
-    fun save(entry: JournalEntry): Boolean {
+    fun save(entry: JournalEntry, requireVisitedStop: Boolean = false): Boolean {
         if (entry.id.isBlank() || entry.tripId.isBlank()) return false
         return tripRepository.runOnIo {
             try {
@@ -46,6 +46,11 @@ class JournalRepository(
                 )
                 database.runInTransaction(Callable {
                     if (!tripRepository.isScopeCurrent() || legacyImporter.isJournalImportBlocked()) return@Callable false
+                    // A visit may have been removed while the map's editor was open. Never recreate it.
+                    if (requireVisitedStop && (normalized.stopId == null ||
+                            normalized.stopId !in database.tripVisitDao().getVisitedStopIds(normalized.tripId))) {
+                        return@Callable false
+                    }
                     val previous = journalDao.find(normalized.tripId, normalized.id)
                     if (!valid(normalized, trip, previous?.stopId)) return@Callable false
                     val createdAt = previous?.createdAt ?: normalized.createdAt

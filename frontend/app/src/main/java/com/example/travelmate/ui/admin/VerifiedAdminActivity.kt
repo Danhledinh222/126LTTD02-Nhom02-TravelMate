@@ -42,6 +42,7 @@ abstract class VerifiedAdminActivity : AppCompatActivity() {
         private set
     private var loadJob: Job? = null
     private var scopeJob: Job? = null
+    private var tabBar: View? = null
 
     protected abstract fun installShell(): LinearLayout
     protected abstract fun renderOverview(overview: AdminOverview)
@@ -58,6 +59,7 @@ abstract class VerifiedAdminActivity : AppCompatActivity() {
         boundIdentity = identity
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         content = installShell().apply { isSaveFromParentEnabled = false }
+        tabBar = AdminNavHelper.installTabs(this, ::checkScope)
         AdminNavHelper.applySystemInsets(this)
     }
 
@@ -90,9 +92,12 @@ abstract class VerifiedAdminActivity : AppCompatActivity() {
             it.uid.isNotBlank() && it.role == "admin"
         }
 
+    protected fun hasBoundAdminIdentity(): Boolean =
+        ::boundIdentity.isInitialized && adminIdentity() === boundIdentity
+
     protected fun checkScope(): Boolean {
         if (isFinishing || isDestroyed) return false
-        if (::boundIdentity.isInitialized && adminIdentity() === boundIdentity) return true
+        if (hasBoundAdminIdentity()) return true
         closeForScopeLoss()
         return false
     }
@@ -100,6 +105,7 @@ abstract class VerifiedAdminActivity : AppCompatActivity() {
     private fun clearForeground() {
         scopeJob?.cancel()
         loadJob?.cancel()
+        tabBar?.visibility = View.GONE
         if (::content.isInitialized) {
             clearSensitiveViews()
             content.removeAllViews()
@@ -122,7 +128,10 @@ abstract class VerifiedAdminActivity : AppCompatActivity() {
             try {
                 val overview = testSource?.overview?.invoke(boundIdentity.uid) ?: gateway.overview(boundIdentity.uid)
                 ensureActive()
-                if (checkScope()) renderOverview(overview)
+                if (checkScope()) {
+                    renderOverview(overview)
+                    tabBar?.visibility = View.VISIBLE
+                }
             } catch (rejected: AdminRejectedException) {
                 ensureActive()
                 if (checkScope()) showStatus(if (rejected.isUnauthorized) R.string.admin_overview_auth_required else R.string.admin_overview_forbidden)
@@ -133,9 +142,10 @@ abstract class VerifiedAdminActivity : AppCompatActivity() {
         }
     }
 
-    protected fun showRejected(error: AdminRejectedException) = showStatus(
-        if (error.isUnauthorized) R.string.admin_overview_auth_required else R.string.admin_overview_forbidden
-    )
+    protected fun showRejected(error: AdminRejectedException) {
+        tabBar?.visibility = View.GONE
+        showStatus(if (error.isUnauthorized) R.string.admin_overview_auth_required else R.string.admin_overview_forbidden)
+    }
 
     protected fun showStatus(@StringRes message: Int, loading: Boolean = false, retry: Boolean = false) {
         clearSensitiveViews()

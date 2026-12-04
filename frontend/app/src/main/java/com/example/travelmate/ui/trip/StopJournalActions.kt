@@ -20,9 +20,11 @@ object StopJournalActions {
         JournalRepository.from(context).forTrip(trip.id).filter { it.tripId == trip.id && it.stopId == stop.id }
 
     /** Ưu tiên ngày ghé thăm đã ghi nhận nằm trong khoảng chuyến đi; nếu không có, gợi ý ngày dự kiến của điểm dừng này. */
-    fun date(context: Context, trip: ManualTrip, stop: TripStop): String {
+    fun date(context: Context, trip: ManualTrip, stop: TripStop): String = date(TripRepository.from(context), trip, stop)
+
+    internal fun date(trips: TripRepository, trip: ManualTrip, stop: TripStop): String {
         val actualEnd = trip.endedOn ?: trip.endDate
-        val actualDate = TripRepository.from(context).visitedDate(trip.id, stop.id)
+        val actualDate = trips.visitedDate(trip.id, stop.id)
         return actualDate?.takeIf { it >= trip.startDate && it <= actualEnd }
             ?: TripDates.plus(trip.startDate, stop.day).coerceIn(trip.startDate, actualEnd)
     }

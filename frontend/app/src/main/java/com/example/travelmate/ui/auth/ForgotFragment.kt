@@ -6,7 +6,7 @@ import androidx.fragment.app.activityViewModels
 import com.example.travelmate.R
 import com.example.travelmate.data.repository.AuthActionResult
 
-/** Gửi email đặt lại mật khẩu qua Firebase hoặc mở luồng khôi phục cục bộ cho tài khoản demo. */
+/** Gửi email đặt lại mật khẩu qua Firebase Authentication. */
 class ForgotFragment : AuthFormFragment(R.layout.auth_forgot) {
     private val model: LoginViewModel by activityViewModels()
 

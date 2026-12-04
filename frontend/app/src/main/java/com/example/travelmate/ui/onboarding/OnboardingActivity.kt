@@ -1,8 +1,10 @@
 package com.example.travelmate.ui.onboarding
 
 import com.example.travelmate.R
-import com.example.travelmate.ui.auth.AuthActivity
 import com.example.travelmate.data.local.preferences.OnboardingStore
+import com.example.travelmate.data.repository.AuthRepository
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.auth.AuthActivity
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
@@ -81,7 +83,15 @@ class OnboardingActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         store = OnboardingStore(this)
         if (store.isCompleted()) {
-            openAuth(markCompleted = false)
+            if (AuthRepository.from(this).isSignedIn()) {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                )
+                finish()
+            } else {
+                openAuth(markCompleted = false)
+            }
             return
         }
         enableEdgeToEdge(

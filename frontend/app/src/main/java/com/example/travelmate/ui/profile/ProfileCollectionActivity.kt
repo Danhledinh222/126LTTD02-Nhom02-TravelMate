@@ -18,11 +18,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import androidx.lifecycle.lifecycleScope
+import com.example.travelmate.BuildConfig
 import com.example.travelmate.R
 import com.example.travelmate.data.repository.CatalogRepository
+import com.example.travelmate.data.repository.TripHistoryData
 import com.example.travelmate.domain.model.CatalogPlace
+import com.example.travelmate.domain.validation.TripLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -31,11 +34,13 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import com.example.travelmate.ui.trip.ManualTripActivity
+import com.example.travelmate.ui.trip.TripDetailActivity
 import com.example.travelmate.ui.trip.TripImages
 import com.example.travelmate.ui.trip.TripScreenRefresh
+import com.example.travelmate.ui.trip.TripSummaryActivity
 
 /** Các bộ sưu tập hồ sơ thuộc phiên người dùng đang hoạt động trên thiết bị. */
-class ProfileCollectionActivity : AppCompatActivity() {
+class ProfileCollectionActivity : SignedInActivity() {
     private lateinit var ui: ProfileUi
     private val destinationRepository: DestinationRepository get() = savedSources.destinations
     private val reviewRepository: ReviewRepository by lazy { ReviewRepository.from(this) }
@@ -50,7 +55,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     // Bind the repositories once per activity; a retry must not acquire another account's storage.
     private val savedSources: SavedSources by lazy {
-        savedSourcesFactoryForTest?.invoke() ?: CatalogRepository.from(this).let { catalog ->
+        (if (BuildConfig.DEBUG) savedSourcesFactoryForTest?.invoke() else null) ?: CatalogRepository.from(this).let { catalog ->
             SavedSources(
                 TripRepository.from(this), DestinationRepository.from(this), catalog::cachedPlace,
                 catalog::place, ::isDeviceOffline
@@ -64,8 +69,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
     private var savedCatalog = SavedCatalogCollection()
     private var savedCatalogJob: Job? = null
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         ui = ProfileUi(this)
         boundScopeKey = savedInstanceState?.getString("bound_scope_key") ?: tripRepository.storageScopeKey
         if (!canRenderScope()) return
@@ -74,8 +78,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
         attachReviewCallback()
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         if (!canRenderScope()) return
         // Mục yêu thích, lượt ghé thăm và đánh giá có thể đã thay đổi trên màn hình địa điểm.
         if (page == PAGE_TRIPS) {
@@ -96,10 +99,9 @@ class ProfileCollectionActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString("bound_scope_key", boundScopeKey)
         outState.putString(KEY_PAGE, page)
-        super.onSaveInstanceState(outState)
     }
 
     private fun canRenderScope(): Boolean {
@@ -125,7 +127,7 @@ class ProfileCollectionActivity : AppCompatActivity() {
             }
             PAGE_REVIEWS -> {
                 showReviews(content)
-                "Đánh giá của tôi"
+                getString(R.string.community_local_title)
             }
             PAGE_FOOTPRINTS -> {
                 showFootprints(content)
@@ -187,7 +189,12 @@ class ProfileCollectionActivity : AppCompatActivity() {
             if (state.failed > 0) add("Không thể tải thông tin của ${state.failed} địa điểm đã lưu. Vui lòng kiểm tra kết nối và thử lại.")
         }
         if (messages.isNotEmpty()) {
-            content.addView(ui.text(messages.joinToString("\n"), 13f, color = MUTED), fullWidth())
+            val notice = ui.column().apply {
+                background = ui.rounded(ProfileUi.MINT, 14, ProfileUi.BORDER)
+                setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+            }
+            notice.addView(ui.text(messages.joinToString("\n"), 13f, color = ProfileUi.INK), fullWidth())
+            content.addView(notice, fullWidth())
             ui.addGap(content, 10)
         }
         if (state.canRetry) {
@@ -302,7 +309,10 @@ class ProfileCollectionActivity : AppCompatActivity() {
         } else {
             places.forEach { place ->
                 val card = ui.card(12)
-                card.addView(thumbnail(place.image, 16), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(176)))
+                card.addView(
+                    thumbnail(place.image, radius = 16, imageUrl = place.imageUrl, imageSize = 600),
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(176))
+                )
                 ui.addGap(card, 12)
                 card.addView(ui.text(place.title, 17f, true), fullWidth())
                 ui.addGap(card, 4)
@@ -337,14 +347,15 @@ class ProfileCollectionActivity : AppCompatActivity() {
             emptyState(content, "Chưa có chuyến đi được lưu", "Tạo chuyến đi thủ công, chọn ngày đi và điểm dừng rồi lưu lịch trình của bạn.", showExplore = false)
         } else {
             // Mỗi lịch trình tạo thủ công có định danh riêng, ngay cả khi hai chuyến đi trùng tên.
+            val today = TripHistoryData.today()
             trips.forEach { trip ->
+                val isPast = TripLifecycle.isPast(trip, today)
                 val card = ui.card(12)
-                val fallback = trip.stops.firstOrNull { it.image != 0 }?.image ?: R.drawable.bg_place_placeholder
                 card.addView(ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(SURFACE, 16)
                     clipToOutline = true
-                    TripImages.load(this, trip.coverImageUrl, fallback, 600)
+                    TripImages.loadCover(this, trip, 600)
                 }, LinearLayout.LayoutParams(-1, ui.dp(168)))
                 ui.addGap(card, 12)
                 card.addView(ui.text(trip.name, 18f, true), fullWidth())
@@ -356,9 +367,15 @@ class ProfileCollectionActivity : AppCompatActivity() {
                 val budget = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(trip.budget)
                 card.addView(ui.text("${trip.people} người · Ngân sách $budget đ", 13f, color = MUTED), fullWidth())
                 ui.addGap(card, 6)
-                card.addView(ui.text("${trip.stops.size} điểm dừng · Mở để chỉnh sửa", 12f, color = MUTED), fullWidth())
+                val actionHint = if (isPast) "Đã hoàn thành · Mở để xem tổng kết" else "${trip.stops.size} điểm dừng · Mở để xem chi tiết"
+                card.addView(ui.text(actionHint, 12f, color = MUTED), fullWidth())
                 card.isFocusable = true
-                card.setOnClickListener { startActivity(ManualTripActivity.intent(this, trip.id)) }
+                card.setOnClickListener {
+                    startActivity(
+                        if (isPast) TripSummaryActivity.intent(this, trip.id)
+                        else TripDetailActivity.intent(this, trip.id)
+                    )
+                }
                 content.addView(card, fullWidth())
                 ui.addGap(content, 12)
             }
@@ -405,15 +422,14 @@ class ProfileCollectionActivity : AppCompatActivity() {
     }
 
     private fun addCatalogPlaceRow(content: LinearLayout, place: CatalogPlace, large: Boolean = false) {
-        val image = thumbnail(R.drawable.bg_place_placeholder)
-        TripImages.load(image, place.imageUrl, R.drawable.bg_place_placeholder, 240)
+        val image = thumbnail(R.drawable.bg_place_placeholder, imageUrl = place.imageUrl)
         addPlaceRow(content, place.name, place.regionName, image, large) {
             startActivity(DestinationDetailActivity.catalogIntent(this, place.id))
         }
     }
 
     private fun addPlaceRow(content: LinearLayout, place: TravelPlace, large: Boolean = false) =
-        addPlaceRow(content, place.title, place.subtitle, thumbnail(place.image), large) {
+        addPlaceRow(content, place.title, place.subtitle, thumbnail(place.image, imageUrl = place.imageUrl), large) {
             startActivity(DestinationDetailActivity.intent(this, place.id))
         }
 
@@ -434,17 +450,18 @@ class ProfileCollectionActivity : AppCompatActivity() {
         ui.addGap(content, 12)
     }
 
-    private fun thumbnail(image: Int, radius: Int = 12) = ImageView(this).apply {
-        setImageResource(image)
+    private fun thumbnail(image: Int, radius: Int = 12, imageUrl: String? = null, imageSize: Int = 240) = ImageView(this).apply {
+        TripImages.load(this, imageUrl, image, imageSize)
         scaleType = ImageView.ScaleType.CENTER_CROP
         background = ui.rounded(SURFACE, radius)
         clipToOutline = true
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    private fun chevron() = ui.text("›", 28f, color = PRIMARY).apply {
-        gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(ui.dp(24), LinearLayout.LayoutParams.WRAP_CONTENT)
+    private fun chevron() = ui.icon(R.drawable.ic_arrow_right, 18, PRIMARY).apply {
+        layoutParams = LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply {
+            marginStart = ui.dp(8)
+        }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
@@ -488,11 +505,13 @@ class ProfileCollectionActivity : AppCompatActivity() {
 
     private fun emptyState(content: LinearLayout, title: String, description: String, showExplore: Boolean = true) {
         val card = ui.card(20)
+        card.addView(ui.iconBadge(R.drawable.ic_compass))
+        ui.addGap(card, 14)
         card.addView(ui.text(title, 18f, true), fullWidth())
-        ui.addGap(card, 10)
+        ui.addGap(card, 8)
         card.addView(ui.text(description, 14f, color = MUTED).apply { setLineSpacing(ui.dp(4).toFloat(), 1f) }, fullWidth())
         if (showExplore) {
-            ui.addGap(card, 20)
+            ui.addGap(card, 18)
             card.addView(ui.action("Khám phá địa điểm") { explore() }, fullWidth())
         }
         content.addView(card, fullWidth())
@@ -539,7 +558,10 @@ class ProfileCollectionActivity : AppCompatActivity() {
         (supportFragmentManager.findFragmentByTag(REVIEW_TAG) as? WriteReviewSheet)?.onSaved = { render() }
     }
 
-    private fun explore() = startActivity(MainActivity.exploreIntent(this))
+    private fun explore() {
+        startActivity(MainActivity.exploreIntent(this))
+        finish()
+    }
 
     private fun openCollection(target: String) {
         if (canRenderScope()) startActivity(intent(this, target))

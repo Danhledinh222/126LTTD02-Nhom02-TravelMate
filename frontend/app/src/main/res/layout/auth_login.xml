@@ -45,5 +45,4 @@
     </LinearLayout>
     <androidx.appcompat.widget.AppCompatButton android:id="@+id/auth_google" style="@style/auth_OutlineButton" android:layout_marginTop="0dp" android:textSize="14sp" android:drawableStart="@drawable/auth_ic_google" android:drawablePadding="8dp" android:paddingHorizontal="20dp" android:text="@string/auth_social_google" />
     <TextView android:id="@+id/auth_login_register" style="@style/auth_Link" android:layout_marginTop="16dp" android:fontFamily="@font/inter_medium" app:fontFamily="@font/inter_medium" android:textColor="@color/auth_secondary" android:text="@string/auth_no_account_prompt" />
-    <TextView android:id="@+id/auth_guest" style="@style/auth_Link" android:textSize="13sp" android:text="@string/auth_guest_explore" />
 </LinearLayout>

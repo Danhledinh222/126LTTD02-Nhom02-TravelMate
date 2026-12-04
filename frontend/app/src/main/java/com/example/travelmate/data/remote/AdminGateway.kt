@@ -3,6 +3,7 @@ package com.example.travelmate.data.remote
 import android.content.Context
 import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.data.repository.CatalogRepository
+import com.example.travelmate.domain.model.PlaceReferenceBudget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -24,10 +25,15 @@ data class AdminOverview(
     val userCount: Int,
     val lockedUserCount: Int,
     val placeCount: Int,
-    val categories: List<AdminCategoryCount>
+    val categories: List<AdminCategoryCount>,
+    val categoryCount: Int = categories.size,
+    val reviewCount: Int? = null,
+    val reportedReviewCount: Int = 0,
+    val accountGrowth: AdminAccountGrowth? = null
 )
 
-data class AdminCategoryCount(val code: String, val count: Int)
+data class AdminAccountGrowth(val month: String, val daily: List<Int>)
+data class AdminCategoryCount(val code: String, val count: Int, val name: String? = null)
 
 /** Vai trò tài khoản hợp lệ khi quản trị viên tạo tài khoản qua backend. */
 enum class AdminAccountRole(val wireValue: String) {
@@ -204,7 +210,12 @@ data class AdminPlace(
     val imageCredit: String? = null,
     val imageLicense: String? = null,
     val isHidden: Boolean,
-    val version: String
+    val version: String,
+    val categoryName: String? = null,
+    val isHomeFeatured: Boolean = false,
+    val referenceBudget: PlaceReferenceBudget? = null,
+    val suggestedVisitTime: String? = null,
+    val suggestedDuration: String? = null
 )
 
 /** Trang danh sách địa điểm quản trị từ backend. */
@@ -214,6 +225,15 @@ data class AdminPlacePage(
     val pageSize: Int,
     val hasMore: Boolean
 )
+
+internal data class AdminPlaceImage(val url: String, val publicId: String)
+
+// The server additionally verifies the configured cloud, prefix and exact owner.
+private val placeImageUrlPattern = Regex(
+    "https://res\\.cloudinary\\.com/[A-Za-z0-9_-]+/image/upload/v[0-9]+/" +
+        "((?:[A-Za-z0-9_-]+/)+places/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+)\\.(?:jpg|jpeg|png|webp)"
+)
+private val placeImageIdPattern = Regex("(?:[A-Za-z0-9_-]+/)+places/([A-Za-z0-9_-]+)/[A-Za-z0-9_-]+")
 
 /** Dữ liệu biểu mẫu tạo hoặc cập nhật địa điểm quản trị. */
 data class AdminPlaceDraft(
@@ -231,7 +251,11 @@ data class AdminPlaceDraft(
     val imageUrl: String? = null,
     val imageSourceUrl: String? = null,
     val imageCredit: String? = null,
-    val imageLicense: String? = null
+    val imageLicense: String? = null,
+    val budgetChange: ReferenceBudgetChange = ReferenceBudgetChange.Keep,
+    // Null means no change (legacy callers); empty text explicitly clears the stored value.
+    val suggestedVisitTime: String? = null,
+    val suggestedDuration: String? = null
 ) {
     companion object {
         val CANONICAL_CATEGORIES: List<String> = listOf("beach", "nature", "food", "culture")
@@ -246,6 +270,9 @@ data class AdminPlaceDraft(
         internal val PLACE_ID_REGEX = Regex("^[a-z0-9][a-z0-9_-]{1,119}$")
         internal val REGION_ID_REGEX = Regex("^[a-z0-9][a-z0-9_-]{0,99}$")
         internal val COUNTRY_CODE_REGEX = Regex("^[A-Z]{2}$")
+
+        internal fun isCloudinaryPlaceImageUrl(url: String?): Boolean =
+            url != null && url.length <= TripRemoteGateway.MAX_URL_LENGTH && placeImageUrlPattern.matches(url)
 
         fun validate(
             id: String?,
@@ -263,7 +290,12 @@ data class AdminPlaceDraft(
             imageSourceUrl: String?,
             imageCredit: String?,
             imageLicense: String?,
-            allowId: Boolean = true
+            allowId: Boolean = true,
+            allowExistingImageUrl: Boolean = false,
+            hasPendingImageUpload: Boolean = false,
+            existingPlace: AdminPlace? = null,
+            suggestedVisitTime: String? = null,
+            suggestedDuration: String? = null
         ): AdminPlaceValidationResult {
             val normalizedId = if (allowId) {
                 val trimmed = id?.trim()?.takeIf { it.isNotEmpty() }
@@ -289,7 +321,7 @@ data class AdminPlaceDraft(
             }
 
             val normalizedCategory = category.trim().lowercase(Locale.ROOT)
-            if (normalizedCategory !in CANONICAL_CATEGORIES) {
+            if (!adminCategoryCodePattern.matches(normalizedCategory)) {
                 return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INVALID_CATEGORY)
             }
 
@@ -342,33 +374,40 @@ data class AdminPlaceDraft(
             val normalizedImageCredit = imageCredit?.trim()?.takeIf { it.isNotEmpty() }
             val normalizedImageLicense = imageLicense?.trim()?.takeIf { it.isNotEmpty() }
 
-            val presentImageFields = listOf(
-                normalizedImageUrl,
-                normalizedImageSourceUrl,
-                normalizedImageCredit,
-                normalizedImageLicense
-            ).count { it != null }
-
-            if (presentImageFields in 1..3) {
+            if (normalizedImageUrl != null &&
+                (!TripRemoteGateway.isValidPublicHttpsUrl(normalizedImageUrl) ||
+                    (!allowExistingImageUrl && !isCloudinaryPlaceImageUrl(normalizedImageUrl)))
+            ) {
+                return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INVALID_IMAGE_URL)
+            }
+            val attributionCount = listOf(normalizedImageSourceUrl, normalizedImageCredit, normalizedImageLicense)
+                .count { it != null }
+            val hasImage = normalizedImageUrl != null || hasPendingImageUpload
+            val unchangedAttribution = normalizedImageUrl != null && existingPlace != null &&
+                normalizedImageUrl == existingPlace.imageUrl &&
+                normalizedImageSourceUrl == existingPlace.imageSourceUrl &&
+                normalizedImageCredit == existingPlace.imageCredit &&
+                normalizedImageLicense == existingPlace.imageLicense
+            if ((!hasImage && attributionCount > 0) || (!unchangedAttribution && attributionCount in 1..2)) {
                 return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INCOMPLETE_IMAGE_ATTRIBUTION)
             }
-            if (presentImageFields == 4) {
-                if (!TripRemoteGateway.isValidPublicHttpsUrl(normalizedImageUrl)) {
-                    return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INVALID_IMAGE_URL)
-                }
+            if (!unchangedAttribution && attributionCount == 3) {
                 if (!TripRemoteGateway.isValidPublicHttpsUrl(normalizedImageSourceUrl)) {
                     return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INVALID_IMAGE_SOURCE_URL)
                 }
-                if (normalizedImageCredit!!.length > MAX_IMAGE_CREDIT_LENGTH ||
-                    hasControlChars(normalizedImageCredit)
-                ) {
+                if (normalizedImageCredit!!.length > MAX_IMAGE_CREDIT_LENGTH || hasControlChars(normalizedImageCredit)) {
                     return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INVALID_IMAGE_CREDIT)
                 }
-                if (normalizedImageLicense!!.length > MAX_IMAGE_LICENSE_LENGTH ||
-                    hasControlChars(normalizedImageLicense)
-                ) {
+                if (normalizedImageLicense!!.length > MAX_IMAGE_LICENSE_LENGTH || hasControlChars(normalizedImageLicense)) {
                     return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INVALID_IMAGE_LICENSE)
                 }
+            }
+
+            if (!PlaceVisitText.TIME.isValidDraft(suggestedVisitTime)) {
+                return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INVALID_SUGGESTED_VISIT_TIME)
+            }
+            if (!PlaceVisitText.DURATION.isValidDraft(suggestedDuration)) {
+                return AdminPlaceValidationResult.Invalid(AdminPlaceValidationError.INVALID_SUGGESTED_DURATION)
             }
 
             return AdminPlaceValidationResult.Valid(
@@ -387,7 +426,9 @@ data class AdminPlaceDraft(
                     imageUrl = normalizedImageUrl,
                     imageSourceUrl = normalizedImageSourceUrl,
                     imageCredit = normalizedImageCredit,
-                    imageLicense = normalizedImageLicense
+                    imageLicense = normalizedImageLicense,
+                    suggestedVisitTime = suggestedVisitTime?.trim(),
+                    suggestedDuration = suggestedDuration?.trim()
                 )
             )
         }
@@ -415,7 +456,9 @@ enum class AdminPlaceValidationError {
     INVALID_IMAGE_URL,
     INVALID_IMAGE_SOURCE_URL,
     INVALID_IMAGE_CREDIT,
-    INVALID_IMAGE_LICENSE
+    INVALID_IMAGE_LICENSE,
+    INVALID_SUGGESTED_VISIT_TIME,
+    INVALID_SUGGESTED_DURATION
 }
 
 sealed interface AdminPlaceValidationResult {
@@ -569,7 +612,9 @@ class AdminGateway internal constructor(
         OVERVIEW,
         CREATE_USER,
         MANAGED_USER,
-        PLACE
+        CATEGORY,
+        PLACE,
+        REVIEW
     }
 
     private sealed interface OptionalString {
@@ -846,10 +891,12 @@ class AdminGateway internal constructor(
         admin: FirebaseSession.Identity.Online,
         id: String,
         version: String,
-        draft: AdminPlaceDraft
+        draft: AdminPlaceDraft,
+        existingPlace: AdminPlace? = null
     ): AdminPlace {
         val normalizedId = requireValidPathId(id)
         val normalizedVersion = requireValidVersion(version)
+        val original = existingPlace?.takeIf { it.id == normalizedId && it.version == normalizedVersion }
         val place = request(
             expectedUid = admin.uid,
             expectedIdentity = admin,
@@ -859,11 +906,83 @@ class AdminGateway internal constructor(
             maxResponseChars = MAX_PLACE_RESPONSE_CHARS,
             successStatus = 200,
             errorMode = ErrorMode.PLACE,
-            bodyProvider = { buildPlacePayload(draft, includeId = false, version = normalizedVersion) },
+            bodyProvider = { buildPlacePayload(draft, includeId = false, version = normalizedVersion, existingPlace = original) },
             parse = { raw -> parseAdminPlace(raw)?.takeIf { it.id == normalizedId } }
         )
         onCatalogChanged()
         return place
+    }
+
+    /** Tải ảnh địa điểm quản trị lên Cloudinary (thư mục places) bằng phiên quản trị hiện tại. */
+    @Throws(IOException::class)
+    internal suspend fun uploadPlaceImage(
+        admin: FirebaseSession.Identity.Online,
+        file: TravelMateApiClient.MultipartFile
+    ): AdminPlaceImage {
+        val (session, response) = withContext(ioDispatcher) {
+            val session = requireAdminSession(admin)
+            if (file.fieldName != "file") throw AdminPlaceApiException(400, AdminPlaceErrorReason.VALIDATION)
+            val token = getToken(session, admin, forceRefresh = false)
+                ?: throw AdminSessionException("Không thể xác thực phiên Firebase. Vui lòng thử lại.")
+            requireCurrent(session, admin)
+            val response = try {
+                apiClient.requestMultipart(
+                    method = "POST",
+                    path = PATH_ADMIN_PLACE_IMAGES,
+                    idToken = token,
+                    file = file
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                requireCurrent(session, admin)
+                throw IOException("Không thể kết nối máy chủ TravelMate. Vui lòng thử lại.")
+            }
+            requireCurrent(session, admin)
+            session to response
+        }
+
+        requireCurrent(session, admin)
+        if (response.statusCode == 200) {
+            if (response.body.length > MAX_PLACE_IMAGE_UPLOAD_RESPONSE_CHARS) {
+                throw IOException("Phản hồi quản trị từ máy chủ vượt quá giới hạn.")
+            }
+            val parsed = withContext(ioDispatcher) { parsePlaceImageUpload(response.body, admin.uid) }
+            requireCurrent(session, admin)
+            return parsed ?: throw IOException("Dữ liệu quản trị từ máy chủ không hợp lệ.")
+        }
+        throw mapPlaceMediaError(response.statusCode)
+    }
+
+    /** Xóa ảnh địa điểm vừa tải lên nếu chưa được tham chiếu trên máy chủ. */
+    @Throws(IOException::class)
+    internal suspend fun deletePlaceImage(
+        admin: FirebaseSession.Identity.Online,
+        publicId: String
+    ): Unit {
+        val (session, response) = withContext(ioDispatcher) {
+            val session = requireAdminSession(admin)
+            val normalizedPublicId = requireValidPlaceImagePublicId(publicId, session.uid)
+            val token = getToken(session, admin, forceRefresh = false)
+                ?: throw AdminSessionException("Không thể xác thực phiên Firebase. Vui lòng thử lại.")
+            val response = send(
+                session = session,
+                expectedIdentity = admin,
+                method = "DELETE",
+                path = "$PATH_ADMIN_PLACE_IMAGES?publicId=${encodeQuery(normalizedPublicId)}",
+                token = token,
+                maxResponseChars = MAX_PLACE_IMAGE_UPLOAD_RESPONSE_CHARS,
+                body = null
+            )
+            session to response
+        }
+
+        requireCurrent(session, admin)
+        when (response.statusCode) {
+            // Nothing more to clean up: the asset was deleted, is missing, or is in use.
+            204, 404, 409 -> Unit
+            else -> throw mapPlaceMediaError(response.statusCode)
+        }
     }
 
     /** Ẩn hoặc khôi phục hiển thị một địa điểm kèm kiểm soát phiên bản. */
@@ -873,6 +992,18 @@ class AdminGateway internal constructor(
         id: String,
         isHidden: Boolean,
         version: String
+    ): AdminPlace = setPlaceFlag(admin, id, version, "visibility", "isHidden", isHidden, AdminPlace::isHidden)
+
+    internal suspend fun setPlaceHomeFeatured(
+        admin: FirebaseSession.Identity.Online,
+        id: String,
+        isHomeFeatured: Boolean,
+        version: String
+    ): AdminPlace = setPlaceFlag(admin, id, version, "home-featured", "isHomeFeatured", isHomeFeatured, AdminPlace::isHomeFeatured)
+
+    private suspend fun setPlaceFlag(
+        admin: FirebaseSession.Identity.Online, id: String, version: String,
+        action: String, field: String, value: Boolean, readFlag: (AdminPlace) -> Boolean
     ): AdminPlace {
         val normalizedId = requireValidPathId(id)
         val normalizedVersion = requireValidVersion(version)
@@ -881,20 +1012,97 @@ class AdminGateway internal constructor(
             expectedIdentity = admin,
             requireAdminRole = true,
             method = "PUT",
-            path = "$PATH_ADMIN_PLACES/$normalizedId/visibility",
+            path = "$PATH_ADMIN_PLACES/$normalizedId/$action",
             maxResponseChars = MAX_PLACE_RESPONSE_CHARS,
             successStatus = 200,
             errorMode = ErrorMode.PLACE,
             bodyProvider = {
                 JSONObject().apply {
-                    put("isHidden", isHidden)
+                    put(field, value)
                     put("version", normalizedVersion)
                 }
             },
-            parse = { raw -> parseAdminPlace(raw)?.takeIf { it.id == normalizedId && it.isHidden == isHidden } }
+            parse = { raw -> parseAdminPlace(raw)?.takeIf { it.id == normalizedId && readFlag(it) == value } }
         )
         onCatalogChanged()
         return place
+    }
+
+    internal suspend fun listReviews(
+        admin: FirebaseSession.Identity.Online,
+        filter: AdminReviewFilter,
+        page: Int
+    ): AdminReviewPage {
+        require(page in 1..ADMIN_REVIEW_MAX_PAGE)
+        val pageSize = 20
+        return request(
+            expectedUid = admin.uid,
+            expectedIdentity = admin,
+            requireAdminRole = true,
+            method = "GET",
+            path = "/api/admin/reviews?status=${filter.wireValue}&page=$page&pageSize=$pageSize",
+            maxResponseChars = 420_000,
+            successStatus = 200,
+            errorMode = ErrorMode.REVIEW,
+            parse = { raw -> parseAdminReviewPage(raw, filter, page, pageSize) }
+        )
+    }
+
+    internal suspend fun decideReview(
+        admin: FirebaseSession.Identity.Online,
+        ticket: String,
+        decision: AdminReviewDecision
+    ) {
+        require(isReviewTicket(ticket))
+        request(
+            expectedUid = admin.uid,
+            expectedIdentity = admin,
+            requireAdminRole = true,
+            method = "POST",
+            path = "/api/admin/reviews/decision",
+            maxResponseChars = 4096,
+            successStatus = 204,
+            errorMode = ErrorMode.REVIEW,
+            bodyProvider = { JSONObject().put("ticket", ticket).put("action", decision.wireValue) },
+            parse = { Unit }
+        )
+    }
+
+    internal suspend fun listCategories(admin: FirebaseSession.Identity.Online) = request(
+        admin.uid, admin, true, "GET", "/api/admin/categories", 4_000_000, 200, ErrorMode.CATEGORY,
+        parse = AdminCategoryJson::list
+    )
+
+    internal suspend fun getCategory(admin: FirebaseSession.Identity.Online, code: String): AdminCategory {
+        require(adminCategoryCodePattern.matches(code))
+        return request(admin.uid, admin, true, "GET", "/api/admin/categories/$code", 8192, 200, ErrorMode.CATEGORY,
+            parse = { AdminCategoryJson.single(it)?.takeIf { row -> row.code == code } })
+    }
+
+    internal suspend fun saveCategory(admin: FirebaseSession.Identity.Online, draft: AdminCategoryDraft, version: String?) {
+        require(adminCategoryCodePattern.matches(draft.code) && (version == null || adminCategoryVersionPattern.matches(version)))
+        val path = if (version == null) "/api/admin/categories" else "/api/admin/categories/${draft.code}"
+        request(admin.uid, admin, true, if (version == null) "POST" else "PUT", path, 8192,
+            if (version == null) 201 else 200, ErrorMode.CATEGORY, bodyProvider = {
+                JSONObject().apply {
+                    if (version == null) put("code", draft.code) else put("version", version)
+                    put("name", draft.name); put("description", draft.description); put("icon", draft.icon)
+                }
+            }, parse = { AdminCategoryJson.single(it)?.takeIf { row -> row.code == draft.code } })
+        onCatalogChanged()
+    }
+
+    internal suspend fun setCategoryVisibility(admin: FirebaseSession.Identity.Online, row: AdminCategory, hidden: Boolean) {
+        require(adminCategoryCodePattern.matches(row.code) && adminCategoryVersionPattern.matches(row.version))
+        request(admin.uid, admin, true, "PUT", "/api/admin/categories/${row.code}/visibility", 8192, 200, ErrorMode.CATEGORY,
+            bodyProvider = { JSONObject().put("version", row.version).put("isHidden", hidden) },
+            parse = { AdminCategoryJson.single(it)?.takeIf { result -> result.code == row.code && result.isHidden == hidden } })
+    }
+
+    internal suspend fun deleteCategory(admin: FirebaseSession.Identity.Online, row: AdminCategory) {
+        require(adminCategoryCodePattern.matches(row.code) && adminCategoryVersionPattern.matches(row.version))
+        request(admin.uid, admin, true, "DELETE", "/api/admin/categories/${row.code}?version=${row.version}", 4096,
+            204, ErrorMode.CATEGORY, parse = { Unit })
     }
 
     private suspend fun <T : Any> request(
@@ -951,6 +1159,8 @@ class AdminGateway internal constructor(
                 ErrorMode.MANAGED_USER -> throw AdminUserApiException(404, AdminUserErrorReason.NOT_FOUND)
                 ErrorMode.CREATE_USER -> throw AdminAccountCreateException(AdminAccountCreateErrorReason.UNAVAILABLE)
                 ErrorMode.OVERVIEW -> throw IOException("Không thể tải dữ liệu quản trị từ máy chủ. Vui lòng thử lại.")
+                ErrorMode.CATEGORY -> throw AdminCategoryApiException(response.statusCode, parseProblemCode(response.body))
+                ErrorMode.REVIEW -> throw AdminReviewApiException(response.statusCode)
             }
             409 -> when (errorMode) {
                 ErrorMode.PLACE -> {
@@ -977,12 +1187,16 @@ class AdminGateway internal constructor(
                 }
                 ErrorMode.CREATE_USER -> throw AdminAccountCreateException(AdminAccountCreateErrorReason.DUPLICATE_EMAIL)
                 ErrorMode.OVERVIEW -> throw IOException("Không thể tải dữ liệu quản trị từ máy chủ. Vui lòng thử lại.")
+                ErrorMode.CATEGORY -> throw AdminCategoryApiException(response.statusCode, parseProblemCode(response.body))
+                ErrorMode.REVIEW -> throw AdminReviewApiException(response.statusCode)
             }
             400, 422 -> when (errorMode) {
                 ErrorMode.PLACE -> throw AdminPlaceApiException(response.statusCode, AdminPlaceErrorReason.VALIDATION)
                 ErrorMode.MANAGED_USER -> throw AdminUserApiException(response.statusCode, AdminUserErrorReason.VALIDATION)
                 ErrorMode.CREATE_USER -> throw AdminAccountCreateException(AdminAccountCreateErrorReason.VALIDATION)
                 ErrorMode.OVERVIEW -> throw IOException("Không thể tải dữ liệu quản trị từ máy chủ. Vui lòng thử lại.")
+                ErrorMode.CATEGORY -> throw AdminCategoryApiException(response.statusCode, parseProblemCode(response.body))
+                ErrorMode.REVIEW -> throw AdminReviewApiException(response.statusCode)
             }
             else -> when (errorMode) {
                 ErrorMode.PLACE -> throw AdminPlaceApiException(response.statusCode, AdminPlaceErrorReason.UNAVAILABLE)
@@ -996,6 +1210,8 @@ class AdminGateway internal constructor(
                     throw AdminAccountCreateException(AdminAccountCreateErrorReason.UNAVAILABLE)
                 }
                 ErrorMode.OVERVIEW -> throw IOException("Không thể tải dữ liệu quản trị từ máy chủ. Vui lòng thử lại.")
+                ErrorMode.CATEGORY -> throw AdminCategoryApiException(response.statusCode, parseProblemCode(response.body))
+                ErrorMode.REVIEW -> throw AdminReviewApiException(response.statusCode)
             }
         }
     }
@@ -1058,6 +1274,50 @@ class AdminGateway internal constructor(
         if (current !== session || (expectedIdentity != null && current !== expectedIdentity)) {
             throw AdminSessionException("Phiên đăng nhập đã thay đổi trong lúc thực hiện thao tác quản trị.")
         }
+    }
+
+    private fun requireAdminSession(
+        admin: FirebaseSession.Identity.Online
+    ): FirebaseSession.Identity.Online = (firebaseSession.activeIdentity() as? FirebaseSession.Identity.Online)
+        ?.takeIf {
+            admin.uid.isNotBlank() &&
+                it.uid == admin.uid &&
+                it === admin &&
+                it.role == ROLE_ADMIN
+        }
+        ?: throw AdminSessionException("Không có phiên Firebase phù hợp để thực hiện thao tác quản trị.")
+
+    private fun mapPlaceMediaError(statusCode: Int): IOException = when (statusCode) {
+        401, 403 -> AdminRejectedException(statusCode)
+        400, 422 -> AdminPlaceApiException(statusCode, AdminPlaceErrorReason.VALIDATION)
+        404 -> AdminPlaceApiException(404, AdminPlaceErrorReason.NOT_FOUND)
+        else -> AdminPlaceApiException(statusCode, AdminPlaceErrorReason.UNAVAILABLE)
+    }
+
+    private fun requireValidPlaceImagePublicId(publicId: String, expectedUid: String): String {
+        val trimmed = publicId.trim()
+        val match = placeImageIdPattern.matchEntire(trimmed)
+        if (trimmed.isEmpty() ||
+            trimmed.length > MAX_PUBLIC_ID_LENGTH ||
+            hasDisallowedControlChars(trimmed) ||
+            match == null ||
+            match.groupValues[1] != expectedUid
+        ) {
+            throw AdminPlaceApiException(400, AdminPlaceErrorReason.VALIDATION)
+        }
+        return trimmed
+    }
+
+    internal fun parsePlaceImageUpload(body: String, expectedUid: String): AdminPlaceImage? {
+        val obj = AdminPlaceJson.parse(body) ?: return null
+        val url = obj.readRequiredString("url", TripRemoteGateway.MAX_URL_LENGTH) ?: return null
+        val publicId = obj.readRequiredString("publicId", MAX_PUBLIC_ID_LENGTH) ?: return null
+        if (!TripRemoteGateway.isValidPublicHttpsUrl(url)) return null
+        val urlMatch = placeImageUrlPattern.matchEntire(url) ?: return null
+        if (urlMatch.groupValues[1] != publicId) return null
+        val idMatch = placeImageIdPattern.matchEntire(publicId) ?: return null
+        if (idMatch.groupValues[1] != expectedUid) return null
+        return AdminPlaceImage(url = url, publicId = publicId)
     }
 
     private fun requireValidPathId(id: String): String {
@@ -1125,12 +1385,14 @@ class AdminGateway internal constructor(
     private fun buildPlacePayload(
         draft: AdminPlaceDraft,
         includeId: Boolean,
-        version: String?
+        version: String?,
+        existingPlace: AdminPlace? = null
     ): JSONObject {
         val validated = AdminPlaceDraft.validate(draft.id, draft.name, draft.description, draft.category,
             draft.regionId, draft.regionName, draft.countryCode, draft.latitude.toString(), draft.longitude.toString(),
             draft.sourceUrl, draft.verifiedOn, draft.imageUrl, draft.imageSourceUrl, draft.imageCredit, draft.imageLicense,
-            allowId = includeId)
+            allowId = includeId, allowExistingImageUrl = !includeId, existingPlace = existingPlace,
+            suggestedVisitTime = draft.suggestedVisitTime, suggestedDuration = draft.suggestedDuration)
         val fields = (validated as? AdminPlaceValidationResult.Valid)?.draft
             ?: throw AdminPlaceApiException(400, AdminPlaceErrorReason.VALIDATION)
         return JSONObject().apply {
@@ -1149,6 +1411,9 @@ class AdminGateway internal constructor(
             fields.imageSourceUrl?.let { put("imageSourceUrl", it) }
             fields.imageCredit?.let { put("imageCredit", it) }
             fields.imageLicense?.let { put("imageLicense", it) }
+            ReferenceBudgetJson.putChange(this, draft.budgetChange)
+            PlaceVisitText.TIME.putDraft(this, fields.suggestedVisitTime)
+            PlaceVisitText.DURATION.putDraft(this, fields.suggestedDuration)
             version?.let { put("version", it) }
         }
     }
@@ -1168,10 +1433,26 @@ class AdminGateway internal constructor(
                 val code = item.opt("code") as? String ?: return null
                 if (!CATEGORY_CODE.matches(code) || !codes.add(code.lowercase(Locale.ROOT))) return null
                 val count = item.readCount("count") ?: return null
-                add(AdminCategoryCount(code, count))
+                add(AdminCategoryCount(code, count, (item.opt("name") as? String)?.takeIf { it.isNotBlank() && it.length <= 120 }))
             }
         }
-        return AdminOverview(userCount, lockedUserCount, placeCount, categories)
+        val categoryCount = if (root.has("categoryCount")) root.readCount("categoryCount") ?: return null else categories.size
+        val reviewCount = if (root.has("reviewCount")) root.readCount("reviewCount") ?: return null else null
+        val reported = if (root.has("reportedReviewCount")) root.readCount("reportedReviewCount") ?: return null else 0
+        if (reviewCount != null && reported > reviewCount) return null
+        val growth = if (root.has("accountGrowth")) {
+            val item = root.optJSONObject("accountGrowth") ?: return null
+            val month = item.opt("month") as? String ?: return null
+            if (!Regex("[0-9]{4}-(0[1-9]|1[0-2])-01").matches(month)) return null
+            val daily = item.optJSONArray("dailyNewUsers") ?: return null
+            if (daily.length() !in 1..31) return null
+            val points = (0 until daily.length()).map { i ->
+                (daily.opt(i) as? Int)?.takeIf { it >= 0 } ?: return null
+            }
+            if (points.sumOf { it.toLong() } > Int.MAX_VALUE) return null
+            AdminAccountGrowth(month, points)
+        } else null
+        return AdminOverview(userCount, lockedUserCount, placeCount, categories, categoryCount, reviewCount, reported, growth)
     }
 
     internal fun parseCreatedAccount(
@@ -1292,7 +1573,7 @@ class AdminGateway internal constructor(
         val name = obj.readRequiredString("name", MAX_PLACE_NAME_LENGTH) ?: return null
         val description = obj.readRequiredString("description", MAX_PLACE_DESCRIPTION_LENGTH, allowNewlines = true) ?: return null
         val category = obj.readRequiredString("category", MAX_CATEGORY_LENGTH) ?: return null
-        if (category !in AdminPlaceDraft.CANONICAL_CATEGORIES) return null
+        if (!adminCategoryCodePattern.matches(category)) return null
         val regionId = obj.readRequiredString("regionId", MAX_REGION_ID_LENGTH) ?: return null
         if (!AdminPlaceDraft.REGION_ID_REGEX.matches(regionId)) return null
         val regionName = obj.readRequiredString("regionName", MAX_REGION_NAME_LENGTH) ?: return null
@@ -1328,9 +1609,15 @@ class AdminGateway internal constructor(
             OptionalString.Invalid -> return null
             is OptionalString.Valid -> result.value
         }
-        if (listOf(imageUrl, imageSourceUrl, imageCredit, imageLicense).count { it != null } in 1..3) return null
+        // Imported photos can have partial attribution. Read it so ordinary edits can
+        // retain it; validation still requires all three fields for new attribution.
+        if (imageUrl == null && listOf(imageSourceUrl, imageCredit, imageLicense).any { it != null }) return null
         val isHidden = obj.opt("isHidden") as? Boolean ?: return null
         val version = obj.readRequiredString("version", MAX_VERSION_LENGTH) ?: return null
+        val suggestedVisitTime = if (obj.isNull(PlaceVisitText.TIME.wireName)) null else
+            PlaceVisitText.TIME.read(obj) ?: return null
+        val suggestedDuration = if (obj.isNull(PlaceVisitText.DURATION.wireName)) null else
+            PlaceVisitText.DURATION.read(obj) ?: return null
 
         return AdminPlace(
             id = id,
@@ -1349,7 +1636,13 @@ class AdminGateway internal constructor(
             imageCredit = imageCredit,
             imageLicense = imageLicense,
             isHidden = isHidden,
-            version = version
+            isHomeFeatured = obj.opt("isHomeFeatured") as? Boolean ?: return null,
+            categoryName = obj.readRequiredString("categoryName", 80),
+            referenceBudget = if (obj.isNull("referenceBudget")) null else
+                obj.optJSONObject("referenceBudget")?.let(ReferenceBudgetJson::parse) ?: return null,
+            version = version,
+            suggestedVisitTime = suggestedVisitTime,
+            suggestedDuration = suggestedDuration
         )
     }
 
@@ -1423,12 +1716,15 @@ class AdminGateway internal constructor(
         const val PATH_ADMIN_OVERVIEW = "/api/admin/overview"
         const val PATH_ADMIN_USERS = "/api/admin/users"
         const val PATH_ADMIN_PLACES = "/api/admin/places"
+        const val PATH_ADMIN_PLACE_IMAGES = "/api/admin/places/images"
         internal const val MAX_OVERVIEW_RESPONSE_CHARS = 32_768
         internal const val MAX_CREATE_USER_RESPONSE_CHARS = 8_192
         internal const val MAX_USER_RESPONSE_CHARS = 16_384
         internal const val MAX_USERS_PAGE_RESPONSE_CHARS = 262_144
         internal const val MAX_PLACE_RESPONSE_CHARS = 32_768
+        internal const val MAX_PLACE_IMAGE_UPLOAD_RESPONSE_CHARS = 8_192
         internal const val MAX_PLACES_PAGE_RESPONSE_CHARS = 262_144
+        private const val MAX_PUBLIC_ID_LENGTH = 300
         private const val MAX_CATEGORIES = 256
         private const val MAX_UID_LENGTH = 128
         private const val MAX_EMAIL_LENGTH = 256

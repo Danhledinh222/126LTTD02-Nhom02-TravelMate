@@ -8,6 +8,8 @@ import android.app.ActivityOptions
 import android.content.Intent
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
+import androidx.navigation.NavController
+import androidx.navigation.navOptions
 
 /** Hiệu ứng mờ chuyển ngắn dùng chung cho các tab ngang cấp; trang chi tiết vẫn dùng hiệu ứng chuyển riêng. */
 object TabNav {
@@ -50,5 +52,24 @@ object TabNav {
         activity.startActivity(intent, options.toBundle())
         // Giữ Home làm màn hình gốc, nhưng không tích lũy các tab ngang cấp trùng lặp trong lịch sử Back.
         if (finishCurrent) activity.finish()
+    }
+
+    /** Chuyển giữa 4 tab chính trong MainActivity mà không xếp chồng lịch sử trùng lặp. */
+    fun navigateMainTab(navController: NavController, destinationId: Int) {
+        if (navController.currentDestination?.id == destinationId) return
+        if (destinationId == R.id.homeFragment) {
+            if (!navController.popBackStack(R.id.homeFragment, false)) {
+                navController.navigate(R.id.homeFragment, null, navOptions { launchSingleTop = true })
+            }
+            return
+        }
+        navController.navigate(
+            destinationId,
+            null,
+            navOptions {
+                launchSingleTop = true
+                popUpTo(R.id.homeFragment) { inclusive = false }
+            }
+        )
     }
 }

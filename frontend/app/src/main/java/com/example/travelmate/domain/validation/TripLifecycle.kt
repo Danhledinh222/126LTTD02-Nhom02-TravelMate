@@ -13,4 +13,9 @@ object TripLifecycle {
     }
 
     fun isPast(trip: ManualTrip, today: String) = trip.endedOn != null || trip.endDate < today
+
+    /** Start-date order puts trips still underway before the nearest future departure. */
+    fun currentOrNext(trips: List<ManualTrip>, today: String): ManualTrip? = trips.asSequence()
+        .filterNot { isPast(it, today) }
+        .minWithOrNull(compareBy(ManualTrip::startDate, ManualTrip::id))
 }

@@ -5,12 +5,18 @@
     <string name="admin_places_open_button">Quản lý địa điểm</string>
 
     <string name="admin_places_title">Quản lý địa điểm</string>
-    <string name="admin_places_add">+ Thêm địa điểm</string>
+    <string name="admin_places_header_subtitle">Danh mục, kiểm duyệt &amp; hiển thị</string>
+    <string name="admin_places_hero_title">Danh sách địa điểm</string>
+    <string name="admin_places_hero_desc">Chọn địa điểm hiển thị và đề xuất trên Trang chủ.</string>
+    <string name="admin_places_results_count">Đang hiển thị %1$d địa điểm</string>
+    <string name="admin_places_add">Thêm địa điểm</string>
     <string name="admin_places_search_hint">Tìm theo tên, mô tả hoặc khu vực</string>
     <string name="admin_places_search_action">Tìm</string>
 
     <string name="admin_places_filter_visibility">Trạng thái hiển thị</string>
     <string name="admin_places_row_details">%1$s · %2$s</string>
+    <string name="admin_places_row_id">Mã địa điểm: %1$s</string>
+    <string name="admin_places_row_verified_on">Ngày xác minh: %1$s</string>
     <string name="admin_places_visibility_pending">Đang cập nhật trạng thái hiển thị…</string>
     <string name="admin_places_filter_vis_all">Tất cả</string>
     <string name="admin_places_filter_vis_active">Đang hiển thị</string>
@@ -44,6 +50,32 @@
 
     <string name="admin_place_form_create_title">Thêm địa điểm</string>
     <string name="admin_place_form_edit_title">Chỉnh sửa địa điểm</string>
+    <string name="admin_place_form_header_subtitle">Thông tin, tọa độ &amp; xác minh nguồn</string>
+    <string name="admin_place_section_basic_title">Thông tin cơ bản</string>
+    <string name="admin_place_section_basic_desc">Mã địa điểm, tên hiển thị và mô tả.</string>
+    <string name="admin_place_section_location_title">Vị trí &amp; tọa độ</string>
+    <string name="admin_place_section_location_desc">Khu vực hành chính, mã quốc gia và tọa độ GPS.</string>
+    <string name="admin_place_section_verify_title">Xác minh nguồn dữ liệu</string>
+    <string name="admin_place_section_verify_desc">Đường dẫn nguồn công khai và ngày xác minh (UTC).</string>
+    <string name="admin_place_section_image_title">Ảnh địa điểm (tùy chọn)</string>
+    <string name="admin_place_section_image_desc">Tải ảnh từ thiết bị lên Cloudinary. Nếu thêm ghi công, cần nhập đủ cả 3 trường nguồn ảnh bên dưới.</string>
+    <string name="admin_place_image_empty_status">Chưa có ảnh. Chọn ảnh từ thiết bị để tải lên Cloudinary.</string>
+    <string name="admin_place_image_remove_message">Ảnh và thông tin ghi công sẽ được bỏ khỏi biểu mẫu. Nếu đây là ảnh đang hiển thị, thay đổi chỉ có hiệu lực sau khi lưu.</string>
+    <string name="admin_place_image_discard_title">Bỏ thay đổi ảnh?</string>
+    <string name="admin_place_image_discard_message">Ảnh đã chọn chưa được lưu vào địa điểm. Bạn có muốn thoát và bỏ thay đổi không?</string>
+    <string name="admin_place_image_discard">Bỏ thay đổi</string>
+    <string name="admin_place_image_selected_status">Đã chọn ảnh mới. Ảnh sẽ được tải lên Cloudinary khi lưu.</string>
+    <string name="admin_place_image_preparing">Đang chuẩn bị xem trước ảnh…</string>
+    <string name="admin_place_image_existing_status">Đang giữ ảnh hiện tại của địa điểm.</string>
+    <string name="admin_place_image_uploading">Đang tải ảnh lên Cloudinary…</string>
+    <string name="admin_place_image_pick">Chọn ảnh tải lên</string>
+    <string name="admin_place_image_replace">Đổi ảnh khác</string>
+    <string name="admin_place_image_remove">Xóa ảnh</string>
+    <string name="admin_place_image_preview_cd">Xem trước ảnh địa điểm</string>
+    <string name="admin_place_image_picker_error">Không mở được trình chọn ảnh trên thiết bị.</string>
+    <string name="admin_place_image_upload_error">Không thể tải ảnh địa điểm lên máy chủ. Vui lòng thử lại.</string>
+    <string name="admin_place_image_prepare_error">Chỉ hỗ trợ ảnh JPG, PNG, WebP tối đa 10 MB.</string>
+    <string name="admin_place_form_id_locked_note">Mã địa điểm cố định sau khi tạo và không thể thay đổi.</string>
     <string name="admin_place_form_loading">Đang tải thông tin địa điểm…</string>
     <string name="admin_place_form_load_error">Không thể tải thông tin địa điểm từ máy chủ.</string>
     <string name="admin_place_form_pending">Đang lưu địa điểm lên máy chủ…</string>
@@ -73,11 +105,7 @@
     <string name="admin_place_field_verified_on_label">Ngày xác minh (yyyy-MM-dd) *</string>
     <string name="admin_place_field_verified_on_hint">2026-11-30</string>
 
-    <string name="admin_place_image_section_title">Nguồn ảnh tùy chọn (nhập đủ 4 trường hoặc bỏ trống tất cả)</string>
-    <string name="admin_place_field_image_url_label">URL ảnh HTTPS</string>
-    <string name="admin_place_field_image_url_hint">https://...</string>
     <string name="admin_place_field_image_source_url_label">URL nguồn ảnh HTTPS</string>
-    <string name="admin_place_field_image_source_url_hint">https://...</string>
     <string name="admin_place_field_image_credit_label">Tác giả / Nguồn ảnh</string>
     <string name="admin_place_field_image_credit_hint">Tên tác giả hoặc tổ chức</string>
     <string name="admin_place_field_image_license_label">Giấy phép ảnh</string>
@@ -96,7 +124,7 @@
     <string name="admin_place_error_coordinates">Tọa độ phải hợp lệ (vĩ độ -90..90, kinh độ -180..180 và khác (0, 0)).</string>
     <string name="admin_place_error_source_url">URL nguồn xác minh phải là địa chỉ HTTPS công khai hợp lệ.</string>
     <string name="admin_place_error_verified_on">Ngày xác minh phải có dạng yyyy-MM-dd, từ 2000-01-01 đến hôm nay (UTC).</string>
-    <string name="admin_place_error_image_incomplete">Nếu cung cấp ảnh, bạn phải nhập đầy đủ cả 4 trường thông tin nguồn ảnh.</string>
+    <string name="admin_place_error_image_incomplete">Thông tin ghi công ảnh cần có ảnh địa điểm và điền đủ cả 3 trường (URL nguồn ảnh, Tác giả, Giấy phép).</string>
     <string name="admin_place_error_image_url">URL ảnh phải là địa chỉ HTTPS công khai hợp lệ.</string>
     <string name="admin_place_error_image_source_url">URL nguồn ảnh phải là địa chỉ HTTPS công khai hợp lệ.</string>
     <string name="admin_place_error_image_credit">Tác giả/nguồn ảnh tối đa 200 ký tự và không chứa ký tự điều khiển.</string>

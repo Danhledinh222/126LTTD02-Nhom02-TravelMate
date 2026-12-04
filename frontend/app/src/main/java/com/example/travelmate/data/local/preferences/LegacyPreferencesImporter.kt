@@ -69,10 +69,8 @@ class LegacyPreferencesImporter(
                             importWeatherCache(now)
                             false
                         }
-                        Source.AUTH -> {
-                            importAuth(appContext, database)
-                            false
-                        }
+                        // Retain the legacy source key, but never import local auth data.
+                        Source.AUTH -> false
                         Source.PROFILE -> {
                             importProfiles(now)
                             false

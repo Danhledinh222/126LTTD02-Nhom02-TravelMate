@@ -1,7 +1,5 @@
 package com.example.travelmate.ui.map
 
-import com.example.travelmate.ui.map.InlineGoogleMapView
-import com.example.travelmate.ui.map.InteractiveMapActivity
 import com.example.travelmate.ui.profile.ProfileUi
 import android.content.Context
 import android.graphics.Bitmap
@@ -130,7 +128,7 @@ object MapPinRenderer {
             matrix.postTranslate(dx, dy)
             shader.setLocalMatrix(matrix)
 
-            val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 this.shader = shader
             }
             canvas.drawCircle(cx, cy, imageRadius, imgPaint)

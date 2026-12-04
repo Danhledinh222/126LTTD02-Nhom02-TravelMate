@@ -15,13 +15,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 
 /** Danh sách chỉ đọc của mọi chuyến đi đã kết thúc, mới nhất trước. */
-class TripHistoryActivity : AppCompatActivity() {
+class TripHistoryActivity : SignedInActivity() {
     private lateinit var components: TripHistoryUi
     private lateinit var ui: ProfileUi
     private var scroll: ScrollView? = null
@@ -29,8 +29,7 @@ class TripHistoryActivity : AppCompatActivity() {
     private val refresher = TripScreenRefresh()
     private val savedOnly: Boolean get() = intent.getBooleanExtra(EXTRA_SAVED_ONLY, false)
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         components = TripHistoryUi(this)
         ui = components.ui
         scrollY = savedInstanceState?.getInt("scroll_y") ?: 0
@@ -39,8 +38,7 @@ class TripHistoryActivity : AppCompatActivity() {
         })
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         scrollY = scroll?.scrollY ?: scrollY
         refresher.refresh(this) {
             if (!isFinishing && !isDestroyed) render()
@@ -52,9 +50,8 @@ class TripHistoryActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putInt("scroll_y", scroll?.scrollY ?: scrollY)
-        super.onSaveInstanceState(outState)
     }
 
     private fun navigateBack() {
@@ -85,16 +82,20 @@ class TripHistoryActivity : AppCompatActivity() {
         refresher.showStatus(ui, body) {
             refresher.refresh(this) { if (!isFinishing && !isDestroyed) render() }
         }
-        body.addView(ui.text("${trips.size} chuyến đi đã kết thúc", 15f, true))
-        ui.addGap(body, 3)
-        body.addView(ui.text("Hành trình của bạn · Mới nhất trước", 12f, color = ProfileUi.MUTED))
-        ui.addGap(body, 14)
+        if (trips.isNotEmpty() || refresher.isReady) {
+            body.addView(ui.text("${trips.size} chuyến đi đã kết thúc", 15f, true))
+            ui.addGap(body, 3)
+            body.addView(ui.text("Hành trình của bạn · Mới nhất trước", 12f, color = ProfileUi.MUTED))
+            ui.addGap(body, 14)
+        }
 
-        if (trips.isEmpty()) {
-            val empty = components.card()
-            empty.addView(ui.text("Chưa có chuyến đi nào đã kết thúc.", 15f, true))
+        if (trips.isEmpty() && refresher.isReady) {
+            val empty = components.card(20).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            empty.addView(ui.iconBadge(R.drawable.ic_trip, 52, 24), LinearLayout.LayoutParams(ui.dp(52), ui.dp(52)))
+            ui.addGap(empty, 12)
+            empty.addView(ui.text("Chưa có chuyến đi nào đã kết thúc.", 15f, true).apply { gravity = Gravity.CENTER })
             ui.addGap(empty, 6)
-            empty.addView(ui.text("Khi chuyến đi kết thúc theo lịch hoặc bạn chọn kết thúc sớm, tổng kết chuyến đi sẽ xuất hiện tại đây.", 12.5f, color = ProfileUi.MUTED))
+            empty.addView(ui.text("Khi chuyến đi kết thúc theo lịch hoặc bạn chọn kết thúc sớm, tổng kết chuyến đi sẽ xuất hiện tại đây.", 12.5f, color = ProfileUi.MUTED).apply { gravity = Gravity.CENTER })
             body.addView(empty)
         } else {
             trips.forEach { trip ->
@@ -119,14 +120,15 @@ class TripHistoryActivity : AppCompatActivity() {
 
         val hero = FrameLayout(this).apply {
             addView(ImageView(this@TripHistoryActivity).apply {
-                if (savedOnly) {
-                    val fallback = trip.stops.firstOrNull { it.image != 0 }?.image ?: R.drawable.bg_place_placeholder
-                    TripImages.load(this, trip.coverImageUrl, fallback, 600)
-                } else {
-                    TripImages.loadCover(this, trip, 600)
-                }
+                TripImages.loadCover(this, trip, 600)
                 scaleType = ImageView.ScaleType.CENTER_CROP
             }, FrameLayout.LayoutParams(-1, ui.dp(150)))
+            addView(View(this@TripHistoryActivity).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0x550D2F35, 0x000D2F35)
+                )
+            }, FrameLayout.LayoutParams(-1, ui.dp(64), Gravity.TOP))
             addView(components.pill(TripHistoryData.status(trip), fill = Color.WHITE),
                 FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
                     setMargins(0, ui.dp(12), ui.dp(12), 0)

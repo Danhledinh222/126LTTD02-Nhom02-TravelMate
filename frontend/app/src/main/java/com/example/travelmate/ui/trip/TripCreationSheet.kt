@@ -10,8 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -84,21 +82,8 @@ object TripCreationSheet {
         }
         headerRow.addView(titleView, LinearLayout.LayoutParams(0, -2, 1f))
 
-        val closeBtn = FrameLayout(activity).apply {
-            background = ui.rounded(Color.WHITE, 20, 0xFFE0EAE8.toInt())
-            isFocusable = true
-            isClickable = true
-            contentDescription = "Đóng"
-            setOnClickListener { dialog.dismiss() }
-            val x = TextView(activity).apply {
-                text = "✕"
-                textSize = 14f
-                setTextColor(ProfileUi.INK)
-                gravity = Gravity.CENTER
-            }
-            addView(x, FrameLayout.LayoutParams(-1, -1))
-        }
-        headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val closeBtn = ui.closeButton("Đóng") { dialog.dismiss() }
+        headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(8) })
         root.addView(headerRow, LinearLayout.LayoutParams(-1, -2))
 
         // Tiêu đề phụ
@@ -126,11 +111,8 @@ object TripCreationSheet {
             background = ui.rounded(0xFFEAF5F4.toInt(), 18, 0xFFD6E7E4.toInt())
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
-        val aiIcon = ImageView(activity).apply {
-            setImageResource(R.drawable.ic_star)
-            setColorFilter(ProfileUi.TEAL)
-        }
-        aiCard.addView(aiIcon, LinearLayout.LayoutParams(dp(24), dp(24)))
+        val aiIcon = ui.iconBadge(R.drawable.ic_star, 44, 22, Color.WHITE, ProfileUi.TEAL)
+        aiCard.addView(aiIcon, LinearLayout.LayoutParams(dp(44), dp(44)))
 
         val aiTextCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -142,12 +124,20 @@ object TripCreationSheet {
             typeface = ResourcesCompat.getFont(activity, R.font.inter_bold)
         })
         aiTextCol.addView(TextView(activity).apply {
-            text = "Nhận gợi ý lịch trình từ danh mục đã xác minh và tùy chỉnh trước khi lưu."
+            text = activity.getString(R.string.trip_creation_ai_description)
             textSize = 12f
             setTextColor(ProfileUi.MUTED)
             typeface = ResourcesCompat.getFont(activity, R.font.inter_regular)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
-
+        val aiBadge = TextView(activity).apply {
+            text = "Gợi ý thông minh"
+            textSize = 11f
+            setTextColor(ProfileUi.TEAL)
+            typeface = ResourcesCompat.getFont(activity, R.font.inter_semibold)
+            background = ui.rounded(Color.WHITE, 8)
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }
+        aiTextCol.addView(aiBadge, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
 
         aiCard.addView(aiTextCol, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
         root.addView(aiCard, LinearLayout.LayoutParams(-1, -2))
@@ -165,11 +155,8 @@ object TripCreationSheet {
                 activity.startActivity(ManualTripActivity.intent(activity))
             }
         }
-        val manualIcon = ImageView(activity).apply {
-            setImageResource(R.drawable.ic_calendar)
-            setColorFilter(ProfileUi.TEAL)
-        }
-        manualCard.addView(manualIcon, LinearLayout.LayoutParams(dp(24), dp(24)))
+        val manualIcon = ui.iconBadge(R.drawable.ic_calendar, 44, 22, ProfileUi.MINT, ProfileUi.TEAL)
+        manualCard.addView(manualIcon, LinearLayout.LayoutParams(dp(44), dp(44)))
 
         val manualTextCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -181,14 +168,14 @@ object TripCreationSheet {
             typeface = ResourcesCompat.getFont(activity, R.font.inter_bold)
         })
         manualTextCol.addView(TextView(activity).apply {
-            text = "Tự chọn điểm dừng và sắp xếp hành trình."
+            text = activity.getString(R.string.trip_creation_manual_description)
             textSize = 12f
             setTextColor(ProfileUi.MUTED)
             typeface = ResourcesCompat.getFont(activity, R.font.inter_regular)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
         val manualBadge = TextView(activity).apply {
-            text = "✎ Tạo thủ công"
+            text = "Tạo thủ công"
             textSize = 11f
             setTextColor(ProfileUi.TEAL)
             typeface = ResourcesCompat.getFont(activity, R.font.inter_semibold)

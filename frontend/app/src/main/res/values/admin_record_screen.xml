@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AdminRecordRoot" parent="AdminScreenRoot">
+        <item name="android:background">#F6F9FC</item>
+    </style>
+    <style name="AdminRecordHeader" parent="AdminScreenHeader">
+        <item name="android:minHeight">64dp</item>
+    </style>
+    <style name="AdminRecordBreadcrumb" parent="AdminScreenHeaderSubtitle">
+        <item name="android:text">@string/admin_record_breadcrumb</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+    <style name="AdminRecordBody" parent="AdminScreenBody">
+        <item name="android:padding">20dp</item>
+        <item name="android:focusableInTouchMode">true</item>
+    </style>
+    <string name="admin_record_breadcrumb">TravelMate / Admin</string>
+    <item name="admin_directory_actions" type="id" />
+    <string name="admin_directory_filters">Tìm kiếm và bộ lọc</string>
+    <string name="admin_places_filter_category">Danh mục</string>
+    <string name="admin_place_intro_create">Tạo một điểm đến mới</string>
+    <string name="admin_place_intro_edit">Cập nhật điểm đến</string>
+    <string name="admin_place_intro_desc">Thông tin chính xác giúp người dùng tìm kiếm và lên kế hoạch tốt hơn.</string>
+    <string name="admin_place_attribution">Nguồn ảnh và ghi công</string>
+    <string name="admin_place_attribution_desc">Nếu thêm ghi công, hãy nhập đủ nguồn, tác giả và giấy phép của ảnh.</string>
+    <string name="admin_users_detail_short">Chi tiết</string>
+    <string name="admin_users_directory_counts">%1$d đang hiển thị · %2$d tài khoản · %3$d đã khóa</string>
+</resources>

@@ -27,7 +27,6 @@
     <string name="discovery_save">Lưu địa điểm</string>
     <string name="discovery_unsave">Bỏ lưu địa điểm</string>
     <string name="discovery_map_unavailable">Chưa có ứng dụng bản đồ trên thiết bị này.</string>
-    <string name="discovery_experience_demo">%1$s\n\nỨng dụng chưa hỗ trợ đặt dịch vụ trực tiếp.</string>
     <string name="discovery_preview_notice">Thông tin tham khảo · Chưa hỗ trợ đặt dịch vụ trực tiếp.</string>
     <string name="discovery_rating">★ %1$s</string>
     <string name="discovery_selected_filter">%1$s, đã chọn. Nhấn để bỏ lọc.</string>

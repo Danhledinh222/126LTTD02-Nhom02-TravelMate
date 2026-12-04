@@ -6,9 +6,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.travelmate.ui.destination.catalogCategoryLabel
+import com.example.travelmate.ui.trip.ManualTripCatalog.RegionPreview
 import com.example.travelmate.data.repository.AuthRepository
+import com.example.travelmate.data.repository.CatalogRepository
 import com.example.travelmate.domain.model.CatalogRegion
-import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.validation.TripCompanions
 import com.example.travelmate.ui.trip.AiTripPlannerViewModel.Generation
 import com.example.travelmate.ui.trip.AiTripPlannerViewModel.Interest
@@ -39,7 +41,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -48,7 +50,7 @@ import com.example.travelmate.R
 import java.util.Calendar
 
 /** Quy trình lập kế hoạch bằng AI với danh mục thật và bước duyệt bản nháp trước khi lưu. */
-class AiTripPlannerActivity : AppCompatActivity() {
+class AiTripPlannerActivity : SignedInActivity() {
     private lateinit var ui: ProfileUi
     private lateinit var boundScopeKey: String
     private val viewModel: AiTripPlannerViewModel by viewModels {
@@ -56,6 +58,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
     }
     private var page = INFO
     private var destinationId = ""
+    private var destinationName = ""
     private var pendingDestination = ""
     private var start = ""
     private var end = ""
@@ -74,13 +77,15 @@ class AiTripPlannerActivity : AppCompatActivity() {
     private var renderedRegions: Regions? = null
     private var refillRegionList: (() -> Unit)? = null
     private var generationError: String? = null
+    private val regionPreviews = LinkedHashMap<String, RegionPreview>()
+    private fun regionPhoto(id: String) = regionPreviews[id]?.photo?.url
+    private var regionPreviewsRequested = false
 
     private val today get() = TripDates.iso(Calendar.getInstance())
     private val destination get() = viewModel.region(destinationId)
     private val budget get() = budgetText.toLongOrNull() ?: 0L
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         val intentScope = intent.getStringExtra(EXTRA_SCOPE)
         if (intentScope.isNullOrBlank() ||
             (savedInstanceState != null && savedInstanceState.getString(EXTRA_SCOPE) != intentScope)
@@ -99,6 +104,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
         savedInstanceState?.let { b ->
             page = b.getInt("page").coerceIn(INFO, GENERATING)
             destinationId = b.getString("destination", "")
+            destinationName = b.getString("destinationName", "")
             pendingDestination = b.getString("pendingDestination", "")
             start = b.getString("start", "")
             end = b.getString("end", "")
@@ -124,8 +130,30 @@ class AiTripPlannerActivity : AppCompatActivity() {
             override fun handleOnBackPressed() = back()
         })
         viewModel.loadRegions()
+        loadRegionPreviews()
         observePlanner()
         render()
+    }
+
+    private fun loadRegionPreviews() {
+        if (regionPreviewsRequested || AiTripPlannerViewModel.debugSource != null) return
+        regionPreviewsRequested = true
+        lifecycleScope.launch {
+            val loaded = runCatching {
+                CatalogRepository.from(applicationContext).places(page = 1, pageSize = 100).items
+            }.getOrNull() ?: return@launch
+            if (!checkScope()) return@launch
+            loaded.forEach { place ->
+                if (place.regionId.isNotBlank()) {
+                    regionPreviews[place.regionId] = (regionPreviews[place.regionId] ?: RegionPreview()).including(place)
+                }
+            }
+            if (regionPreviews.isEmpty()) return@launch
+            when (page) {
+                DESTINATION -> refillRegionList?.invoke()
+                INFO, REVIEW -> render()
+            }
+        }
     }
 
     private fun checkScope(): Boolean {
@@ -166,7 +194,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
                                 page = REVIEW
                                 render()
                             }
-                            is Generation.Ready -> completeGeneration(state.draft)
+                            is Generation.Ready -> completeGeneration(state)
                         }
                     }
                 }
@@ -174,17 +202,16 @@ class AiTripPlannerActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         checkScope()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         if (!::boundScopeKey.isInitialized || isFinishing || !checkScope()) return
         outState.putString(EXTRA_SCOPE, boundScopeKey)
         outState.putInt("page", page)
         outState.putString("destination", destinationId)
+        outState.putString("destinationName", destinationName)
         outState.putString("pendingDestination", pendingDestination)
         outState.putString("start", start)
         outState.putString("end", end)
@@ -225,6 +252,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
     private fun go(target: Int) {
         hideKeyboard()
         if (target == DESTINATION) viewModel.loadRegions()
+        if (page == REVIEW && target != REVIEW) generationError = null
         page = target
         render()
     }
@@ -242,7 +270,10 @@ class AiTripPlannerActivity : AppCompatActivity() {
         renderedPage = page
         renderedRegions = viewModel.regions.value
 
-        val root = ui.column().apply { setBackgroundColor(ProfileUi.PALE) }
+        val root = ui.column().apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -1)
+            setBackgroundColor(ProfileUi.PALE)
+        }
 
         // Thanh điều hướng trên cùng
         val header = ui.row().apply {
@@ -277,7 +308,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
             }
             badge.addView(ui.icon(R.drawable.ic_star, 12, ProfileUi.TEAL))
             ui.addGap(badge, 4)
-            val badgeText = if (page == GENERATING) "AI · Đang tạo" else "AI · ${page + 1}/3"
+            val badgeText = if (page == GENERATING) "Đang tạo bản nháp" else "Bước ${page + 1}/3"
             badge.addView(ui.text(badgeText, 11f, true, ProfileUi.TEAL))
             header.addView(badge, LinearLayout.LayoutParams(-2, -2))
         }
@@ -357,9 +388,8 @@ class AiTripPlannerActivity : AppCompatActivity() {
             GENERATING -> generationPage(body)
         }
         updateNext()
-        if (page == GENERATING) {
-            footerDivider.visibility = View.GONE
-        } else root.addView(footer)
+        val hasFooter = page != GENERATING
+        if (hasFooter) root.addView(footer) else footerDivider.visibility = View.GONE
 
         setContentView(root)
         activeScroll = scroll
@@ -375,8 +405,11 @@ class AiTripPlannerActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, 0)
-            footer.setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(14) + maxOf(bars.bottom, ime.bottom))
+            val bottom = maxOf(bars.bottom, ime.bottom)
+            view.setPadding(bars.left, bars.top, bars.right, if (hasFooter) 0 else bottom)
+            if (hasFooter) {
+                footer.setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(14) + bottom)
+            }
             insets
         }
         ViewCompat.requestApplyInsets(root)
@@ -385,7 +418,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
     // ─── TRANG 0: THÔNG TIN CHUYẾN ĐI (1/3) ───────────────────────────────────
 
     private fun information(body: LinearLayout, changed: () -> Unit) {
-        title(body, "Một chuyến đi,\nđúng gu của bạn.", "Chia sẻ một vài thông tin, TravelMate sẽ giúp bạn sắp xếp phần còn lại.")
+        title(body, "Một chuyến đi,\nđúng gu của bạn.", getString(R.string.trip_ai_info_help))
 
         // 1. Thẻ điểm đến
         val destCard = ui.column().apply {
@@ -400,7 +433,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
         }
         val destRow = ui.row()
         val destImg = ImageView(this).apply {
-            setImageResource(R.drawable.bg_place_placeholder)
+            TripImages.load(this, destination?.id?.let(::regionPhoto), R.drawable.bg_place_placeholder, 240)
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = ui.rounded(Color.WHITE, 14)
             clipToOutline = true
@@ -410,7 +443,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
         val destCol = ui.column().apply {
             setPadding(ui.dp(14), 0, 0, 0)
         }
-        destCol.addView(ui.text("ĐIỂM ĐẾN", 11f, true, ProfileUi.MUTED))
+        destCol.addView(ui.text("KHU VỰC TRONG DANH MỤC", 11f, true, ProfileUi.MUTED))
         ui.addGap(destCol, 2)
         destCol.addView(ui.text(destination?.name ?: "Chưa chọn điểm đến", 18f, true, ProfileUi.INK))
         ui.addGap(destCol, 6)
@@ -732,7 +765,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
     // ─── TRANG 3: CHỌN ĐIỂM ĐẾN (KHÔNG CÓ THANH TIẾN TRÌNH) ─────────────────────────────
 
     private fun destinations(body: LinearLayout, changed: () -> Unit) {
-        title(body, "Bạn muốn đi đâu?", "Chọn điểm đến để bắt đầu hành trình của bạn.")
+        title(body, getString(R.string.trip_region_picker_title), getString(R.string.trip_ai_region_help))
 
         // Thanh tìm kiếm cải tiến với nút ghim bản đồ màu san hô (giống hệt chế độ lập kế hoạch thủ công)
         val searchBox = ui.row().apply {
@@ -744,7 +777,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
         ui.addGap(searchBox, 8)
 
         val searchInput = EditText(this).apply {
-            hint = "Tìm điểm đến..."
+            hint = getString(R.string.trip_search_regions)
             typeface = ResourcesCompat.getFont(this@AiTripPlannerActivity, R.font.inter_regular)
             textSize = 14f
             setSingleLine()
@@ -793,34 +826,21 @@ class AiTripPlannerActivity : AppCompatActivity() {
         body.addView(searchBox)
         gap(body, 18)
 
-        body.addView(ui.text("Điểm đến phổ biến", 17f, true, ProfileUi.INK))
+        body.addView(ui.text(getString(R.string.trip_catalog_regions), 17f, true, ProfileUi.INK))
         gap(body, 12)
 
         val listHolder = ui.column()
         body.addView(listHolder)
 
-        fun regionActions(container: LinearLayout) {
+        fun retryRegions(container: LinearLayout) {
             gap(container, 12)
-            val actions = ui.row()
-            val retryBtn = ui.text("Thử tải lại", 13f, true, Color.WHITE).apply {
-                gravity = Gravity.CENTER
-                background = ui.rounded(ProfileUi.TEAL, 14)
-                setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
-                isFocusable = true
-                setOnClickListener { viewModel.loadRegions(forceRefresh = true) }
-                addTouchEffect(this)
-            }
-            actions.addView(retryBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
-            val manualBtn = ui.text("Tự lên lịch trình", 13f, true, ProfileUi.INK).apply {
-                gravity = Gravity.CENTER
-                background = ui.rounded(Color.WHITE, 14, BORDER)
-                setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
-                isFocusable = true
-                setOnClickListener { openManualFallback() }
-                addTouchEffect(this)
-            }
-            actions.addView(manualBtn, LinearLayout.LayoutParams(0, -2, 1f))
-            container.addView(actions)
+            container.addView(ui.action("Thử tải lại") { viewModel.loadRegions(forceRefresh = true) })
+        }
+
+        fun showManualOption(message: Int = R.string.trip_ai_manual_fallback_help) {
+            gap(listHolder, 8)
+            listHolder.addView(ui.text(getString(message), 12f, false, ProfileUi.MUTED))
+            listHolder.addView(manualFallbackButton())
         }
 
         fun refill(query: String) {
@@ -832,7 +852,8 @@ class AiTripPlannerActivity : AppCompatActivity() {
                 is Regions.Ready -> state.items
                 Regions.Failed -> {
                     listHolder.addView(ui.text("Không thể tải danh mục điểm đến.", 14f, false, ProfileUi.INK))
-                    regionActions(listHolder)
+                    retryRegions(listHolder)
+                    showManualOption(R.string.trip_ai_manual_catalog_unavailable)
                     return
                 }
                 Regions.Idle, Regions.Loading -> {
@@ -842,7 +863,8 @@ class AiTripPlannerActivity : AppCompatActivity() {
             }
             if (regions.isEmpty()) {
                 listHolder.addView(ui.text("Danh mục chưa có khu vực nào.", 14f, false, ProfileUi.MUTED))
-                regionActions(listHolder)
+                retryRegions(listHolder)
+                showManualOption()
                 return
             }
             val matches = regions.matchingManualRegions(query)
@@ -853,7 +875,8 @@ class AiTripPlannerActivity : AppCompatActivity() {
                 gap(listHolder, 12)
             }
             if (matches.isEmpty()) {
-                listHolder.addView(ui.text("Không tìm thấy điểm đến phù hợp. Thử từ khóa ngắn hơn hoặc xóa tìm kiếm; có thể gõ không dấu.", 14f, false, ProfileUi.MUTED))
+                listHolder.addView(ui.text(getString(R.string.trip_ai_regions_no_match), 14f, false, ProfileUi.MUTED))
+                showManualOption()
                 return
             }
             matches.forEach { d ->
@@ -871,18 +894,25 @@ class AiTripPlannerActivity : AppCompatActivity() {
                     }
                     addTouchEffect(this)
                 }
+                val preview = regionPreviews[d.id]
                 val img = ImageView(this).apply {
-                    setImageResource(R.drawable.bg_place_placeholder)
+                    TripImages.load(this, preview?.photo?.url, R.drawable.bg_place_placeholder, 240)
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(Color.WHITE, 12)
                     clipToOutline = true
+                    contentDescription = preview?.photo?.placeName
                 }
-                card.addView(img, LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)))
+                card.addView(img, LinearLayout.LayoutParams(ui.dp(68), ui.dp(68)))
 
                 val info = ui.column().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
                 info.addView(ui.text(d.name, 16f, true, ProfileUi.INK))
                 ui.addGap(info, 2)
                 info.addView(ui.text(regionSubtitle(d), 12f, false, ProfileUi.MUTED))
+                val tags = preview?.categoryCodes.orEmpty().joinToString(" · ", transform = ::catalogCategoryLabel)
+                if (tags.isNotEmpty()) {
+                    ui.addGap(info, 2)
+                    info.addView(ui.text(tags, 12f, false, ProfileUi.MUTED))
+                }
                 card.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
 
                 // Dấu chọn một đáp án
@@ -1109,7 +1139,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
         interestSectionHeader.addView(ui.text("Bạn thích trải nghiệm gì?", 16f, true, ProfileUi.INK))
         body.addView(interestSectionHeader)
         gap(body, 4)
-        body.addView(ui.text("Có thể chọn nhiều sở thích cùng lúc", 12f, false, ProfileUi.MUTED))
+        body.addView(ui.text("Ưu tiên các sở thích đã chọn. Nếu ít điểm phù hợp, lịch trình có thể gồm loại địa điểm khác.", 12f, false, ProfileUi.MUTED))
         gap(body, 12)
 
         val interestOptions = listOf(
@@ -1252,16 +1282,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
             errorCard.addView(ui.text(message, 13f, false, ProfileUi.INK))
             ui.addGap(errorCard, 6)
             errorCard.addView(ui.text("Chưa lưu chuyến đi nào. Bạn có thể thử lại hoặc tự lên lịch trình.", 12f, false, ProfileUi.MUTED))
-            gap(errorCard, 10)
-            val manualBtn = ui.text("Tự lên lịch trình", 13f, true, ProfileUi.TEAL).apply {
-                gravity = Gravity.CENTER
-                background = ui.rounded(Color.WHITE, 12, BORDER)
-                setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
-                isFocusable = true
-                setOnClickListener { openManualFallback() }
-                addTouchEffect(this)
-            }
-            errorCard.addView(manualBtn, LinearLayout.LayoutParams(-1, -2))
+            errorCard.addView(manualFallbackButton())
             body.addView(errorCard)
             gap(body, 14)
         }
@@ -1273,7 +1294,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
 
         // Ảnh nổi bật
         val heroImg = ImageView(this).apply {
-            setImageResource(R.drawable.bg_place_placeholder)
+            TripImages.load(this, destination?.id?.let(::regionPhoto), R.drawable.bg_place_placeholder, 900)
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
         summaryCard.addView(heroImg, LinearLayout.LayoutParams(-1, ui.dp(160)))
@@ -1354,7 +1375,7 @@ class AiTripPlannerActivity : AppCompatActivity() {
         noteHead.addView(ui.text("Lịch trình đề xuất", 14f, true, ProfileUi.INK))
         noteCard.addView(noteHead)
         gap(noteCard, 6)
-        noteCard.addView(ui.text("Lịch trình được đề xuất từ danh mục địa điểm theo lựa chọn của bạn.", 12f, false, ProfileUi.MUTED))
+        noteCard.addView(ui.text(getString(R.string.trip_ai_review_note), 12f, false, ProfileUi.MUTED))
         ui.addGap(noteCard, 2)
         noteCard.addView(ui.text("Bạn có thể đổi địa điểm, thời gian và thứ tự trước khi lưu.", 11f, false, ProfileUi.MUTED))
         body.addView(noteCard)
@@ -1362,26 +1383,32 @@ class AiTripPlannerActivity : AppCompatActivity() {
 
     private fun generationPage(body: LinearLayout) {
         body.gravity = Gravity.CENTER_HORIZONTAL
-        gap(body, 22)
+        // Leave room for the status and cancel action on compact screens; large text can still scroll.
+        val compact = resources.configuration.screenHeightDp < 680
+        gap(body, if (compact) 8 else 22)
         body.addView(ui.text("MỘT CHÚT NỮA THÔI", 11f, true, ProfileUi.TEAL).apply {
             letterSpacing = .16f
             gravity = Gravity.CENTER
         })
-        gap(body, 24)
+        gap(body, if (compact) 12 else 24)
+        val orbitSize = if (compact) 144 else 192
+        val spinnerSize = if (compact) 118 else 156
+        val iconRingSize = if (compact) 82 else 106
+        val starSize = if (compact) 32 else 40
         val orbit = FrameLayout(this).apply {
-            background = ui.rounded(SELECTED_BG, 100)
+            background = ui.rounded(SELECTED_BG, orbitSize / 2)
         }
         orbit.addView(android.widget.ProgressBar(this).apply {
             indeterminateTintList = android.content.res.ColorStateList.valueOf(ProfileUi.TEAL)
             contentDescription = "Đang tạo lịch trình"
-        }, FrameLayout.LayoutParams(ui.dp(156), ui.dp(156), Gravity.CENTER))
+        }, FrameLayout.LayoutParams(ui.dp(spinnerSize), ui.dp(spinnerSize), Gravity.CENTER))
         orbit.addView(FrameLayout(this).apply {
-            background = ui.rounded(Color.WHITE, 60)
+            background = ui.rounded(Color.WHITE, iconRingSize / 2)
             elevation = ui.dp(4).toFloat()
-            addView(ui.icon(R.drawable.ic_star, 40, ProfileUi.TEAL),
-                FrameLayout.LayoutParams(ui.dp(40), ui.dp(40), Gravity.CENTER))
-        }, FrameLayout.LayoutParams(ui.dp(106), ui.dp(106), Gravity.CENTER))
-        body.addView(orbit, LinearLayout.LayoutParams(ui.dp(192), ui.dp(192)))
+            addView(ui.icon(R.drawable.ic_star, starSize, ProfileUi.TEAL),
+                FrameLayout.LayoutParams(ui.dp(starSize), ui.dp(starSize), Gravity.CENTER))
+        }, FrameLayout.LayoutParams(ui.dp(iconRingSize), ui.dp(iconRingSize), Gravity.CENTER))
+        body.addView(orbit, LinearLayout.LayoutParams(ui.dp(orbitSize), ui.dp(orbitSize)))
         if (android.provider.Settings.Global.getFloat(
                 contentResolver,
                 android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
@@ -1436,20 +1463,50 @@ class AiTripPlannerActivity : AppCompatActivity() {
         })
     }
 
-    private fun completeGeneration(draft: ManualTrip) {
+    private fun completeGeneration(result: Generation.Ready) {
         if (!checkScope()) return
         viewModel.clearGeneration()
         generationError = null
         // Từ màn hình chỉnh sửa chưa lưu, quay lại bước xem lại, không quay về màn hình đang tải.
         page = REVIEW
         render()
-        startActivity(ManualTripActivity.intentForDraft(this, draft, boundScopeKey))
+        val editor = PlannerDraftPresentation.attach(
+            ManualTripActivity.intentForDraft(this, result.draft, boundScopeKey), result.origin, result.openDays
+        )
+        toast(PlannerDraftPresentation.heading(editor))
+        startActivity(editor)
+    }
+
+    private fun manualFallbackButton(): View = ui.text(getString(R.string.trip_ai_manual_fallback), 13f, true, ProfileUi.TEAL).apply {
+        gravity = Gravity.CENTER
+        background = ui.rounded(Color.WHITE, 12, BORDER)
+        minimumHeight = ui.dp(48)
+        setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
+        isFocusable = true
+        setOnClickListener { openManualFallback() }
+        addTouchEffect(this)
     }
 
     private fun openManualFallback() {
         if (!checkScope()) return
-        cancelGeneration()
-        startActivity(ManualTripActivity.intentForScope(this, boundScopeKey))
+        val fromPicker = page == DESTINATION
+        if (!fromPicker && (page != REVIEW || generationError == null || viewModel.generation.value != Generation.Idle)) return
+        val region = if (fromPicker) viewModel.region(pendingDestination) ?: destination else destination
+        val handoff = PlannerManualHandoff(
+            regionId = region?.id ?: destinationId,
+            regionName = region?.name ?: destinationName,
+            start = start,
+            end = end,
+            people = people,
+            budgetText = budgetText,
+            travelType = travelType,
+            interests = ArrayList(interests.map(Interest::label)),
+            pace = pace.label,
+            regionQuery = searchQuery.take(MAX_CUSTOM_DESTINATION_NAME_LENGTH).dropLastWhile { it.isHighSurrogate() },
+            chooseDestination = fromPicker
+        )
+        hideKeyboard()
+        startActivity(ManualTripActivity.intentForHandoff(this, boundScopeKey, handoff))
     }
 
     private fun summaryDetailBox(iconRes: Int, label: String, value: String): View {
@@ -1477,7 +1534,9 @@ class AiTripPlannerActivity : AppCompatActivity() {
     private fun advance() {
         when (page) {
             DESTINATION -> {
-                destinationId = pendingDestination
+                val selected = viewModel.region(pendingDestination) ?: return
+                destinationId = selected.id
+                destinationName = selected.name
                 go(INFO)
             }
             DATES -> {

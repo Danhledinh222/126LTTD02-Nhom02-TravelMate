@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="112dp"
+    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/discovery_bg_round16"
+    android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground">
+    <ImageView android:id="@+id/explore_experience_image" android:layout_width="112dp" android:layout_height="112dp"
+        android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:padding="12dp">
+        <TextView android:id="@+id/explore_experience_title" style="@style/ExploreText" android:textSize="15sp" android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" />
+        <TextView android:id="@+id/explore_experience_meta" style="@style/ExploreDescription" android:layout_marginTop="5dp" android:textSize="11sp" />
+        <TextView android:id="@+id/explore_experience_region" style="@style/ExploreText" android:layout_marginTop="6dp" android:textSize="12sp"
+            android:fontFamily="@font/inter_bold" app:fontFamily="@font/inter_bold" android:textColor="@color/primary" />
+    </LinearLayout>
+</LinearLayout>

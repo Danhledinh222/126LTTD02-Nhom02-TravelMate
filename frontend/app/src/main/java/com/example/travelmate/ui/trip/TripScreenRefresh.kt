@@ -11,6 +11,7 @@ internal class TripScreenRefresh {
         private set
     var error: String? = null
         private set
+    val isReady: Boolean get() = !isLoading && error == null
     private var generation = 0
 
     fun refresh(context: Context, tripId: String? = null, render: () -> Unit) {

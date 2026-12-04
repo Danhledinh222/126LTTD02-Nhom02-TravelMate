@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="discovery_text">
         <item name="android:fontFamily">@font/inter_regular</item>
         <item name="fontFamily">@font/inter_regular</item>
@@ -29,6 +29,68 @@
         <item name="android:background">?attr/selectableItemBackground</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
+    </style>
+    <style name="discovery_filter_section" parent="discovery_bold">
+        <item name="android:textSize">15sp</item>
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
+    </style>
+    <style name="discovery_filter_radio_theme">
+        <item name="android:radioButtonStyle">@style/discovery_filter_radio</item>
+        <item name="radioButtonStyle">@style/discovery_filter_radio</item>
+    </style>
+    <style name="discovery_filter_radio" parent="Widget.Material3.CompoundButton.RadioButton">
+        <item name="android:fontFamily">@font/inter_regular</item>
+        <item name="fontFamily">@font/inter_regular</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:layout_marginBottom">6dp</item>
+        <item name="android:background">@drawable/discovery_filter_radio_background</item>
+        <item name="android:buttonTint">@color/discovery_filter_radio_tint</item>
+        <item name="buttonTint">@color/discovery_filter_radio_tint</item>
+        <item name="useMaterialThemeColors">false</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+    <style name="discovery_action_primary" parent="Widget.Material3.Button">
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="fontFamily">@font/inter_semibold</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="cornerRadius">14dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
+    <style name="discovery_action_secondary" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="fontFamily">@font/inter_semibold</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="cornerRadius">14dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
+    <style name="discovery_status_heading" parent="discovery_heading">
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+    <style name="discovery_status_body" parent="discovery_text">
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:textColor">@color/text_secondary</item>
     </style>
     <style name="discovery_icon_button">
         <item name="android:background">@drawable/discovery_toolbar_button</item>

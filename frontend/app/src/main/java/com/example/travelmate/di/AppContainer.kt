@@ -45,19 +45,9 @@ class AppContainer(context: Context) {
         )
     }
 
-    internal val authDatabase: TravelMateDatabase by lazy {
-        TravelMateDatabase.getInstance(appContext)
-    }
-
-    internal val authLegacyImporter: LegacyPreferencesImporter by lazy {
-        LegacyPreferencesImporter(appContext, authDatabase)
-    }
-
     val authRepository: AuthRepository by lazy {
         AuthRepository(
             context = appContext,
-            database = authDatabase,
-            legacyImporter = authLegacyImporter,
             ioExecutor = authExecutor,
             apiClient = apiClient,
             onScopeChanged = ::syncUserScope,
@@ -132,10 +122,10 @@ class AppContainer(context: Context) {
         val dbName = when {
             scopeKey.startsWith("uid_") -> "travelmate_scope_$scopeKey.db"
             scopeKey == "demo" -> "travelmate_scope_demo.db"
-            else -> "travelmate_scope_guest.db"
+            else -> "travelmate_scope_signed_out.db"
         }
         val scopedDb = TravelMateDatabase.forDatabaseName(appContext, dbName)
-        // Không tự nhập SharedPreferences cũ của thiết bị vào kho riêng của từng tài khoản hoặc khách.
+        // Không tự nhập SharedPreferences cũ của thiết bị vào kho riêng của từng tài khoản.
         val scopedImporter = LegacyPreferencesImporter(
             context = appContext,
             database = scopedDb,
@@ -143,13 +133,7 @@ class AppContainer(context: Context) {
         )
         val tripGateway = TripRemoteGateway(
             apiClient = apiClient,
-            firebaseSession = firebaseSession,
-            resolveDrawableRes = { name ->
-                appContext.resources.getIdentifier(name, "drawable", appContext.packageName)
-            },
-            resolveDrawableName = { resId ->
-                if (resId == 0) null else runCatching { appContext.resources.getResourceEntryName(resId) }.getOrNull()
-            }
+            firebaseSession = firebaseSession
         )
         val trips = TripRepository(
             context = appContext,

@@ -33,7 +33,7 @@ import java.util.concurrent.Executors
 /**
  * Nguồn dữ liệu chính của chuyến đi, điểm dừng và chi phí.
  * - Phiên Firebase: máy chủ ASP.NET Core là nguồn chân lý duy nhất; Room theo từng UID chỉ lưu bản sao đã đồng bộ.
- * - Phiên Khách / Demo: đọc và ghi hoàn toàn trên Room theo phạm vi phiên, không tự chèn dữ liệu mẫu.
+ * - Phiên Demo (debug): đọc và ghi hoàn toàn trên Room theo phạm vi phiên, không tự chèn dữ liệu mẫu.
  */
 class TripRepository internal constructor(
     context: Context,
@@ -89,8 +89,11 @@ class TripRepository internal constructor(
         val upcoming: List<ManualTrip>,
         val past: List<ManualTrip>,
         val planning: List<ManualTrip>,
-        val saved: List<TravelPlace>
-    )
+        val saved: List<TravelPlace>,
+        val savedCatalogIds: List<String> = emptyList()
+    ) {
+        val totalSavedCount: Int get() = saved.size + savedCatalogIds.size
+    }
 
     data class TripDetailSnapshot(
         val trip: ManualTrip,
@@ -119,7 +122,9 @@ class TripRepository internal constructor(
     fun isFirebaseSessionActive(): Boolean = currentFirebaseUid() != null
 
     internal fun isScopeCurrent(): Boolean {
-        val identity = activeSession()?.activeIdentity() ?: FirebaseSession.Identity.SignedOut
+        val session = activeSession()
+        if (session == null && scopeKey == null) return true
+        val identity = session?.activeIdentity() ?: FirebaseSession.Identity.SignedOut
         return TripScope.matches(scopeKey, identity)
     }
 
@@ -136,13 +141,7 @@ class TripRepository internal constructor(
         val app = appContext as? TravelMateApplication ?: return null
         return TripRemoteGateway(
             apiClient = app.container.apiClient,
-            firebaseSession = app.container.firebaseSession,
-            resolveDrawableRes = { name ->
-                appContext.resources.getIdentifier(name, "drawable", appContext.packageName)
-            },
-            resolveDrawableName = { resId ->
-                if (resId == 0) null else runCatching { appContext.resources.getResourceEntryName(resId) }.getOrNull()
-            }
+            firebaseSession = app.container.firebaseSession
         )
     }
 
@@ -202,16 +201,18 @@ class TripRepository internal constructor(
     fun dashboard(today: String): Dashboard {
         val trips = allTrips()
         val upcoming = trips.filterNot { TripLifecycle.isPast(it, today) }
+        val destinations = DestinationRepository.from(appContext)
         return Dashboard(
             trips = trips,
             upcoming = upcoming,
             past = trips.filter { TripLifecycle.isPast(it, today) },
             planning = upcoming.filter(TripData::isPlanning),
-            saved = DestinationRepository.from(appContext).saved()
+            saved = destinations.saved(),
+            savedCatalogIds = destinations.savedCatalogIds()
         )
     }
 
-    // ─── Ghi đồng bộ (chỉ áp dụng cho Khách / Demo; phiên Firebase dùng *Async) ────────────
+    // ─── Ghi đồng bộ (chỉ áp dụng cho Demo debug; phiên Firebase dùng *Async) ────────────
 
     fun saveTrip(trip: ManualTrip): Boolean {
         if (!isScopeCurrent() || isFirebaseSessionActive()) return false
@@ -412,7 +413,7 @@ class TripRepository internal constructor(
         }
     }
 
-    /** Xác nhận tham quan cục bộ (Khách / Demo). Phiên Firebase dùng [recordVisitAsync]. */
+    /** Xác nhận tham quan cục bộ (Demo debug). Phiên Firebase dùng [recordVisitAsync]. */
     fun recordVisit(tripId: String, stopId: String, visitDate: String, expense: ExpenseItem? = null) {
         if (!isScopeCurrent()) return
         if (isFirebaseSessionActive() && expense != null) return
@@ -1250,16 +1251,15 @@ class TripRepository internal constructor(
     private fun normalizeStopForServer(stop: TripStop): TripStop {
         val safeId = stop.id.trim().takeIf { TripRemoteGateway.isValidUuid(it) } ?: UUID.randomUUID().toString()
         val safeTime = stop.time.trim().takeIf { TripDates.validTime(it) } ?: "09:00"
-        val resolvedImageName = stop.imageName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: if (stop.image != 0) runCatching { appContext.resources.getResourceEntryName(stop.image) }.getOrNull() else null
         return stop.copy(
             id = safeId,
             title = stop.title.trim(),
             category = stop.category.trim().ifEmpty { "Hoạt động" },
+            image = 0,
             time = safeTime,
             description = stop.description.trim(),
             placeId = stop.placeId?.trim()?.takeIf { it.isNotEmpty() },
-            imageName = resolvedImageName,
+            imageName = null,
             imageUrl = stop.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
         )
     }

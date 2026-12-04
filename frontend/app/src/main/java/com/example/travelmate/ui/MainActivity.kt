@@ -7,19 +7,17 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.fragment.NavHostFragment
+import com.example.travelmate.ui.common.SignedInActivity
 import com.example.travelmate.ui.common.TabNav
 import com.example.travelmate.databinding.ActivityMainBinding
 
 /** Chứa bốn tab chính, bao gồm lối vào trực tiếp Explore, Trips và Profile. */
-class MainActivity : AppCompatActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(R.style.Theme_TravelMate)
-        super.onCreate(savedInstanceState)
+class MainActivity : SignedInActivity(R.style.Theme_TravelMate) {
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         TabNav.install(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -34,8 +32,7 @@ class MainActivity : AppCompatActivity() {
         handleNavDestination(intent)
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
+    override fun onSignedInNewIntent(intent: Intent) {
         setIntent(intent)
         handleNavDestination(intent)
     }
@@ -50,10 +47,8 @@ class MainActivity : AppCompatActivity() {
         }
         val navHostFragment = supportFragmentManager.findFragmentById(R.id.main) as? NavHostFragment
         val navController = navHostFragment?.navController
-        if (navController != null && navController.currentDestination?.id != destination) {
-            if (destination != R.id.homeFragment || !navController.popBackStack(destination, false)) {
-                navController.navigate(destination)
-            }
+        if (navController != null) {
+            TabNav.navigateMainTab(navController, destination)
         }
         intent?.removeExtra(TabNav.EXTRA_NAV_DESTINATION)
     }

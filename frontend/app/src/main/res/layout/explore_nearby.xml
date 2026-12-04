@@ -26,6 +26,7 @@
             style="@style/ExploreLink"
             android:minHeight="48dp"
             android:gravity="center_vertical"
+            android:visibility="gone"
             android:text="@string/explore_open_map" />
     </LinearLayout>
 
@@ -34,8 +35,26 @@
         style="@style/ExploreDescription"
         android:text="@string/explore_nearby_description" />
 
+    <TextView
+        android:id="@+id/explore_catalog_scope"
+        style="@style/ExploreDescription"
+        android:layout_marginTop="4dp" />
+
+    <LinearLayout
+        android:id="@+id/explore_map_status_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ProgressBar android:id="@+id/explore_catalog_progress" android:layout_width="18dp" android:layout_height="18dp" android:layout_marginEnd="8dp" />
+        <TextView android:id="@+id/explore_catalog_status" style="@style/ExploreDescription" android:layout_width="0dp" android:layout_weight="1" android:text="@string/home_catalog_loading" />
+        <TextView android:id="@+id/explore_retry_catalog" style="@style/ExploreLink" android:visibility="gone" android:text="@string/home_catalog_retry" />
+    </LinearLayout>
+
     <FrameLayout
         android:id="@+id/explore_map"
+        android:visibility="gone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -83,7 +102,6 @@
                     android:id="@+id/explore_map_summary_meta"
                     style="@style/ExploreDescription"
                     android:layout_marginTop="5dp"
-                    android:text="@string/home_map_summary_meta_default"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -101,6 +119,7 @@
         android:id="@+id/explore_map_hint"
         style="@style/ExploreDescription"
         android:layout_marginTop="8dp"
+        android:visibility="gone"
         android:text="@string/catalog_map_open_hint"
         android:textSize="10sp" />
 </LinearLayout>

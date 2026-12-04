@@ -22,7 +22,7 @@
         android:includeFontPadding="false"
         app:lineHeight="20sp" />
 
-    <!-- Thông tin từ điểm dừng đã lưu -->
+    <!-- Equal-width facts: wrap text inside each card, never the row itself. -->
     <com.example.travelmate.ui.common.UniformHorizontalLayout
         android:id="@+id/detail_stop_info"
         android:layout_width="match_parent"
@@ -35,10 +35,10 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginEnd="10dp"
+            android:layout_marginEnd="6dp"
             android:minHeight="92dp"
             android:background="@drawable/bg_rounded_card_border"
-            android:padding="10dp"
+            android:padding="8dp"
             android:orientation="vertical">
             <androidx.appcompat.widget.AppCompatImageView
                 android:layout_width="30dp"
@@ -64,10 +64,53 @@
                 android:layout_marginTop="4dp"
                 android:id="@+id/detail_time"
                 android:textColor="@color/text_primary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:fontFamily="@font/inter_bold"
                 app:fontFamily="@font/inter_bold"
+                android:breakStrategy="simple"
+                android:hyphenationFrequency="none"
+                android:lineSpacingExtra="1dp"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/detail_duration_card"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:minHeight="92dp"
+            android:background="@drawable/bg_rounded_card_border"
+            android:padding="8dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <ImageView
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_badge"
+                android:padding="6dp"
+                android:src="@drawable/ic_calendar"
+                android:importantForAccessibility="no" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:text="@string/detail_duration_label"
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp"
+                android:fontFamily="@font/inter_medium" />
+            <TextView
+                android:id="@+id/detail_duration"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/detail_fact_missing"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:fontFamily="@font/inter_bold"
+                android:breakStrategy="simple"
+                android:hyphenationFrequency="none"
                 android:lineSpacingExtra="1dp"
                 android:includeFontPadding="false" />
         </LinearLayout>
@@ -78,7 +121,7 @@
             android:layout_weight="1"
             android:minHeight="92dp"
             android:background="@drawable/bg_rounded_card_border"
-            android:padding="10dp"
+            android:padding="8dp"
             android:orientation="vertical">
             <androidx.appcompat.widget.AppCompatImageView
                 android:layout_width="30dp"
@@ -105,14 +148,26 @@
                 android:layout_marginTop="4dp"
                 android:id="@+id/detail_cost"
                 android:textColor="@color/text_primary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:fontFamily="@font/inter_bold"
                 app:fontFamily="@font/inter_bold"
+                android:breakStrategy="simple"
+                android:hyphenationFrequency="none"
                 android:lineSpacingExtra="1dp"
                 android:includeFontPadding="false" />
         </LinearLayout>
     </com.example.travelmate.ui.common.UniformHorizontalLayout>
+
+    <TextView
+        android:id="@+id/detail_budget_scope"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp"
+        android:fontFamily="@font/inter_regular"
+        android:visibility="gone" />
 
     <com.example.travelmate.ui.weather.WeatherPanelView
         android:id="@+id/detail_weather"
@@ -237,6 +292,104 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/detail_related_section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/detail_related_heading"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:text="@string/detail_catalog_related_title"
+                android:textColor="@color/text_primary"
+                android:textSize="19sp"
+                android:fontFamily="@font/inter_bold" />
+            <TextView
+                android:id="@+id/detail_related_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/primary"
+                android:textSize="11sp"
+                android:fontFamily="@font/inter_semibold" />
+        </LinearLayout>
+        <com.example.travelmate.ui.common.UniformHorizontalLayout
+            android:id="@+id/detail_related_places"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal"
+            android:baselineAligned="false" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/detail_community_section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/detail_community_heading"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:text="@string/community_title"
+                android:textColor="@color/text_primary"
+                android:textSize="19sp"
+                android:fontFamily="@font/inter_bold" />
+            <TextView
+                android:id="@+id/detail_community_open"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="10dp"
+                android:gravity="center"
+                android:background="@drawable/bg_outlined_button"
+                android:foreground="?attr/selectableItemBackground"
+                android:focusable="true"
+                android:text="@string/dc_all_reviews"
+                android:textColor="@color/primary"
+                android:textSize="12sp"
+                android:fontFamily="@font/inter_semibold" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/detail_community_summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp"
+            android:fontFamily="@font/inter_semibold"
+            android:accessibilityLiveRegion="polite" />
+        <LinearLayout
+            android:id="@+id/detail_community_previews"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/detail_community_write"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/community_write"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -247,6 +400,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginEnd="10dp"
+            android:id="@+id/detail_private_heading"
             android:text="@string/dc_reviews_title"
             android:textColor="@color/text_primary"
             android:textSize="19sp"
@@ -326,4 +480,20 @@
             app:fontFamily="@font/inter_semibold"
             android:includeFontPadding="false" />
     </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/detail_attribution_footer"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start"
+        android:layout_marginTop="8dp"
+        android:minHeight="48dp"
+        android:paddingStart="0dp"
+        android:paddingEnd="12dp"
+        android:text="@string/detail_catalog_attribution_title"
+        android:textAllCaps="false"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:visibility="gone" />
 </LinearLayout>

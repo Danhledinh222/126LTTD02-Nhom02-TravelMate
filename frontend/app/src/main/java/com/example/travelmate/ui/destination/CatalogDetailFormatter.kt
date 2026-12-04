@@ -1,10 +1,21 @@
 package com.example.travelmate.ui.destination
 
 import com.example.travelmate.domain.model.CatalogPlace
+import com.example.travelmate.domain.model.PlaceReferenceBudget
 import java.net.URLEncoder
+import java.text.NumberFormat
 import java.util.Locale
 
 internal object CatalogDetailFormatter {
+    private val vietnamese = Locale.forLanguageTag("vi-VN")
+
+    /** Unabbreviated whole VND. Keep a zero lower bound rather than calling a visit free. */
+    fun budgetRange(budget: PlaceReferenceBudget): String {
+        val money = NumberFormat.getIntegerInstance(vietnamese)
+        val min = money.format(budget.minVndPerPerson)
+        return if (budget.minVndPerPerson == budget.maxVndPerPerson) min else "$min – ${money.format(budget.maxVndPerPerson)}"
+    }
+
     fun hasValidCoordinates(latitude: Double, longitude: Double): Boolean =
         com.example.travelmate.domain.model.StopCoordinates.from(latitude, longitude) != null
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/explore_collection_section" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginTop="28dp" android:visibility="gone" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView style="@style/ExploreHeading" android:layout_width="0dp" android:layout_weight="1" android:text="@string/explore_collection_title" />
+        <TextView android:id="@+id/explore_collections" style="@style/ExploreLink" android:text="@string/see_all" />
+    </LinearLayout>
+    <FrameLayout android:id="@+id/explore_season" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="276dp" android:layout_marginTop="10dp" android:background="@drawable/explore_round20"
+        android:clipToOutline="true" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground">
+        <ImageView android:id="@+id/explore_season_image" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="centerCrop" android:importantForAccessibility="no" />
+        <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/explore_season_gradient" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+            android:orientation="vertical" android:padding="18dp" android:importantForAccessibility="noHideDescendants">
+            <TextView style="@style/ExploreBannerText" android:layout_width="wrap_content" android:paddingHorizontal="12dp" android:paddingVertical="8dp"
+                android:background="@drawable/explore_season_pill" android:text="@string/explore_collection_pill" android:textSize="11sp" />
+            <Space android:layout_width="1dp" android:layout_height="64dp" />
+            <TextView android:id="@+id/explore_season_name" style="@style/ExploreBannerText" android:textSize="24sp" />
+            <TextView android:id="@+id/explore_season_description" style="@style/ExploreText" android:layout_marginTop="8dp"
+                android:textSize="13sp" android:lineSpacingExtra="3dp" android:textColor="@color/white" />
+            <TextView android:id="@+id/explore_season_meta" style="@style/ExploreBannerText" android:layout_marginTop="12dp" android:textSize="12sp" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

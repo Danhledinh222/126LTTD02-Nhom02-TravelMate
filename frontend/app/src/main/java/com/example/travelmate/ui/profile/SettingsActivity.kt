@@ -1,6 +1,11 @@
 package com.example.travelmate.ui.profile
 
 import com.example.travelmate.R
+import com.example.travelmate.data.remote.AppEnvironment
+import com.example.travelmate.data.remote.TravelMateApiClient
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.example.travelmate.ui.common.SignedInActivity
 import com.example.travelmate.data.repository.AuthRepository
 import com.example.travelmate.data.repository.ProfileRepository
 import com.example.travelmate.ui.auth.AuthActivity
@@ -28,23 +33,29 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : SignedInActivity() {
     private lateinit var store: ProfileRepository
     private lateinit var avatar: ImageView
     private lateinit var name: TextView
     private lateinit var email: TextView
-    private enum class DialogType { LANGUAGE, LANGUAGE_NOTICE, LOGOUT }
+    private enum class DialogType { LOGOUT }
     private var activeDialog: Dialog? = null
     private var activeDialogType: DialogType? = null
-    private var pendingLocale: String? = null
     private var refreshGeneration = 0
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         store = ProfileRepository.from(this)
         val content = SettingsUi.page(this, R.string.settings_title)
-        content.addView(SettingsUi.text(this, getString(R.string.settings_intro), 14, secondary = true),
-            SettingsUi.lp(bottom = 24, context = this))
+        // Keep the disclosure near the heading; users need not open any venue or scroll to see it.
+        val intro = SettingsUi.text(this, getString(R.string.settings_environment_unknown), 14, secondary = true)
+        content.addView(intro, SettingsUi.lp(bottom = 24, context = this))
+        lifecycleScope.launch {
+            intro.setText(when (AppEnvironment.fetch(TravelMateApiClient.from(this@SettingsActivity))) {
+                AppEnvironment.LOCAL_DEMO -> R.string.settings_demo_environment
+                AppEnvironment.STANDARD -> R.string.settings_intro
+                AppEnvironment.UNKNOWN -> R.string.settings_environment_unknown
+            })
+        }
         content.addView(SettingsUi.card(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -79,9 +90,7 @@ class SettingsActivity : AppCompatActivity() {
             Entry(R.string.settings_notifications, R.string.settings_notifications_description, R.drawable.settings_ic_bell) {
                 startActivity(ProfilePreferencesActivity.intent(this, "notifications"))
             },
-            Entry(R.string.settings_language, R.string.settings_language_description, R.drawable.settings_ic_language, true) {
-                showLanguage()
-            }
+            Entry(R.string.settings_language, R.string.settings_language_description, R.drawable.settings_ic_language, language = true, action = null)
         ))
         section(content, R.string.settings_support_section)
         group(content, listOf(
@@ -97,19 +106,14 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(SettingsUi.text(this, getString(R.string.settings_footer), 12, secondary = true).apply {
             gravity = Gravity.CENTER
         }, SettingsUi.lp(top = 28, bottom = 12, context = this))
-        pendingLocale = savedInstanceState?.getString(KEY_PENDING_LOCALE)?.takeIf { it == "vi" || it == "en" }
         when (savedInstanceState?.getString(KEY_DIALOG)) {
-            DialogType.LANGUAGE.name -> showLanguage()
-            DialogType.LANGUAGE_NOTICE.name -> showLanguageNotice()
             DialogType.LOGOUT.name -> confirmLogout()
         }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         if (activeDialog?.isShowing == true) {
             outState.putString(KEY_DIALOG, activeDialogType?.name)
-            outState.putString(KEY_PENDING_LOCALE, pendingLocale)
         }
     }
 
@@ -122,8 +126,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         if (::store.isInitialized) {
             bindProfileSummary()
             if (store.isFirebaseSessionActive()) {
@@ -139,7 +142,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun bindProfileSummary() {
         name.text = store.name()
-        email.text = store.email().ifEmpty { getString(R.string.settings_guest_email) }
+        email.text = store.email()
         SettingsUi.loadAvatar(avatar, store.avatarUri())
     }
 
@@ -148,7 +151,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private data class Entry(val title: Int, val description: Int, val icon: Int,
-                             val language: Boolean = false, val action: () -> Unit)
+                             val language: Boolean = false, val action: (() -> Unit)? = null)
     private fun group(content: LinearLayout, entries: List<Entry>) {
         content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -160,46 +163,28 @@ class SettingsActivity : AppCompatActivity() {
                     marginStart = SettingsUi.dp(context, 16)
                     marginEnd = SettingsUi.dp(context, 16)
                 })
-                addView(SettingsUi.row(context, getString(entry.title), getString(entry.description), entry.icon,
-                    pill = if (entry.language) getString(R.string.settings_vietnamese) else null).apply {
-                    setOnClickListener { entry.action() }
+                addView(SettingsUi.row(
+                    context,
+                    getString(entry.title),
+                    getString(entry.description),
+                    entry.icon,
+                    pill = if (entry.language) getString(R.string.settings_vietnamese) else null,
+                    interactive = entry.action != null
+                ).apply {
+                    entry.action?.let { onClick -> setOnClickListener { onClick() } }
                 })
             }
         })
     }
 
-    private fun showLanguage() {
-        val (dialog, body) = SettingsUi.dialog(this, getString(R.string.settings_language), getString(R.string.settings_language_note))
-        body.addView(SettingsUi.row(this, getString(R.string.settings_vietnamese), null, R.drawable.settings_ic_check).apply {
-            setOnClickListener { store.setLocale("vi"); dialog.dismiss() }
-        }, SettingsUi.lp(top = 14, context = this))
-        body.addView(SettingsUi.row(this, getString(R.string.settings_english), getString(R.string.settings_language_note), R.drawable.settings_ic_language).apply {
-            setOnClickListener {
-                dialog.dismiss()
-                showLanguageNotice()
-            }
-        }, SettingsUi.lp(top = 10, context = this))
-        body.addView(SettingsUi.button(this, getString(R.string.settings_close), false) { dialog.dismiss() }, SettingsUi.lp(top = 18, context = this))
-        showDialog(dialog, DialogType.LANGUAGE, pendingLocale ?: store.locale())
-    }
-
-    private fun showLanguageNotice() {
-        val (dialog, body) = SettingsUi.dialog(this, getString(R.string.settings_english), getString(R.string.settings_language_note))
-        body.addView(SettingsUi.button(this, getString(R.string.settings_close), false) { dialog.dismiss() }, SettingsUi.lp(top = 24, context = this))
-        // Tùy chọn tiếng Anh chỉ để tham khảo cho đến khi có hỗ trợ bản dịch; không lưu lựa chọn này tại đây.
-        showDialog(dialog, DialogType.LANGUAGE_NOTICE, "en")
-    }
-
-    private fun showDialog(dialog: Dialog, type: DialogType, locale: String? = null) {
+    private fun showDialog(dialog: Dialog, type: DialogType) {
         activeDialog?.dismiss()
         activeDialog = dialog
         activeDialogType = type
-        pendingLocale = locale
         dialog.setOnDismissListener {
             if (activeDialog === dialog) {
                 activeDialog = null
                 activeDialogType = null
-                pendingLocale = null
             }
         }
         SettingsUi.show(dialog)
@@ -218,7 +203,6 @@ class SettingsActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_DIALOG = "settings_dialog"
-        private const val KEY_PENDING_LOCALE = "settings_pending_locale"
     }
 }
 
@@ -291,13 +275,27 @@ internal object SettingsUi {
         background = shape(context, R.color.white, 18)
         setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16))
     }
-    fun row(context: Context, title: String, description: String?, icon: Int, pill: String? = null, tint: Int = R.color.primary): LinearLayout {
+    fun row(
+        context: Context,
+        title: String,
+        description: String?,
+        icon: Int,
+        pill: String? = null,
+        tint: Int = R.color.primary,
+        interactive: Boolean = true
+    ): LinearLayout {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(context, 76)
             setPadding(dp(context, 16), dp(context, 18), dp(context, 16), dp(context, 18))
-            background = RippleDrawable(ColorStateList.valueOf(color(context, R.color.ripple_light)), shape(context, R.color.white), shape(context, R.color.white))
+            background = if (interactive) {
+                RippleDrawable(ColorStateList.valueOf(color(context, R.color.ripple_light)), shape(context, R.color.white), shape(context, R.color.white))
+            } else {
+                shape(context, R.color.white)
+            }
+            isClickable = interactive
+            isFocusable = interactive
             addView(ImageView(context).apply {
                 setImageResource(icon)
                 imageTintList = ColorStateList.valueOf(color(context, tint))
@@ -354,9 +352,24 @@ internal object SettingsUi {
         val width = minOf(dp(dialog.context, 392), dialog.context.resources.displayMetrics.widthPixels - dp(dialog.context, 48))
         dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
-    fun message(context: Context, title: String, description: String) {
+    fun message(
+        context: Context,
+        title: String,
+        description: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null
+    ): Dialog {
         val (dialog, body) = dialog(context, title, description)
-        body.addView(button(context, context.getString(R.string.settings_close), false) { dialog.dismiss() }, lp(top = 24, context = context))
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            body.addView(button(context, actionLabel, true) {
+                dialog.dismiss()
+                onAction()
+            }, lp(top = 24, context = context))
+            body.addView(button(context, context.getString(R.string.settings_close), false) { dialog.dismiss() }, lp(top = 12, context = context))
+        } else {
+            body.addView(button(context, context.getString(R.string.settings_close), false) { dialog.dismiss() }, lp(top = 24, context = context))
+        }
         show(dialog)
+        return dialog
     }
 }
