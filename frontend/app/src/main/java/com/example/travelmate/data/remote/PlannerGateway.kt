@@ -16,8 +16,12 @@ import org.json.JSONObject
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
+enum class PlannerOrigin(val code: String) { GEMINI("gemini"), CATALOG("catalog") }
+
+data class PlannerDraft(val origin: PlannerOrigin, val stops: List<TripStop>, val openDays: List<Int>)
+
 /**
- * Cổng gọi backend /api/planner/generate để tạo lịch trình bằng Gemini từ danh mục đã xác minh.
+ * Cổng gọi backend /api/planner/generate để tạo lịch trình từ danh mục đã xác minh.
  * Không gửi GPS thiết bị, UID, email hay token người dùng.
  */
 class PlannerGateway internal constructor(
@@ -33,7 +37,7 @@ class PlannerGateway internal constructor(
         budget: Long,
         pace: String,
         interests: List<String>
-    ): List<TripStop> {
+    ): PlannerDraft {
         val cleanRegionId = regionId.trim().removePrefix(CatalogPlace.SAVED_STATE_PREFIX)
         if (cleanRegionId.isEmpty() || cleanRegionId.length > MAX_REGION_ID_LENGTH) {
             throw IOException("Vui lòng chọn điểm đến hợp lệ trước khi tạo lịch trình.")
@@ -97,14 +101,16 @@ class PlannerGateway internal constructor(
             ?: throw IOException("Lịch trình trả về từ máy chủ không hợp lệ. Vui lòng thử lại.")
     }
 
-    private fun parseStops(rawBody: String, days: Int, expectedRegionId: String): List<TripStop>? = runCatching {
+    private fun parseStops(rawBody: String, days: Int, expectedRegionId: String): PlannerDraft? = runCatching {
         val root = JSONObject(rawBody)
+        val origin = PlannerOrigin.entries.find { it.code == root.opt("source") } ?: return null
         val array = root.optJSONArray("stops") ?: return null
-        if (array.length() !in 1..minOf(24, days * 4)) return null
+        val limit = if (origin == PlannerOrigin.CATALOG) maxOf(24, days) else 24
+        if (array.length() !in 1..minOf(limit, days * 4)) return null
         val seenPlaceIds = HashSet<String>(array.length())
         val stopsPerDay = IntArray(days)
         var previousSlot = -1
-        buildList {
+        val stops = buildList<TripStop> {
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: return null
                 val day = item.opt("day") as? Int ?: return null
@@ -128,6 +134,10 @@ class PlannerGateway internal constructor(
                 add(stop)
             }
         }
+        val openDays = stopsPerDay.indices.filter { stopsPerDay[it] == 0 }
+        val reported = root.optJSONArray("openDays") ?: return null
+        if (reported.length() != openDays.size || openDays.indices.any { reported.opt(it) != openDays[it] }) return null
+        PlannerDraft(origin, stops, openDays)
     }.getOrNull()
 
     private fun timeMinutes(time: String): Int {
@@ -137,7 +147,7 @@ class PlannerGateway internal constructor(
 
     private fun mapErrorMessage(statusCode: Int): String = when (statusCode) {
         400 -> "Thông tin lập lịch trình chưa hợp lệ. Vui lòng kiểm tra lại."
-        422 -> "Khu vực này hiện chưa có đủ địa điểm đã xác minh để tạo lịch trình AI."
+        422 -> "Khu vực này hiện không có địa điểm đã xác minh để xếp lịch. Hãy chọn khu vực khác hoặc tự lên lịch trình."
         429 -> "Bạn đang tạo lịch trình quá nhanh. Vui lòng thử lại sau ít phút."
         503 -> "Dịch vụ lập lịch trình AI hiện chưa sẵn sàng. Bạn có thể thử lại hoặc tạo thủ công."
         504 -> "Trình lập lịch trình AI phản hồi quá chậm. Vui lòng thử lại."

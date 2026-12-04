@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="manual_stop_picker_details">Chi tiết</string>
+    <string name="manual_stop_picker_add">Thêm</string>
+    <string name="manual_stop_picker_selected">Đã chọn</string>
+    <string name="manual_stop_picker_view_details">Xem chi tiết %1$s</string>
+    <string name="manual_stop_picker_select">Chọn %1$s</string>
+    <string name="manual_stop_picker_unselect">Bỏ chọn %1$s</string>
+</resources>

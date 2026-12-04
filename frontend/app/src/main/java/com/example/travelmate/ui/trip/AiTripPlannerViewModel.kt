@@ -13,7 +13,8 @@ import com.example.travelmate.data.repository.CatalogRepository
 import com.example.travelmate.data.repository.TripScope
 import com.example.travelmate.domain.model.CatalogRegion
 import com.example.travelmate.domain.model.ManualTrip
-import com.example.travelmate.domain.model.TripStop
+import com.example.travelmate.data.remote.PlannerDraft
+import com.example.travelmate.data.remote.PlannerOrigin
 import com.example.travelmate.ui.destination.catalogPlaceId
 import com.example.travelmate.ui.destination.catalogTripIdError
 import kotlinx.coroutines.CoroutineScope
@@ -57,7 +58,7 @@ internal class AiTripPlannerViewModel(
         val regions: suspend (forceRefresh: Boolean) -> List<CatalogRegion>,
         val generate: suspend (
             regionId: String, days: Int, people: Int, budget: Long, pace: String, interests: List<String>
-        ) -> List<TripStop>
+        ) -> PlannerDraft
     )
 
     sealed interface Regions {
@@ -72,7 +73,7 @@ internal class AiTripPlannerViewModel(
         object Running : Generation
         object ScopeChanged : Generation
         data class Failed(val message: String) : Generation
-        data class Ready(val draft: ManualTrip) : Generation
+        data class Ready(val draft: ManualTrip, val origin: PlannerOrigin, val openDays: List<Int>) : Generation
     }
 
     private val _regions = MutableStateFlow<Regions>(Regions.Idle)
@@ -115,10 +116,11 @@ internal class AiTripPlannerViewModel(
         _generation.value = Generation.Running
         generationJob = scope.launch {
             val result = try {
-                val stops = source.generate(
+                val result = source.generate(
                     preferences.region.id, preferences.days, preferences.people, preferences.budget,
                     preferences.pace.code, preferences.interests.map(Interest::code)
                 )
+                val stops = result.stops
                 val draft = ManualTrip(
                     name = "Khám phá ${preferences.region.name}",
                     destinationId = preferences.region.toManualDestination().id,
@@ -130,14 +132,15 @@ internal class AiTripPlannerViewModel(
                     travelType = preferences.travelType,
                     interests = preferences.interests.map(Interest::label),
                     pace = preferences.pace.label,
-                    stops = stops.toList()
+                    stops = stops.toList(),
+                    coverImageUrl = stops.firstNotNullOfOrNull { it.imageUrl?.takeIf(String::isNotBlank) }
                 )
                 if (draft.stops.any { it.catalogPlaceId == null || it.title.isBlank() } ||
                     draft.catalogTripIdError() != null || TripStore.validationError(draft) != null
                 ) {
                     Generation.Failed("Không nhận được lịch trình hợp lệ từ máy chủ. Vui lòng thử lại hoặc tự lên lịch trình.")
                 } else {
-                    Generation.Ready(draft)
+                    Generation.Ready(draft, result.origin, result.openDays)
                 }
             } catch (error: IOException) {
                 // The gateway provides localized messages and never passes through the provider response body.
