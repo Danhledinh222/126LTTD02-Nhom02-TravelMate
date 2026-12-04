@@ -121,11 +121,17 @@ class CatalogRepository internal constructor(
         query: String? = null,
         category: String? = null,
         page: Int = 1,
-        pageSize: Int = 20
+        pageSize: Int = 20,
+        minStars: Int? = null,
+        sort: String? = null,
+        homeFeaturedOnly: Boolean = false
     ): CatalogPage {
         val snapshot = cache
         val result = executeAsync {
             gateway.fetchPlaces(
+                homeFeaturedOnly = homeFeaturedOnly,
+                minStars = minStars,
+                sort = sort,
                 regionId = regionId,
                 query = query,
                 category = category,
@@ -156,9 +162,12 @@ class CatalogRepository internal constructor(
                 pageSize = pageSize
             )
         }
-        result.items.forEach { snapshot.placeCache[it.id] = it }
+        // Cache public place details for the map, not this user's query-specific distance.
+        result.items.forEach { snapshot.placeCache[it.id] = it.copy(distanceKm = null) }
         return result
     }
+
+    suspend fun related(id: String): List<CatalogPlace> = executeAsync { gateway.fetchRelated(id) }.items
 
     suspend fun place(id: String): CatalogPlace {
         val snapshot = cache

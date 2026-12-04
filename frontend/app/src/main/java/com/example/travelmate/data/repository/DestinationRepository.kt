@@ -219,7 +219,14 @@ class DestinationRepository(
             .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     }
 
-    private fun DestinationSpec.asTravelPlace() = TravelPlace(id, name, highlights, image, 0)
+    private fun DestinationSpec.asTravelPlace() = TravelPlace(
+        id = id,
+        title = name,
+        subtitle = highlights,
+        image = image.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder,
+        categoryId = 0,
+        imageUrl = imageUrl
+    )
 
     private fun placesInternal() = localPlaceDao.getAll().map { RoomMappers.toDomain(appContext, it).asTravelPlace() }
 

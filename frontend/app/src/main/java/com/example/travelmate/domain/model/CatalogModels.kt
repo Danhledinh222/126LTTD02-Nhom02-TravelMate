@@ -22,7 +22,11 @@ data class CatalogPlace(
     val imageSourceUrl: String? = null,
     val imageCredit: String? = null,
     val imageLicense: String? = null,
-    val distanceKm: Double? = null
+    val distanceKm: Double? = null,
+    val referenceBudget: PlaceReferenceBudget? = null,
+    val categoryName: String? = null,
+    val suggestedVisitTime: String? = null,
+    val suggestedDuration: String? = null
 ) {
     // Catalog identifiers can overlap with old bundled destination identifiers.
     val savedStateId: String get() = "$SAVED_STATE_PREFIX$id"

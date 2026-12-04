@@ -34,12 +34,18 @@ class CatalogRemoteGateway internal constructor(
         query: String? = null,
         category: String? = null,
         page: Int = 1,
-        pageSize: Int = 20
+        pageSize: Int = 20,
+        minStars: Int? = null,
+        sort: String? = null,
+        homeFeaturedOnly: Boolean = false
     ): RemoteResult<CatalogPage> = runNetworkCall {
         val params = buildList {
+            if (homeFeaturedOnly) add("homeFeaturedOnly=true")
             regionId?.trim()?.takeIf { it.isNotEmpty() }?.let { add("regionId=${encode(it)}") }
             query?.trim()?.takeIf { it.isNotEmpty() }?.let { add("q=${encode(it)}") }
             category?.trim()?.takeIf { it.isNotEmpty() }?.let { add("category=${encode(it)}") }
+            minStars?.let { add("minStars=$it") }
+            sort?.let { add("sort=${encode(it)}") }
             add("page=${page.coerceAtLeast(1)}")
             add("pageSize=${pageSize.coerceIn(1, 100)}")
         }.joinToString("&")
@@ -55,6 +61,14 @@ class CatalogRemoteGateway internal constructor(
         val parsed = parsePage(response.body)
             ?: return@runNetworkCall RemoteResult.Error("Dữ liệu địa điểm từ máy chủ không hợp lệ.", response.statusCode)
         RemoteResult.Success(parsed)
+    }
+
+    fun fetchRelated(id: String): RemoteResult<CatalogPage> = runNetworkCall {
+        val response = apiClient.request("GET", "$PATH_PLACES/${encode(id)}/related", "")
+        if (response.statusCode !in 200..299) return@runNetworkCall mapError(response)
+        val page = parsePage(response.body)
+            ?: return@runNetworkCall RemoteResult.Error("Dữ liệu gợi ý từ máy chủ không hợp lệ.")
+        RemoteResult.Success(page)
     }
 
     fun fetchPlace(id: String): RemoteResult<CatalogPlace> {
@@ -184,6 +198,7 @@ class CatalogRemoteGateway internal constructor(
             name = name,
             description = description,
             category = category,
+            categoryName = (obj.opt("categoryName") as? String)?.trim()?.takeIf { it.length in 1..80 && it.none(Char::isISOControl) },
             regionId = regionId,
             regionName = regionName,
             countryCode = countryCode,
@@ -195,7 +210,10 @@ class CatalogRemoteGateway internal constructor(
             imageSourceUrl = imageSourceUrl,
             imageCredit = imageCredit,
             imageLicense = imageLicense,
-            distanceKm = distanceKm
+            distanceKm = distanceKm,
+            referenceBudget = obj.optJSONObject("referenceBudget")?.let(ReferenceBudgetJson::parse),
+            suggestedVisitTime = PlaceVisitText.TIME.read(obj),
+            suggestedDuration = PlaceVisitText.DURATION.read(obj)
         )
     }.getOrNull()
 
