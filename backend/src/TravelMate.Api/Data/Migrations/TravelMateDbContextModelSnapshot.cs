@@ -195,6 +195,40 @@ namespace TravelMate.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TravelMate.Api.Entities.PlaceReview", b =>
+                {
+                    b.Property<string>("PlaceId")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("OwnerUid")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("PlaceId", "OwnerUid");
+
+                    b.HasIndex("OwnerUid");
+
+                    b.HasIndex("PlaceId", "UpdatedAt");
+
+                    b.ToTable("PlaceReviews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlaceReviews_Stars", "[Stars] BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("TravelMate.Api.Entities.Trip", b =>
                 {
                     b.Property<Guid>("Id")
@@ -383,6 +417,25 @@ namespace TravelMate.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_TripStops_PlannedCoordinates", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL AND [Latitude] BETWEEN -90 AND 90 AND [Longitude] BETWEEN -180 AND 180 AND ([Latitude] <> 0 OR [Longitude] <> 0))");
                         });
+                });
+
+            modelBuilder.Entity("TravelMate.Api.Entities.PlaceReview", b =>
+                {
+                    b.HasOne("TravelMate.Api.Entities.AppUser", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerUid")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TravelMate.Api.Entities.Place", "Place")
+                        .WithMany()
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Owner");
+
+                    b.Navigation("Place");
                 });
 
             modelBuilder.Entity("TravelMate.Api.Entities.Trip", b =>

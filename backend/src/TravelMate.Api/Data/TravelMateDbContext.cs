@@ -11,6 +11,7 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
     public DbSet<TripStop> TripStops => Set<TripStop>();
     public DbSet<TripExpense> TripExpenses => Set<TripExpense>();
     public DbSet<Place> Places => Set<Place>();
+    public DbSet<PlaceReview> PlaceReviews => Set<PlaceReview>();
     internal IQueryable<Place> ActivePlaces => Places.Where(p => !p.IsHidden);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -114,6 +115,19 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
                 .WithMany(t => t.Expenses)
                 .HasForeignKey(e => e.TripId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlaceReview>(entity =>
+        {
+            entity.ToTable("PlaceReviews", table => table.HasCheckConstraint("CK_PlaceReviews_Stars", "[Stars] BETWEEN 1 AND 5"));
+            entity.HasKey(r => new { r.PlaceId, r.OwnerUid });
+            entity.Property(r => r.PlaceId).HasMaxLength(120);
+            entity.Property(r => r.OwnerUid).HasMaxLength(128).UseCollation(ExactUserQueries.BinaryCollation);
+            entity.Property(r => r.Text).HasMaxLength(2000).IsRequired();
+            entity.Property(r => r.UpdatedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+            entity.HasIndex(r => new { r.PlaceId, r.UpdatedAt });
+            entity.HasOne(r => r.Place).WithMany().HasForeignKey(r => r.PlaceId);
+            entity.HasOne(r => r.Owner).WithMany().HasForeignKey(r => r.OwnerUid);
         });
 
         modelBuilder.Entity<Place>(entity =>
