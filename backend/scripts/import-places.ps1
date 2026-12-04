@@ -7,6 +7,7 @@ Imports validated catalog rows into an already migrated dbo.Places table.
 param(
     [string]$ConnectionString = $env:ConnectionStrings__TravelMate,
     [string]$CatalogPath,
+    [switch]$AllowStagedCommonsForDisposableSqlServer,
     [switch]$PruneMissing,
     [switch]$DryRun
 )
@@ -18,10 +19,46 @@ if ($PruneMissing) {
 }
 Add-Type -AssemblyName System.Data
 
-if ([string]::IsNullOrWhiteSpace($ConnectionString)) {
-    $ConnectionString = 'Server=(localdb)\MSSQLLocalDB;Database=TravelMateDb;Integrated Security=True;TrustServerCertificate=True'
+if (-not $PSBoundParameters.ContainsKey('ConnectionString') -and [string]::IsNullOrEmpty($ConnectionString)) {
+    $ConnectionString = 'Server=localhost;Database=TravelMateDb;Integrated Security=True;TrustServerCertificate=True;Pooling=False'
 }
-$places = @(& (Join-Path $PSScriptRoot 'validate-catalog.ps1') -CatalogPath $CatalogPath -PassThru)
+if ($AllowStagedCommonsForDisposableSqlServer) {
+    # Accept only the emulator runner's exact local-only, integrated-auth connection shape.
+    # No aliases, credentials, alternate catalogs/hosts, attached files or ambient fallback.
+    $isolatedConnection = '\AServer=localhost;Database=TMAndroid_[0-9a-f]{32};Integrated Security=True;TrustServerCertificate=True;Pooling=False\z'
+    if (-not $PSBoundParameters.ContainsKey('ConnectionString') -or $ConnectionString -cnotmatch $isolatedConnection) {
+        throw 'Staged test import requires the explicit disposable TMAndroid_<guid> SQL Server connection from the emulator runner.'
+    }
+    $waveDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'catalog\wave2'
+    $stagedFile = (Resolve-Path -LiteralPath (Join-Path $waveDir 'places.staged.json')).ProviderPath
+    if (-not $CatalogPath -or (Resolve-Path -LiteralPath $CatalogPath).ProviderPath -cne $stagedFile) {
+        throw 'Staged test import is limited to backend/catalog/wave2/places.staged.json.'
+    }
+    $manifestPath = Join-Path $waveDir 'publish-manifest.dry-run.json'
+    $manifest = ConvertFrom-Json ([IO.File]::ReadAllText($manifestPath))
+    if ((Get-FileHash -LiteralPath $stagedFile -Algorithm SHA256).Hash.ToLowerInvariant() -cne $manifest.catalogSha256) {
+        throw 'Staged catalog no longer matches the dry-run manifest; review the candidate set again.'
+    }
+    $defaultIds = @((ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path (Split-Path -Parent $waveDir) 'places.json')))).places.id)
+    if (@($manifest.assets | Where-Object { $_.id -cin $defaultIds }).Count -gt 0) {
+        throw 'Wave 2 staging has been superseded by the default seed. Import places.json alone to avoid downgrading CDN URLs.'
+    }
+}
+$places = @(& (Join-Path $PSScriptRoot 'validate-catalog.ps1') -CatalogPath $CatalogPath -PassThru -RequireImportReady:(-not $AllowStagedCommonsForDisposableSqlServer))
+
+# Never attach editorial sidecars to an alternate fixture or an ID collision in a non-canonical file.
+$canonicalPath = (Resolve-Path -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'catalog\places.json')).ProviderPath
+$isCanonicalCatalog = [string]::IsNullOrWhiteSpace($CatalogPath) -or
+    [string]::Equals((Resolve-Path -LiteralPath $CatalogPath).ProviderPath, $canonicalPath, [StringComparison]::OrdinalIgnoreCase)
+$budgetRows = @()
+$guidance = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+if ($isCanonicalCatalog) {
+    foreach ($guide in (& (Join-Path $PSScriptRoot 'validate-visit-guidance.ps1') -PassThru)) {
+        $guidance.Add($guide.placeId, $guide)
+    }
+    $budgetRows = @(& (Join-Path $PSScriptRoot 'validate-reference-budgets.ps1') -PassThru)
+    . (Join-Path $PSScriptRoot 'Import-ReferenceBudgets.ps1')
+}
 
 function ConvertTo-NormalizedPlaceText([string]$Value) {
     # Match the API's PlaceSearchText normalization for Vietnamese catalog text.
@@ -38,15 +75,25 @@ $required = [ordered]@{
 $images = @('ImageUrl', 'ImageSourceUrl', 'ImageCredit', 'ImageLicense')
 $normalized = @('NormalizedName', 'NormalizedRegionName', 'NormalizedDescription')
 $managedNames = @($required.Keys) + $images + $normalized
-$target = [System.Data.SqlClient.SqlConnectionStringBuilder]::new($ConnectionString)
-if ([string]::IsNullOrWhiteSpace($target.InitialCatalog)) { throw 'Specify a target database in the connection string.' }
-$target.Pooling = $false
-$connection = [System.Data.SqlClient.SqlConnection]::new($target.ConnectionString)
+$guidanceColumns = [ordered]@{ SuggestedVisitTime = 120; SuggestedDuration = 80 }
+# Alternate catalogs neither seed these columns on insert nor clear them on update.
+if ($isCanonicalCatalog) { $managedNames += @($guidanceColumns.Keys) }
+# The regular local catalog and the existing test-runner catalogs are distinct from staged imports.
+# Match raw text before SqlClient can normalize away aliases, duplicate keys or extra options.
+$shape = '\AServer=localhost;Database=(?<db>TravelMateDb|TravelMateDemoDb|(?:TMDemo|TMAndroid|TMWave1)_[0-9a-f]{32}|TravelMatePlacesSmoke_[0-9a-f]{32}(?:_SchemaProbe)?);Integrated Security=True;TrustServerCertificate=True;Pooling=False\z'
+$match = [regex]::Match($ConnectionString, $shape)
+$normalApiTarget = 'Server=localhost;Database=TravelMateDb;Integrated Security=True;TrustServerCertificate=True;MultipleActiveResultSets=true'
+if ($match.Success) { $db = $match.Groups['db'].Value }
+elseif ([string]::Equals($ConnectionString, $normalApiTarget, [StringComparison]::Ordinal)) { $db = 'TravelMateDb' }
+else { throw 'Refusing connection: expected a canonical local TravelMate catalog or disposable SQL Server test connection.' }
+$connection = [System.Data.SqlClient.SqlConnection]::new("Server=localhost;Database=$db;Integrated Security=True;TrustServerCertificate=True;Pooling=False;Enlist=False")
 $transaction = $null
 $command = $null
 
 try {
+    . (Join-Path $PSScriptRoot 'Confirm-LocalSqlTarget.ps1')
     $connection.Open()
+    Confirm-LocalSqlTarget $connection $db
     $transaction = $connection.BeginTransaction()
     $command = $connection.CreateCommand()
     $command.Transaction = $transaction
@@ -84,6 +131,15 @@ WHERE c.TABLE_SCHEMA = N'dbo' AND c.TABLE_NAME = N'Places';
             throw "dbo.Places requires writable column '$name'."
         }
     }
+    if ($isCanonicalCatalog) {
+        foreach ($name in $guidanceColumns.Keys) {
+            if (-not $columns.ContainsKey($name) -or $columns[$name].Generated -or
+                $columns[$name].Type -ne 'nvarchar' -or -not $columns[$name].Nullable -or
+                $columns[$name].Length -ne $guidanceColumns[$name]) {
+                throw "The default catalog requires writable dbo.Places.$name nvarchar($($guidanceColumns[$name])) NULL. Apply the current EF migrations before importing."
+            }
+        }
+    }
     foreach ($name in $columns.Keys) {
         $meta = $columns[$name]
         if ($name -cne 'IsAdminManaged' -and $name -cnotin $managedNames -and -not ($meta.Generated -or $meta.Nullable -or $meta.HasDefault)) {
@@ -110,6 +166,8 @@ WHERE c.TABLE_SCHEMA = N'dbo' AND c.TABLE_NAME = N'Places';
                 NormalizedName { $value = ConvertTo-NormalizedPlaceText $place.name }
                 NormalizedRegionName { $value = ConvertTo-NormalizedPlaceText $place.regionName }
                 NormalizedDescription { $value = ConvertTo-NormalizedPlaceText $place.description }
+                SuggestedVisitTime { $value = $guidance[$place.id].suggestedVisitTime }
+                SuggestedDuration { $value = $guidance[$place.id].suggestedDuration }
                 default { $value = $place.$name }
             }
             $meta = $columns[$name]
@@ -125,7 +183,15 @@ WHERE c.TABLE_SCHEMA = N'dbo' AND c.TABLE_NAME = N'Places';
     $columnList = ($managed | ForEach-Object { "[$_]" }) -join ', '
     $parameters = ($managed | ForEach-Object { "@$_" }) -join ', '
     $assignments = ($managed | Where-Object { $_ -ne 'Id' } | ForEach-Object { "[$_] = @$_" }) -join ', '
-    # Visibility belongs to admins, not the catalog. Advance the version only for real content changes.
+    $insertFeatureColumn = ''
+    $insertFeatureValue = ''
+    if ($isCanonicalCatalog -and $columns.ContainsKey('IsHomeFeatured')) {
+        # Migrations run before the first catalog import on a clean database. Match the one-time
+        # migration selection for new canonical rows only; reimports never write this column.
+        $insertFeatureColumn = ', IsHomeFeatured'
+        $insertFeatureValue = ", CASE WHEN @CountryCode = N'VN' AND ((@Id = N'hoan_kiem' AND @RegionId = N'ha_noi') OR (@Id = N'my_khe' AND @RegionId = N'da_nang') OR (@Id = N'ben_ninh_kieu' AND @RegionId = N'can_tho')) THEN 1 ELSE 0 END"
+    }
+    # Visibility and Home curation belong to admins. Advance the version only for real content changes.
     if ($columns.ContainsKey('UpdatedAt') -and -not $columns['UpdatedAt'].Generated) {
         # One datetime2(7) tick is 100 ns. A coarser column could round the increment away.
         if ($columns['UpdatedAt'].Type -ne 'datetime2' -or $columns['UpdatedAt'].Scale -ne 7) {
@@ -144,7 +210,7 @@ DECLARE @adminManaged bit;
 SELECT @adminManaged = IsAdminManaged FROM dbo.Places WITH (UPDLOCK, HOLDLOCK) WHERE Id = @Id;
 IF @adminManaged IS NULL -- no row; IsAdminManaged is NOT NULL
 BEGIN
-    INSERT INTO dbo.Places ($columnList, IsAdminManaged) VALUES ($parameters, 0);
+    INSERT INTO dbo.Places ($columnList, IsAdminManaged$insertFeatureColumn) VALUES ($parameters, 0$insertFeatureValue);
     SELECT 1;
 END
 ELSE IF @adminManaged = 1
@@ -172,18 +238,23 @@ END;
         $counts[[int]$command.ExecuteScalar()]++
     }
 
+    $budgetsInserted = if ($isCanonicalCatalog) { Add-MissingReferenceBudgets $transaction $budgetRows } else { 0 }
     if ($DryRun) { $transaction.Rollback() } else { $transaction.Commit() }
     $result = [pscustomobject]@{
         Inserted = $counts[1]; Updated = $counts[2]; Unchanged = $counts[0]; SkippedAdminManaged = $counts[3]
-        Pruned = 0; DryRun = $DryRun.IsPresent
+        ReferenceBudgetsInserted = $budgetsInserted; Pruned = 0; DryRun = $DryRun.IsPresent
     }
     $mode = if ($DryRun) { 'Rolled back dry run' } else { 'Imported catalog' }
-    Write-Host "$mode ($($target.DataSource) / $($target.InitialCatalog)): $($result.Inserted) inserted, $($result.Updated) updated, $($result.Unchanged) unchanged, $($result.SkippedAdminManaged) admin-managed skipped."
+    Write-Host "$mode (localhost / $db): $($result.Inserted) inserted, $($result.Updated) updated, $($result.Unchanged) unchanged, $($result.SkippedAdminManaged) admin-managed skipped, $($result.ReferenceBudgetsInserted) reference budgets added."
     $result
 } catch {
     if ($null -ne $transaction -and $null -ne $transaction.Connection) {
         try { $transaction.Rollback() } catch { }
     }
+    # Provider messages can expose Windows login names, local paths or stored values.
+    $cause = $_.Exception
+    while ($null -ne $cause -and $cause -isnot [Data.SqlClient.SqlException]) { $cause = $cause.InnerException }
+    if ($null -ne $cause) { throw "Catalog import failed (SQL Server error $($cause.Number)). Check the local SQL connection, schema and catalog before retrying." }
     throw
 } finally {
     if ($null -ne $command) { $command.Dispose() }
