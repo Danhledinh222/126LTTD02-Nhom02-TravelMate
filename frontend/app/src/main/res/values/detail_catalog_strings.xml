@@ -2,6 +2,7 @@
 <resources>
     <string name="detail_catalog_loading">Đang tải thông tin địa điểm…</string>
     <string name="detail_catalog_error_title">Không thể tải thông tin địa điểm</string>
+    <string name="detail_catalog_related_title">Không nên bỏ lỡ</string>
     <string name="detail_catalog_attribution_title">Nguồn dữ liệu &amp; bản quyền</string>
     <string name="detail_catalog_verified_on">Xác minh dữ liệu: %1$s</string>
     <string name="detail_catalog_image_credit">Ảnh: %1$s</string>

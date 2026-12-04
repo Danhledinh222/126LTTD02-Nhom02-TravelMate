@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_budget_amount">%1$s ₫/người</string>
+    <string name="detail_budget_spoken_fixed">%1$d đồng mỗi người</string>
+    <string name="detail_budget_spoken_range">Từ %1$d đến %2$d đồng mỗi người</string>
+    <string name="detail_budget_spoken">%1$s: %2$s</string>
+    <string name="detail_budget_scope_format">Dự trù cho một người: %1$s. Đây là ước tính của TravelMate, không phải giá niêm yết.</string>
+</resources>

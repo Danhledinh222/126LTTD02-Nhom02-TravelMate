@@ -55,7 +55,8 @@ internal data class CatalogTripSeed(
     val regionId: String,
     val regionName: String,
     val latitude: Double? = null,
-    val longitude: Double? = null
+    val longitude: Double? = null,
+    val categoryName: String? = null
 ) : java.io.Serializable {
     fun destination() = TripDestination(
         CatalogPlace.SAVED_STATE_PREFIX + regionId.ifBlank { placeId },
@@ -65,7 +66,7 @@ internal data class CatalogTripSeed(
     fun stop(): TripStop {
         val point = StopCoordinates.from(latitude, longitude)
         return TripStop(
-            title = name, category = catalogCategoryLabel(category), image = R.drawable.bg_place_placeholder,
+            title = name, category = categoryName ?: catalogCategoryLabel(category), image = R.drawable.bg_place_placeholder,
             description = description.take(MAX_TRIP_STOP_DESCRIPTION_LENGTH).dropLastWhile { it.isHighSurrogate() },
             placeId = CatalogPlace.SAVED_STATE_PREFIX + placeId, imageUrl = imageUrl,
             latitude = point?.latitude, longitude = point?.longitude
@@ -75,7 +76,7 @@ internal data class CatalogTripSeed(
 
 internal fun CatalogPlace.toTripSeed(): CatalogTripSeed {
     val point = StopCoordinates.from(latitude, longitude)
-    return CatalogTripSeed(id, name, category, description, imageUrl, regionId, regionName, point?.latitude, point?.longitude)
+    return CatalogTripSeed(id, name, category, description, imageUrl, regionId, regionName, point?.latitude, point?.longitude, categoryName)
 }
 
 fun CatalogPlace.toTripStop(): TripStop = toTripSeed().stop()

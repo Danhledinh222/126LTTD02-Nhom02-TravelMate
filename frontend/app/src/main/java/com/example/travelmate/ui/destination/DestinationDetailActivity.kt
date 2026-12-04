@@ -5,7 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import com.example.travelmate.R
 import com.example.travelmate.data.mapper.toDestinationSpec
 import com.example.travelmate.data.repository.TripRepository
@@ -14,9 +14,8 @@ import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.model.TripStop
 
 /** Intent entry point for public places, private places, and explicitly recorded stops. */
-class DestinationDetailActivity : AppCompatActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+class DestinationDetailActivity : SignedInActivity() {
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
