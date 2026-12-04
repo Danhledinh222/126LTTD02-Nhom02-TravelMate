@@ -22,6 +22,7 @@ builder.Services.AddAuthorizationBuilder().AddPolicy(AdminRequirement.PolicyName
 builder.Services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
 builder.Services.AddScoped<IAdminOverviewService, AdminOverviewService>();
 builder.Services.AddScoped<AdminPlaceService>();
+builder.Services.AddScoped<AdminCategoryService>();
 builder.Services.AddScoped<AdminUserService>();
 builder.Services.AddScoped<AdminUserManagementService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
