@@ -57,45 +57,111 @@ class CatalogRepository internal constructor(
         val regionName: String? = null
     )
 
-    fun currentBrowseScope(): BrowseScope {
-        val rawMode = prefs.getString(KEY_MODE, null)
-        val mode = when (rawMode) {
-            LocationPreferenceMode.DEVICE_LOCATION.name -> LocationPreferenceMode.DEVICE_LOCATION
-            LocationPreferenceMode.MANUAL_REGION.name -> LocationPreferenceMode.MANUAL_REGION
-            else -> LocationPreferenceMode.NATIONWIDE
-        }
-        val regionId = prefs.getString(KEY_REGION_ID, null)?.takeIf { it.isNotBlank() }
-        val regionName = prefs.getString(KEY_REGION_NAME, null)?.takeIf { it.isNotBlank() }
-        return if (mode == LocationPreferenceMode.MANUAL_REGION && regionId != null) {
+    private fun activeBrowseOwner() = AuthRepository.from(appContext).activeStorageScopeKey()
+
+    private fun scoped(key: String, owner: String) = "$key:$owner"
+
+    fun currentBrowseScope(): BrowseScope = currentBrowseScope(activeBrowseOwner())
+
+    internal fun currentBrowseScope(owner: String): BrowseScope = homeBrowseScope(
+        fallback = nonDeviceBrowseScope(owner),
+        nearbySelected = prefs.getBoolean(scoped(KEY_NEARBY_SELECTED, owner), false),
+        consent = homeLocationConsent(owner)
+    )
+
+    internal fun nonDeviceBrowseScope(owner: String): BrowseScope {
+        // Keep a legacy manual region as a default until the account chooses a region of its own.
+        // A legacy DEVICE_LOCATION or old handled flag is never evidence of affirmative consent.
+        val hasAccountScope = prefs.contains(scoped(KEY_MODE, owner))
+        fun read(key: String) = prefs.getString(if (hasAccountScope) scoped(key, owner) else key, null)
+        val mode = read(KEY_MODE)
+        val regionId = read(KEY_REGION_ID)?.takeIf { it.isNotBlank() }
+        val regionName = read(KEY_REGION_NAME)?.takeIf { it.isNotBlank() }
+        return if (mode == LocationPreferenceMode.MANUAL_REGION.name && regionId != null) {
             BrowseScope(LocationPreferenceMode.MANUAL_REGION, regionId, regionName)
-        } else if (mode == LocationPreferenceMode.DEVICE_LOCATION) {
-            BrowseScope(LocationPreferenceMode.DEVICE_LOCATION)
         } else {
             BrowseScope(LocationPreferenceMode.NATIONWIDE)
         }
     }
 
-    fun setUseDeviceLocation() {
+    private fun homeLocationConsent(owner: String): HomeLocationConsent? {
+        val saved = prefs.getString(scoped(KEY_HOME_LOCATION_CONSENT, owner), null)
+        return HomeLocationConsent.entries.firstOrNull { it.name == saved }
+    }
+
+    internal fun shouldOfferHomeLocationConsent(owner: String): Boolean = homeLocationConsent(owner) == null
+
+    internal fun isHomeLocationConsentPending(owner: String) = homeLocationConsent(owner) == HomeLocationConsent.OFFERED
+
+    internal fun markHomeLocationConsentOffered(owner: String) {
         prefs.edit()
-            .putString(KEY_MODE, LocationPreferenceMode.DEVICE_LOCATION.name)
-            .remove(KEY_REGION_ID)
-            .remove(KEY_REGION_NAME)
+            .putString(scoped(KEY_HOME_LOCATION_CONSENT, owner), HomeLocationConsent.OFFERED.name)
+            .remove(scoped(KEY_NEARBY_SELECTED, owner))
             .apply()
     }
 
-    fun setManualRegion(regionId: String, regionName: String) {
+    internal fun recordHomeLocationConsent(owner: String, accepted: Boolean) {
+        val consent = if (accepted) HomeLocationConsent.REQUESTED else HomeLocationConsent.DECLINED
         prefs.edit()
-            .putString(KEY_MODE, LocationPreferenceMode.MANUAL_REGION.name)
-            .putString(KEY_REGION_ID, regionId.trim())
-            .putString(KEY_REGION_NAME, regionName.trim())
+            .putString(scoped(KEY_HOME_LOCATION_CONSENT, owner), consent.name)
+            .apply { if (!accepted) remove(scoped(KEY_NEARBY_SELECTED, owner)) }
             .apply()
     }
 
-    fun setNationwide() {
-        prefs.edit()
-            .putString(KEY_MODE, LocationPreferenceMode.NATIONWIDE.name)
-            .remove(KEY_REGION_ID)
-            .remove(KEY_REGION_NAME)
+    internal fun hasHomeLocationConsent(owner: String): Boolean = when (homeLocationConsent(owner)) {
+        HomeLocationConsent.REQUESTED, HomeLocationConsent.ACCEPTED -> true
+        else -> false
+    }
+
+    fun wasNearbyPermissionDenied(): Boolean = prefs.getBoolean(KEY_NEARBY_PERMISSION_DENIED, false)
+
+    fun recordNearbyPermissionResult(granted: Boolean) {
+        prefs.edit().putBoolean(KEY_NEARBY_PERMISSION_DENIED, !granted).apply()
+    }
+
+    fun setUseDeviceLocation() = setUseDeviceLocation(activeBrowseOwner())
+
+    internal fun setUseDeviceLocation(owner: String) {
+        if (hasHomeLocationConsent(owner)) {
+            prefs.edit()
+                .putString(scoped(KEY_HOME_LOCATION_CONSENT, owner), HomeLocationConsent.ACCEPTED.name)
+                .putBoolean(scoped(KEY_NEARBY_SELECTED, owner), true)
+                .apply()
+        }
+    }
+
+    internal fun stopUsingDeviceLocation(owner: String) {
+        prefs.edit().remove(scoped(KEY_NEARBY_SELECTED, owner)).apply()
+    }
+
+    // A manual choice overrides any pending prompt/result, including one in another Home instance.
+    // If this account hasn't seen consent yet, selecting a region is not itself an answer.
+    private fun editManualScope(owner: String) = prefs.edit().apply {
+        remove(scoped(KEY_NEARBY_SELECTED, owner))
+        when (homeLocationConsent(owner)) {
+            HomeLocationConsent.OFFERED, HomeLocationConsent.REQUESTED ->
+                putString(scoped(KEY_HOME_LOCATION_CONSENT, owner), HomeLocationConsent.DECLINED.name)
+            else -> Unit
+        }
+    }
+
+    fun setManualRegion(regionId: String, regionName: String) = setManualRegion(activeBrowseOwner(), regionId, regionName)
+
+    internal fun setManualRegion(owner: String, regionId: String, regionName: String) {
+        editManualScope(owner)
+            .putString(scoped(KEY_MODE, owner), LocationPreferenceMode.MANUAL_REGION.name)
+            .putString(scoped(KEY_REGION_ID, owner), regionId.trim())
+            .putString(scoped(KEY_REGION_NAME, owner), regionName.trim())
+            .apply()
+    }
+
+    fun setNationwide() = setNationwide(activeBrowseOwner())
+
+    internal fun setNationwide(owner: String) {
+        editManualScope(owner)
+            .putString(scoped(KEY_MODE, owner), LocationPreferenceMode.NATIONWIDE.name)
+            .remove(scoped(KEY_REGION_ID, owner))
+            .remove(scoped(KEY_REGION_NAME, owner))
             .apply()
     }
 
@@ -211,6 +277,9 @@ class CatalogRepository internal constructor(
     companion object {
         private const val PREFS_CATALOG = "travelmate_catalog_browse"
         private const val KEY_MODE = "location_mode"
+        private const val KEY_HOME_LOCATION_CONSENT = "home_approximate_location_consent_v1"
+        private const val KEY_NEARBY_SELECTED = "home_nearby_selected"
+        private const val KEY_NEARBY_PERMISSION_DENIED = "nearby_permission_denied"
         private const val KEY_REGION_ID = "region_id"
         private const val KEY_REGION_NAME = "region_name"
 
