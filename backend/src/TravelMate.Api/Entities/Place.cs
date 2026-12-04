@@ -54,6 +54,7 @@ public sealed class Place
     // Protect existing and non-imported content by default. Only the importer opts new rows out.
     public bool IsAdminManaged { get; set; } = true;
     public bool IsHidden { get; set; }
+    public bool IsHomeFeatured { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     internal string NormalizedName { get; private set; } = string.Empty;

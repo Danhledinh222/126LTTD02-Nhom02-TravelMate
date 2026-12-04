@@ -191,6 +191,7 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(p => p.NormalizedDescription).HasMaxLength(4000).IsRequired();
             entity.Property(p => p.IsAdminManaged).HasDefaultValue(true);
             entity.Property(p => p.IsHidden).HasDefaultValue(false);
+            entity.Property(p => p.IsHomeFeatured).HasDefaultValue(false);
             entity.Property(p => p.UpdatedAt)
                 .IsConcurrencyToken()
                 // SQL stores UTC ticks without DateTime.Kind; restore it for round-trip API versions.
