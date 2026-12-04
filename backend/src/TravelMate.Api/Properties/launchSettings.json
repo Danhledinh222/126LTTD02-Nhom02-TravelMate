@@ -1,19 +1,6 @@
 ﻿{
   "$schema": "https://json.schemastore.org/launchsettings.json",
   "profiles": {
-    "TravelMate Demo": {
-      "commandName": "Project",
-      "dotnetRunMessages": true,
-      "launchBrowser": true,
-      "launchUrl": "swagger",
-      "applicationUrl": "http://localhost:5118",
-      "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "ConnectionStrings__TravelMate": "Server=localhost;Database=TravelMateDemoDb;Integrated Security=True;TrustServerCertificate=True;Pooling=False",
-        "TravelMateDemo__Enabled": "true",
-        "Firebase__AllowDevAuth": "false"
-      }
-    },
     "http": {
       "commandName": "Project",
       "dotnetRunMessages": true,

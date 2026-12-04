@@ -16,7 +16,7 @@ internal class CommunityReviews(
     private val client: TravelMateApiClient,
     private val session: FirebaseSession
 ) {
-    data class Page(val count: Int, val average: Double?, val items: List<DestinationReview>, val hasMore: Boolean, val demoEnvironment: Boolean)
+    data class Page(val count: Int, val average: Double?, val items: List<DestinationReview>, val hasMore: Boolean)
     data class Draft(val stars: Int, val text: String)
     class RequestFailed(val status: Int? = null) : IOException()
 
@@ -44,7 +44,7 @@ internal class CommunityReviews(
                 (item.opt("reportRef") as? String)?.takeIf(REPORT_REF::matches) ?: throw RequestFailed()
             }
             DestinationReview(author, author.take(1), rating, item.getString("text"), date, reportRef = ref)
-        }, json.getBoolean("hasMore"), json.optBoolean("demoEnvironment", false))
+        }, json.getBoolean("hasMore"))
     }
 
     suspend fun mine(id: String, uid: String): Draft? = request {

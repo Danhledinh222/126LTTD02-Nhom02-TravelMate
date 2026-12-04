@@ -16,7 +16,7 @@ namespace TravelMate.Api.Controllers;
 [ApiController]
 [Route("api/places/{id}/reviews")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class PlaceReviewsController(TravelMateDbContext db, IConfiguration configuration, IDataProtectionProvider protection) : ControllerBase
+public sealed class PlaceReviewsController(TravelMateDbContext db, IDataProtectionProvider protection) : ControllerBase
 {
     // Different key purpose from AdminReviewsController. This randomized, expiring reference can
     // identify only the selected revision to this one reporting endpoint; it grants no authority.
@@ -27,7 +27,7 @@ public sealed class PlaceReviewsController(TravelMateDbContext db, IConfiguratio
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record WriteReview([Range(1, 5)] int Stars, [Required, MaxLength(2000)] string Text);
     public sealed record Review(string Author, int Stars, string Text, DateTime UpdatedAt, string? ReportRef);
-    public sealed record Page(int Count, double? Average, List<Review> Items, bool HasMore, bool DemoEnvironment);
+    public sealed record Page(int Count, double? Average, List<Review> Items, bool HasMore);
 
     [HttpGet, AllowAnonymous]
     public async Task<ActionResult<Page>> List(string id, [FromQuery, Range(1, 1000000)] int page = 1,
@@ -52,8 +52,7 @@ public sealed class PlaceReviewsController(TravelMateDbContext db, IConfiguratio
                 r.Status == ReviewStatus.Valid && r.ModerationRevision == null && !string.Equals(viewerUid, r.OwnerUid, StringComparison.Ordinal)
                     ? _reports.Protect(JsonSerializer.Serialize(new ReportTarget(r.PlaceId, r.OwnerUid, r.UpdatedAt)), TimeSpan.FromHours(1))
                     : null)).ToList();
-        return Ok(new Page(stats?.Count ?? 0, stats?.Average, items, rows.Count > pageSize,
-            configuration.GetValue<bool>("TravelMateDemo:Enabled")));
+        return Ok(new Page(stats?.Count ?? 0, stats?.Average, items, rows.Count > pageSize));
     }
 
     [HttpPost("report"), Authorize, RequestSizeLimit(8192)]

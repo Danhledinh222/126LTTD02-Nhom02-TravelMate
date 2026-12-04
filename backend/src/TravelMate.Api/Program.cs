@@ -3,8 +3,8 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.OpenApi;
 using TravelMate.Api.Authorization;
 using TravelMate.Api.Data;
@@ -13,23 +13,18 @@ using TravelMate.Api.Services;
 using TravelMate.Api.Services.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
-var demo = DemoBootstrap.Configure(builder);
-var connectionString = demo?.ConnectionString ?? builder.Configuration.GetConnectionString("TravelMate")
+// These retired settings must not silently start a host with real Firebase and Cloudinary writes.
+if (builder.Configuration["TravelMateDemo:Enabled"] is string flag && (!bool.TryParse(flag, out var enabled) || enabled))
+    throw new InvalidOperationException("TravelMateDemo:Enabled is no longer supported. Remove the setting to start the API.");
+var connectionString = builder.Configuration.GetConnectionString("TravelMate")
     ?? throw new InvalidOperationException("Hãy đặt ConnectionStrings__TravelMate để kết nối SQL Server.");
+var catalog = new SqlConnectionStringBuilder(connectionString).InitialCatalog.Trim();
+if (catalog.Equals("TravelMateDemoDb", StringComparison.OrdinalIgnoreCase) ||
+    (catalog.StartsWith("TMDemo_", StringComparison.OrdinalIgnoreCase) && Guid.TryParseExact(catalog.AsSpan(7), "N", out _)))
+    throw new InvalidOperationException("The API cannot run against a retired demo database. Configure ConnectionStrings:TravelMate.");
 
-builder.Services.AddDbContext<TravelMateDbContext>(options =>
-{
-    options.UseSqlServer(connectionString);
-    demo?.GuardDatabaseConnections(options);
-});
+builder.Services.AddDbContext<TravelMateDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddFirebaseAuthentication(builder.Configuration, builder.Environment);
-if (demo is not null)
-{
-    // Keep real Firebase token validation, but disable ADC/Firebase Admin provisioning in Demo.
-    builder.Services.RemoveAll<IFirebaseUserProvisioner>();
-    builder.Services.AddSingleton<IFirebaseUserProvisioner, DemoDisabledFirebaseProvisioner>();
-    builder.Services.AddSingleton<IDemoInitializer>(demo);
-}
 builder.Services.AddAuthorizationBuilder().AddPolicy(AdminRequirement.PolicyName, policy =>
     policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement()));
 builder.Services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
@@ -98,10 +93,7 @@ builder.Services.AddRateLimiter(options =>
         }, token);
     };
 });
-if (demo is null)
-    builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
-else
-    builder.Services.AddSingleton<ICloudinaryService, DemoDisabledCloudinaryService>();
+builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
 builder.Services.AddScoped<IMediaCleanupService, MediaCleanupService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -110,11 +102,8 @@ builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo
     {
-        Title = demo is not null ? "TravelMate API [LOCAL DEMO]" : "TravelMate API",
-        Version = "v1",
-        Description = demo is not null
-            ? "Dữ liệu minh họa nằm trong database riêng trên SQL Server cục bộ. API quản trị yêu cầu Firebase ID token hợp lệ khớp với tài khoản admin đang hoạt động trong database demo. Demo không tạo sẵn admin; DevAuth, tạo/xóa tài khoản Firebase và ghi Cloudinary đều bị tắt."
-            : null
+        Title = "TravelMate API",
+        Version = "v1"
     });
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
@@ -132,18 +121,12 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 app.UseExceptionHandler();
-if (demo is null)
-    app.UseHttpsRedirection();
+app.UseHttpsRedirection();
 
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI(options =>
-    {
-        options.SwaggerEndpoint("v1/swagger.json", demo is not null ? "TravelMate API v1 [LOCAL DEMO]" : "TravelMate API v1");
-        if (demo is not null)
-            options.DocumentTitle = "TravelMate API — LOCAL DEMO";
-    });
+    app.UseSwaggerUI(options => options.SwaggerEndpoint("v1/swagger.json", "TravelMate API v1"));
 }
 
 // Set this before authorization so challenge/forbid and exception responses are not cached either.
@@ -165,15 +148,6 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMiddleware<LockedUserMiddleware>();
 app.MapControllers();
-// Public build/environment descriptor for Settings; independent of accounts, SQL rows and venue visibility.
-app.MapGet("/api/environment", (HttpContext context) =>
-{
-    context.Response.Headers.CacheControl = "no-store";
-    return new { demoEnvironment = demo is not null };
-}).AllowAnonymous();
-
-if (demo is not null)
-    await app.Services.GetRequiredService<IDemoInitializer>().InitializeAsync(app, app.Lifetime.ApplicationStopping);
 
 await app.RunAsync();
 
