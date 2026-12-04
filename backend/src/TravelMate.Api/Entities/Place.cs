@@ -29,6 +29,7 @@ public sealed class Place
     }
 
     public required string Category { get; set; }
+    public PlaceCategory CategoryEntry { get; set; } = null!;
     public required string RegionId { get; set; }
 
     public required string RegionName
