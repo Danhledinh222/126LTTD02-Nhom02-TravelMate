@@ -10,10 +10,14 @@ import java.io.IOException
 
 /** Unlike Android's JSONTokener, this reader does not coerce non-JSON input (comments, bare keys, etc.). */
 internal object AdminPlaceJson {
-    fun parse(raw: String): JSONObject? = try {
+    fun parse(raw: String): JSONObject? = parseDocument(raw) as? JSONObject
+
+    fun parseArray(raw: String): JSONArray? = parseDocument(raw) as? JSONArray
+
+    private fun parseDocument(raw: String): Any? = try {
         JsonReader(raw.reader()).use { reader ->
             reader.strictness = Strictness.STRICT
-            val result = reader.value(0) as? JSONObject
+            val result = reader.value(0)
             result.takeIf { reader.peek() == JsonToken.END_DOCUMENT }
         }
     } catch (_: IOException) {
