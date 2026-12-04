@@ -165,7 +165,10 @@ class AdminDashboardActivity : VerifiedAdminActivity() {
         val get: suspend (FirebaseSession.Identity.Online, String) -> AdminPlace = { _, _ -> error("Unexpected getPlace") },
         val create: suspend (FirebaseSession.Identity.Online, AdminPlaceDraft) -> AdminPlace = { _, _ -> error("Unexpected createPlace") },
         val update: suspend (FirebaseSession.Identity.Online, String, String, AdminPlaceDraft) -> AdminPlace = { _, _, _, _ -> error("Unexpected updatePlace") },
-        val setVisibility: suspend (FirebaseSession.Identity.Online, String, Boolean, String) -> AdminPlace = { _, _, _, _ -> error("Unexpected setPlaceVisibility") }
+        val setVisibility: suspend (FirebaseSession.Identity.Online, String, Boolean, String) -> AdminPlace = { _, _, _, _ -> error("Unexpected setPlaceVisibility") },
+        val setHomeFeatured: suspend (FirebaseSession.Identity.Online, String, Boolean, String) -> AdminPlace = { _, _, _, _ -> error("Unexpected setPlaceHomeFeatured") },
+        val uploadImage: suspend (FirebaseSession.Identity.Online, TravelMateApiClient.MultipartFile) -> AdminPlaceImage = { _, _ -> error("Unexpected uploadPlaceImage") },
+        val deleteImage: suspend (FirebaseSession.Identity.Online, String) -> Unit = { _, _ -> error("Unexpected deletePlaceImage") }
     )
 
     @VisibleForTesting

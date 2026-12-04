@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="et_admin_place_suggested_visit_time" type="id" />
+    <item name="et_admin_place_suggested_duration" type="id" />
+    <string name="admin_place_visit_section">Gợi ý tham quan</string>
+    <string name="admin_place_visit_help">Đây là gợi ý, không phải giờ mở cửa. Để trống ô nào nếu chưa có thông tin cho mục đó.</string>
+    <string name="admin_place_visit_time_hint">Ví dụ: Sáng sớm hoặc cuối buổi chiều</string>
+    <string name="admin_place_duration_hint">Ví dụ: 1–2 giờ</string>
+    <string name="admin_place_error_visit_time">Thời điểm gợi ý phải nằm trên một dòng, tối đa 120 ký tự và không chứa ký tự điều khiển.</string>
+    <string name="admin_place_error_duration">Thời lượng phải nằm trên một dòng, tối đa 80 ký tự và không chứa ký tự điều khiển.</string>
+</resources>

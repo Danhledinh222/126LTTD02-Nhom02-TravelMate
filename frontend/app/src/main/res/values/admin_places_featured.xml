@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_places_featured">Đề xuất Trang chủ</string>
+    <string name="admin_places_featured_for">Đề xuất Trang chủ: %1$s</string>
+    <string name="admin_places_featured_hidden">Địa điểm đang ẩn nên chưa xuất hiện trên Trang chủ.</string>
+    <string name="admin_places_featured_pending">Đang lưu lựa chọn đề xuất…</string>
+    <string name="admin_places_featured_updated">Đã cập nhật đề xuất Trang chủ.</string>
+    <string name="admin_places_featured_error">Không thể xác nhận thay đổi đề xuất Trang chủ. Vui lòng kiểm tra trạng thái mới nhất.</string>
+</resources>
