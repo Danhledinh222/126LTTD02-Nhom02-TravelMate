@@ -67,13 +67,8 @@ object AppChoiceSheet {
             headings.addView(ui.text(subtitle, 13f, color = ProfileUi.MUTED))
         }
         header.addView(headings, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(ui.text("×", 26f, color = ProfileUi.MUTED).apply {
-            gravity = Gravity.CENTER
-            contentDescription = "Đóng"
-            background = RippleDrawable(ColorStateList.valueOf(0x1F0A5C6B), ui.rounded(ProfileUi.PALE, 24), null)
-            isFocusable = true
-            setOnClickListener { dialog.dismiss() }
-        }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)).apply { marginStart = ui.dp(12) })
+        header.addView(ui.closeButton("Đóng") { dialog.dismiss() },
+            LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)).apply { marginStart = ui.dp(12) })
         root.addView(header)
         ui.addGap(root, 20)
 

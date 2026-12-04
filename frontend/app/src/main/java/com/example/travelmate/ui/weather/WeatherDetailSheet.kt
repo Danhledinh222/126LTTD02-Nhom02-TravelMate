@@ -87,14 +87,8 @@ class WeatherDetailSheet : BottomSheetDialogFragment() {
             headings.addView(ui.text(weatherDisplayDate(date), 12f, color = ProfileUi.MUTED))
         }
         header.addView(headings, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(ui.text("×", 26f, color = ProfileUi.MUTED).apply {
-            gravity = Gravity.CENTER
-            contentDescription = "Đóng chi tiết thời tiết"
-            isFocusable = true
-            setOnClickListener { dialog.dismiss() }
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x1F0A5C6B), ui.rounded(ProfileUi.PALE, 24), null)
-        }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)).apply { marginStart = ui.dp(12) })
+        header.addView(ui.closeButton("Đóng chi tiết thời tiết") { dialog.dismiss() },
+            LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)).apply { marginStart = ui.dp(12) })
         root.addView(header)
         ui.addGap(root, 16)
 
