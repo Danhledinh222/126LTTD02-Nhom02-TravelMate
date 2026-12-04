@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="ExploreText">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -8,7 +8,13 @@
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:includeFontPadding">false</item>
     </style>
+    <style name="ExploreBannerText" parent="ExploreText">
+        <item name="android:fontFamily">@font/inter_bold</item>
+        <item name="fontFamily">@font/inter_bold</item>
+        <item name="android:textColor">@color/white</item>
+    </style>
     <style name="ExploreHeading" parent="ExploreText">
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
         <item name="android:textSize">20sp</item>
         <item name="android:fontFamily">@font/inter_bold</item>
         <item name="fontFamily">@font/inter_bold</item>

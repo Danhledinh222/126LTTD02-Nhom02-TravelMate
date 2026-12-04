@@ -39,7 +39,7 @@
         <activity
             android:name=".ui.explore.DiscoveryActivity"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
         <activity android:name=".ui.profile.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.profile.ProfileEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.profile.ProfilePreferencesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

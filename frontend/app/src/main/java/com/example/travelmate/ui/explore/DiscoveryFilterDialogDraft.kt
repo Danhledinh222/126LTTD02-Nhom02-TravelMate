@@ -6,14 +6,22 @@ import android.os.Bundle
 internal data class DiscoveryFilterDialogDraft(
     var categoryCode: String?,
     var regionId: String?,
-    var regionName: String?
+    var regionName: String?,
+    var minStars: Int? = null,
+    var sort: DiscoverySort = DiscoverySort.NAME
 ) {
     fun toBundle(): Bundle = Bundle().apply {
         putBoolean(KEY_OPEN, true)
         putString(KEY_CATEGORY_CODE, categoryCode)
         putString(KEY_REGION_ID, regionId)
         putString(KEY_REGION_NAME, regionName)
+        putInt(KEY_MIN_STARS, minStars ?: 0)
+        putString(KEY_SORT, sort.code)
     }
+
+    fun applyTo(current: DiscoveryCatalogSearch.Criteria) = current.copy(
+        category = appliedCategory(), region = appliedRegion(), minStars = minStars, sort = sort
+    )
 
     fun appliedCategory(): DiscoveryCategory? = DiscoveryCategory.fromCode(categoryCode)
 
@@ -23,6 +31,8 @@ internal data class DiscoveryFilterDialogDraft(
         }
 
     companion object {
+        private const val KEY_MIN_STARS = "min_stars"
+        private const val KEY_SORT = "sort"
         private const val KEY_OPEN = "open"
         private const val KEY_CATEGORY_CODE = "category_code"
         private const val KEY_REGION_ID = "region_id"
@@ -32,7 +42,9 @@ internal data class DiscoveryFilterDialogDraft(
             DiscoveryFilterDialogDraft(
                 categoryCode = criteria.category?.code,
                 regionId = criteria.region?.id,
-                regionName = criteria.region?.name
+                regionName = criteria.region?.name,
+                minStars = criteria.minStars,
+                sort = criteria.sort
             )
 
         fun fromBundle(bundle: Bundle?): DiscoveryFilterDialogDraft? {
@@ -47,7 +59,9 @@ internal data class DiscoveryFilterDialogDraft(
             return DiscoveryFilterDialogDraft(
                 categoryCode = category,
                 regionId = regionId,
-                regionName = regionName
+                regionName = regionName,
+                minStars = bundle.getInt(KEY_MIN_STARS).takeIf { it in 1..5 },
+                sort = DiscoverySort.fromCode(bundle.getString(KEY_SORT))
             )
         }
     }

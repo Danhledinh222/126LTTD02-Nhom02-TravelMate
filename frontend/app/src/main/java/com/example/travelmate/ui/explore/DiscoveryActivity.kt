@@ -7,19 +7,21 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.view.ContextThemeWrapper
+import com.example.travelmate.ui.common.SignedInActivity
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -34,6 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.travelmate.R
+import com.example.travelmate.data.remote.ExploreEditorialExperience
 import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.CatalogRegion
 import com.example.travelmate.ui.MainActivity
@@ -44,11 +47,12 @@ import com.example.travelmate.ui.map.InteractiveMapActivity
 import com.example.travelmate.ui.trip.TripImages
 import com.example.travelmate.ui.weather.WeatherUi
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 
 /** Màn hình khám phá danh mục địa điểm công khai từ máy chủ, hỗ trợ lọc theo danh mục, khu vực và phân trang. */
-class DiscoveryActivity : AppCompatActivity() {
+class DiscoveryActivity : SignedInActivity() {
     private val viewModel: DiscoveryViewModel by viewModels()
 
     private lateinit var root: View
@@ -61,13 +65,13 @@ class DiscoveryActivity : AppCompatActivity() {
     private var pendingOpenFiltersRunnable: Runnable? = null
 
     private var suppressQueryWatcher = false
-    private var renderedPlaceIds: List<String> = emptyList()
-    private var activeCategory: DiscoveryCategory? = null
+    private var renderedPlaces: List<CatalogPlace> = emptyList()
+    private var expandedSuggestions = false
+    private var lastCriteria: DiscoveryCatalogSearch.Criteria? = null
     private var activeRegion: DiscoveryRegion? = null
     private var pendingScrollY: Int? = null
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         TabNav.install(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -108,7 +112,9 @@ class DiscoveryActivity : AppCompatActivity() {
             category = initialCategory,
             query = initialQuery,
             savedRegion = savedRegion,
-            useSavedRegion = hasSavedRegion
+            useSavedRegion = hasSavedRegion,
+            minStars = savedInstanceState?.getInt(KEY_MIN_STARS)?.takeIf { it in 1..5 },
+            sort = DiscoverySort.fromCode(savedInstanceState?.getString(KEY_SORT))
         )
 
         observeState()
@@ -116,6 +122,7 @@ class DiscoveryActivity : AppCompatActivity() {
         if (filterDraft != null || (savedInstanceState == null && intent.getBooleanExtra(EXTRA_OPEN_FILTERS, false))) {
             scheduleOpenFilters()
         }
+        expandedSuggestions = savedInstanceState?.getBoolean(KEY_EXPANDED_SUGGESTIONS) == true
         pendingScrollY = savedInstanceState?.getInt(KEY_SCROLL)?.takeIf { it > 0 }
         root.requestFocus()
 
@@ -130,8 +137,7 @@ class DiscoveryActivity : AppCompatActivity() {
         })
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         val save = findViewById<ImageView>(R.id.discovery_place_save)
         val featuredPlace = viewModel.searchState.value?.places?.firstOrNull()
         if (save != null && featuredPlace != null) {
@@ -139,8 +145,7 @@ class DiscoveryActivity : AppCompatActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
+    override fun onSignedInNewIntent(intent: Intent) {
         setIntent(intent)
         clearFilterDialog()
         val category = resolveLaunchCategory(intent)
@@ -188,6 +193,10 @@ class DiscoveryActivity : AppCompatActivity() {
             viewModel.resetAll()
         }
         findViewById<View>(R.id.discovery_retry).setOnClickListener { viewModel.retry() }
+        findViewById<View>(R.id.discovery_see_all).setOnClickListener {
+            expandedSuggestions = true
+            viewModel.searchState.value?.let(::renderSearchState)
+        }
         findViewById<View>(R.id.discovery_load_more_button).setOnClickListener {
             val state = viewModel.searchState.value ?: return@setOnClickListener
             if (state.status == DiscoveryCatalogSearch.Status.ERROR) {
@@ -197,8 +206,8 @@ class DiscoveryActivity : AppCompatActivity() {
             }
         }
         findViewById<View>(R.id.discovery_map).setOnClickListener {
-            val places = viewModel.searchState.value?.places.orEmpty()
-            if (places.isNotEmpty()) openMap(places)
+            val state = viewModel.searchState.value ?: return@setOnClickListener
+            if (state.places.isNotEmpty()) openMap(state.criteria)
         }
     }
 
@@ -210,6 +219,7 @@ class DiscoveryActivity : AppCompatActivity() {
                         if (state != null) renderSearchState(state)
                     }
                 }
+                launch { viewModel.experiences.collect(::renderExperiences) }
                 launch {
                     viewModel.regionsState.collect { regionsState ->
                         updateScopeDisplay(viewModel.searchState.value?.criteria, regionsState.regions)
@@ -221,9 +231,26 @@ class DiscoveryActivity : AppCompatActivity() {
         }
     }
 
+    private fun renderExperiences(entries: List<ExploreEditorialExperience>) {
+        val row = findViewById<LinearLayout>(R.id.discovery_experience_list)
+        row.removeAllViews()
+        row.isVisible = entries.isNotEmpty()
+        findViewById<View>(R.id.discovery_experiences_heading).isVisible = row.isVisible
+        entries.take(3).forEachIndexed { index, entry ->
+            val tile = layoutInflater.inflate(R.layout.discovery_item_experience, row, false)
+            if (index > 0) tile.updateLayoutParams<LinearLayout.LayoutParams> { marginStart = dp(6) }
+            tile.findViewById<TextView>(R.id.discovery_experience_title).text = entry.title
+            tile.findViewById<TextView>(R.id.discovery_experience_place).text = entry.place.name
+            TripImages.load(tile.findViewById(R.id.discovery_experience_image), entry.place.imageUrl, R.drawable.bg_place_placeholder, 160)
+            tile.setOnClickListener { openDetail(entry.place) }
+            row.addView(tile)
+        }
+    }
+
     private fun renderSearchState(state: DiscoveryCatalogSearch.State) {
         val criteria = state.criteria
-        activeCategory = criteria.category
+        if (lastCriteria != null && lastCriteria != criteria) expandedSuggestions = false
+        lastCriteria = criteria
         activeRegion = criteria.region
 
         bindCategoryHeader(criteria.category)
@@ -236,7 +263,7 @@ class DiscoveryActivity : AppCompatActivity() {
         val queryText = search.text?.toString().orEmpty()
         findViewById<View>(R.id.discovery_clear_query).isVisible = queryText.isNotEmpty()
         findViewById<View>(R.id.discovery_reset_filters).apply {
-            val hasFilters = criteria.category != null || criteria.region != null
+            val hasFilters = criteria.category != null || criteria.region != null || criteria.hasRatingCriteria
             isEnabled = hasFilters
             isVisible = hasFilters
         }
@@ -271,9 +298,7 @@ class DiscoveryActivity : AppCompatActivity() {
         mapView.alpha = if (hasMappablePlaces) 1f else 0.4f
 
         if (places.isEmpty()) {
-            renderedPlaceIds = emptyList()
-            featuredContainer.removeAllViews()
-            recommendations.removeAllViews()
+            renderPlacesList(places, featuredContainer, recommendations)
 
             featuredHeading.isVisible = false
             featuredContainer.isVisible = false
@@ -293,13 +318,16 @@ class DiscoveryActivity : AppCompatActivity() {
         featuredHeading.isVisible = true
         featuredContainer.isVisible = true
 
-        renderPlacesList(places, featuredContainer, recommendations)
+        val showAll = expandedSuggestions || criteria.category == null || criteria.query.isNotBlank() || criteria.hasRatingCriteria
+        val displayed = if (showAll) places else places.take(SUGGESTION_PREVIEW_COUNT + 1)
+        renderPlacesList(displayed, featuredContainer, recommendations)
+        findViewById<View>(R.id.discovery_see_all).isVisible = !showAll && places.size > displayed.size
 
-        val hasRecommendations = places.size > 1
+        val hasRecommendations = displayed.size > 1
         recommendationHeading.isVisible = hasRecommendations
         recommendations.isVisible = hasRecommendations
 
-        bindPaginationFooter(state)
+        if (showAll || places.size <= displayed.size) bindPaginationFooter(state) else paginationFooter.isVisible = false
 
         pendingScrollY?.let { targetY ->
             pendingScrollY = null
@@ -312,27 +340,23 @@ class DiscoveryActivity : AppCompatActivity() {
         featuredContainer: FrameLayout,
         recommendations: LinearLayout
     ) {
-        val newIds = places.map(CatalogPlace::id)
-        if (newIds == renderedPlaceIds) return
-
-        val canAppend = renderedPlaceIds.isNotEmpty() &&
-            newIds.size > renderedPlaceIds.size &&
-            newIds.take(renderedPlaceIds.size) == renderedPlaceIds
-
-        if (!canAppend) {
+        if (places.isEmpty()) {
+            renderedPlaces = emptyList()
+            featuredContainer.removeAllViews()
+            recommendations.removeAllViews()
+            return
+        }
+        val retained = retainedPlaceCount(renderedPlaces, places)
+        if (retained == places.size) return
+        if (retained == 0) {
             featuredContainer.removeAllViews()
             recommendations.removeAllViews()
             bindFeaturedCard(places.first(), featuredContainer)
-            places.drop(1).forEach { place ->
-                recommendations.addView(createRecommendationRow(place, recommendations))
-            }
-        } else {
-            val existingCount = renderedPlaceIds.size
-            places.drop(existingCount).forEach { place ->
-                recommendations.addView(createRecommendationRow(place, recommendations))
-            }
         }
-        renderedPlaceIds = newIds
+        for (index in maxOf(1, retained) until places.size) {
+            recommendations.addView(createRecommendationRow(places[index], recommendations))
+        }
+        renderedPlaces = places.toList()
     }
 
     private fun bindFeaturedCard(place: CatalogPlace, container: FrameLayout) {
@@ -342,7 +366,7 @@ class DiscoveryActivity : AppCompatActivity() {
         image.contentDescription = place.name
         TripImages.load(image, place.imageUrl, R.drawable.bg_place_placeholder, 900)
 
-        card.findViewById<TextView>(R.id.discovery_match).text = categoryLabel(place.category)
+        card.findViewById<TextView>(R.id.discovery_match).text = (place.categoryName ?: categoryLabel(place.category))
         card.findViewById<TextView>(R.id.discovery_place_name).text = place.name
         card.findViewById<TextView>(R.id.discovery_place_location).text = place.regionName
         card.findViewById<TextView>(R.id.discovery_place_type).text = place.description
@@ -370,7 +394,7 @@ class DiscoveryActivity : AppCompatActivity() {
         row.findViewById<TextView>(R.id.recommendation_name).text = place.name
         row.findViewById<TextView>(R.id.recommendation_location).text = place.regionName
         row.findViewById<TextView>(R.id.recommendation_type).text = place.description
-        row.findViewById<TextView>(R.id.recommendation_category).text = categoryLabel(place.category)
+        row.findViewById<TextView>(R.id.recommendation_category).text = (place.categoryName ?: categoryLabel(place.category))
         row.contentDescription = "${place.name}, ${place.regionName}"
         row.setOnClickListener { openDetail(place) }
         return row
@@ -506,9 +530,17 @@ class DiscoveryActivity : AppCompatActivity() {
         val regionLabel = resolveRegionDisplayName(criteria?.region, regions)
         val categoryLabel = criteria?.category?.let { categoryLabel(it.code) }
             ?: getString(R.string.discovery_scope_all)
-        findViewById<TextView>(R.id.discovery_active_summary).text =
-            getString(R.string.discovery_summary_format, regionLabel, categoryLabel)
+        findViewById<TextView>(R.id.discovery_active_summary).text = buildList {
+            add(getString(R.string.discovery_summary_format, regionLabel, categoryLabel))
+            criteria?.minStars?.let { add(getString(R.string.discovery_min_stars_value, it)) }
+            if (criteria?.sort == DiscoverySort.RATING) add(sortLabel(DiscoverySort.RATING))
+        }.joinToString(" · ")
     }
+
+    private fun sortLabel(sort: DiscoverySort): String = getString(when (sort) {
+        DiscoverySort.NAME -> R.string.discovery_sort_name
+        DiscoverySort.RATING -> R.string.discovery_sort_rating
+    })
 
     private fun resolveRegionDisplayName(
         region: DiscoveryRegion?,
@@ -545,6 +577,15 @@ class DiscoveryActivity : AppCompatActivity() {
         val content = layoutInflater.inflate(R.layout.discovery_filter_dialog, null)
         filterDialogContent = content
 
+        content.findViewById<Spinner>(R.id.filter_min_stars).bindOptions(
+            listOf(getString(R.string.discovery_min_stars_any)) +
+                (1..5).map { getString(R.string.discovery_min_stars_value, it) },
+            draft.minStars ?: 0
+        )
+        content.findViewById<Spinner>(R.id.filter_sort).bindOptions(
+            DiscoverySort.entries.map(::sortLabel), draft.sort.ordinal
+        )
+
         val categoryGroup = content.findViewById<RadioGroup>(R.id.filter_category_group)
         categoryGroup.check(
             when (DiscoveryCategory.fromCode(draft.categoryCode)) {
@@ -576,11 +617,10 @@ class DiscoveryActivity : AppCompatActivity() {
                 viewModel.resetFilters()
             }
             .setPositiveButton(R.string.discovery_apply) { dialog, _ ->
-                val selectedCategory = draft.appliedCategory()
-                val selectedRegion = draft.appliedRegion()
+                syncFilterDraftSelections()
                 dialog.dismiss()
                 clearFilterDialog()
-                viewModel.applyFilters(selectedCategory, selectedRegion)
+                viewModel.applyFilters(draft)
             }
             .setNegativeButton(R.string.discovery_cancel) { dialog, _ ->
                 dialog.dismiss()
@@ -596,6 +636,21 @@ class DiscoveryActivity : AppCompatActivity() {
                 }
                 dialog.show()
             }
+    }
+
+    private fun Spinner.bindOptions(labels: List<String>, selection: Int) {
+        adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, labels).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        setSelection(selection)
+    }
+
+    private fun syncFilterDraftSelections() {
+        val content = filterDialogContent ?: return
+        val draft = filterDraft ?: return
+        draft.minStars = content.findViewById<Spinner>(R.id.filter_min_stars).selectedItemPosition.takeIf { it in 1..5 }
+        draft.sort = DiscoverySort.entries.getOrNull(content.findViewById<Spinner>(R.id.filter_sort).selectedItemPosition)
+            ?: DiscoverySort.NAME
     }
 
     private fun bindFilterDialogRegions(regionsState: DiscoveryViewModel.RegionsState) {
@@ -639,13 +694,19 @@ class DiscoveryActivity : AppCompatActivity() {
 
         var checkedButtonId = View.NO_ID
         val buttonToRegion = mutableMapOf<Int, DiscoveryRegion?>()
-        options.forEach { regionOption ->
+        val radioContext = ContextThemeWrapper(regionGroup.context, R.style.discovery_filter_radio_theme)
+        options.forEachIndexed { index, regionOption ->
             val radioId = View.generateViewId()
             val label = resolveRegionDisplayName(regionOption, regionsState.regions)
-            val button = RadioButton(this).apply {
+            val button = MaterialRadioButton(radioContext).apply {
                 id = radioId
                 text = label
-                minHeight = dp(48)
+                layoutParams = RadioGroup.LayoutParams(
+                    RadioGroup.LayoutParams.MATCH_PARENT,
+                    RadioGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = if (index == options.lastIndex) 0 else dp(6)
+                }
             }
             buttonToRegion[radioId] = regionOption
             regionGroup.addView(button)
@@ -700,15 +761,10 @@ class DiscoveryActivity : AppCompatActivity() {
         startActivity(DestinationDetailActivity.catalogIntent(this, place.id))
     }
 
-    private fun openMap(places: List<CatalogPlace>) {
+    private fun openMap(criteria: DiscoveryCatalogSearch.Criteria) {
         hideKeyboard()
-        startActivity(
-            InteractiveMapActivity.catalogIntent(
-                this,
-                places.map(CatalogPlace::id),
-                activeRegion?.id
-            )
-        )
+        startActivity(InteractiveMapActivity.catalogBrowseIntent(this, criteria.region?.id,
+            criteria.category?.code, criteria.query, criteria.minStars, criteria.sort.code))
     }
 
     private fun toggleSaved(place: CatalogPlace) {
@@ -813,15 +869,19 @@ class DiscoveryActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
+        syncFilterDraftSelections()
         filterDraft?.let { outState.putBundle(KEY_FILTER_DIALOG, it.toBundle()) }
-        outState.putString(KEY_CATEGORY_CODE, activeCategory?.code)
+        val criteria = viewModel.searchState.value?.criteria
+        outState.putString(KEY_CATEGORY_CODE, criteria?.category?.code)
         outState.putBoolean(KEY_HAS_SAVED_REGION, true)
-        outState.putString(KEY_REGION_ID, activeRegion?.id)
-        outState.putString(KEY_REGION_NAME, activeRegion?.name)
+        outState.putString(KEY_REGION_ID, criteria?.region?.id)
+        outState.putString(KEY_REGION_NAME, criteria?.region?.name)
+        outState.putInt(KEY_MIN_STARS, criteria?.minStars ?: 0)
+        outState.putString(KEY_SORT, criteria?.sort?.code)
         outState.putString(EXTRA_QUERY, search.text?.toString().orEmpty())
         outState.putInt(KEY_SCROLL, scroll.scrollY)
-        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_EXPANDED_SUGGESTIONS, expandedSuggestions)
     }
 
     private fun dp(value: Int) = dp(value.toFloat())
@@ -836,10 +896,14 @@ class DiscoveryActivity : AppCompatActivity() {
         private const val EXTRA_CATALOG_CATEGORY = "discovery_catalog_category"
         private const val KEY_CATEGORY_CODE = "discovery_category_code"
         private const val KEY_HAS_SAVED_REGION = "discovery_has_saved_region"
+        private const val KEY_MIN_STARS = "discovery_min_stars"
+        private const val KEY_SORT = "discovery_sort"
         private const val KEY_REGION_ID = "discovery_region_id"
         private const val KEY_REGION_NAME = "discovery_region_name"
         private const val KEY_FILTER_DIALOG = "discovery_filter_dialog_draft"
         private const val KEY_SCROLL = "discovery_scroll_position"
+        private const val KEY_EXPANDED_SUGGESTIONS = "discovery_expanded_suggestions"
+        private const val SUGGESTION_PREVIEW_COUNT = 3
 
         fun intent(context: Context, category: Int, query: String = ""): Intent =
             Intent(context, DiscoveryActivity::class.java)
@@ -863,6 +927,13 @@ class DiscoveryActivity : AppCompatActivity() {
                 }
             }
         }
+
+        internal fun retainedPlaceCount(rendered: List<CatalogPlace>, next: List<CatalogPlace>): Int =
+            if (rendered.isNotEmpty() && next.size >= rendered.size && next.subList(0, rendered.size) == rendered) {
+                rendered.size
+            } else {
+                0
+            }
 
         internal fun resolveLaunchCategory(intent: Intent): DiscoveryCategory? =
             DiscoveryCategory.fromLaunch(

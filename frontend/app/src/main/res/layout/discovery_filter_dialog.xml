@@ -17,15 +17,45 @@
             style="@style/discovery_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="14dp"
+            android:lineSpacingExtra="2dp"
             android:text="@string/discovery_filter_note"
-            android:textColor="#547777"
+            android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
         <TextView
-            style="@style/discovery_bold"
+            style="@style/discovery_filter_section"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:labelFor="@+id/filter_min_stars"
+            android:text="@string/discovery_min_stars_title" />
+
+        <Spinner
+            android:id="@id/filter_min_stars"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp" />
+
+        <TextView
+            style="@style/discovery_filter_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:labelFor="@+id/filter_sort"
+            android:text="@string/discovery_sort_title" />
+
+        <Spinner
+            android:id="@id/filter_sort"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp" />
+
+        <TextView
+            style="@style/discovery_filter_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
             android:text="@string/discovery_filter_category_title" />
 
         <RadioGroup
@@ -35,55 +65,67 @@
 
             <RadioButton
                 android:id="@+id/filter_cat_all"
+                style="@style/discovery_filter_radio"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
                 android:text="@string/discovery_scope_all" />
 
             <RadioButton
                 android:id="@+id/filter_cat_beach"
+                style="@style/discovery_filter_radio"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
                 android:text="@string/beach" />
 
             <RadioButton
                 android:id="@+id/filter_cat_nature"
+                style="@style/discovery_filter_radio"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
                 android:text="@string/nature" />
 
             <RadioButton
                 android:id="@+id/filter_cat_food"
+                style="@style/discovery_filter_radio"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
                 android:text="@string/food" />
 
             <RadioButton
                 android:id="@+id/filter_cat_culture"
+                style="@style/discovery_filter_radio"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
+                android:layout_marginBottom="0dp"
                 android:text="@string/culture" />
         </RadioGroup>
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="14dp"
+            android:background="@color/border" />
+
         <TextView
-            style="@style/discovery_bold"
+            style="@style/discovery_filter_section"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="8dp"
             android:text="@string/discovery_filter_region_title" />
 
         <LinearLayout
             android:id="@+id/filter_region_status_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/discovery_filter_status_background"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp"
             android:visibility="gone">
 
             <ProgressBar
@@ -91,7 +133,8 @@
                 style="?android:attr/progressBarStyleSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp" />
+                android:layout_marginEnd="8dp"
+                android:indeterminateTint="@color/primary" />
 
             <TextView
                 android:id="@+id/filter_region_status"
@@ -99,7 +142,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="#547777"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -107,8 +151,10 @@
                 style="@style/discovery_link"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
                 android:gravity="center"
+                android:minHeight="48dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
                 android:text="@string/discovery_filter_regions_retry"
                 android:visibility="gone" />
         </LinearLayout>

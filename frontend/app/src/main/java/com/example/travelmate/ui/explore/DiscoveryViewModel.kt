@@ -12,6 +12,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.stateIn
+import com.example.travelmate.data.remote.ExploreEditorialExperience
+import com.example.travelmate.data.remote.ExploreEditorialRemoteGateway
+import com.example.travelmate.data.remote.TravelMateApiClient
 import java.io.IOException
 
 internal class DiscoveryViewModel(application: Application) : AndroidViewModel(application) {
@@ -30,11 +39,31 @@ internal class DiscoveryViewModel(application: Application) : AndroidViewModel(a
             query = criteria.query.takeIf { it.isNotBlank() },
             category = criteria.category?.code,
             page = page,
-            pageSize = PAGE_SIZE
+            pageSize = PAGE_SIZE,
+            minStars = criteria.minStars,
+            sort = criteria.sort.takeUnless { it == DiscoverySort.NAME }?.code
         )
     }
 
     val searchState: StateFlow<DiscoveryCatalogSearch.State?> = catalogSearch.state
+
+    private val editorial = ExploreEditorialRemoteGateway(TravelMateApiClient.from(application))
+
+    // Editorial suggestions belong to a category/region, not to arbitrary text search results.
+    // A changed filter cancels the old fetch so a late response cannot show unrelated places.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val experiences = searchState.map { state ->
+        state?.criteria?.takeIf { it.category != null && it.query.isBlank() && !it.hasRatingCriteria }
+    }.distinctUntilChanged().transformLatest { criteria ->
+        emit(emptyList<ExploreEditorialExperience>())
+        if (criteria != null) {
+            try {
+                emit(editorial.fetch(criteria.region?.id, criteria.category?.code).experiences)
+            } catch (_: IOException) {
+                // A failed optional section must not replace successfully loaded catalog results.
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _regionsState = MutableStateFlow(RegionsState())
     val regionsState: StateFlow<RegionsState> = _regionsState.asStateFlow()
@@ -46,7 +75,9 @@ internal class DiscoveryViewModel(application: Application) : AndroidViewModel(a
         category: DiscoveryCategory?,
         query: String,
         savedRegion: DiscoveryRegion?,
-        useSavedRegion: Boolean
+        useSavedRegion: Boolean,
+        minStars: Int?,
+        sort: DiscoverySort
     ) {
         if (initialized) return
         initialized = true
@@ -55,7 +86,9 @@ internal class DiscoveryViewModel(application: Application) : AndroidViewModel(a
             DiscoveryCatalogSearch.Criteria(
                 query = query,
                 category = category,
-                region = initialRegion
+                region = initialRegion,
+                minStars = minStars,
+                sort = sort
             ),
             debounce = false
         )
@@ -93,19 +126,17 @@ internal class DiscoveryViewModel(application: Application) : AndroidViewModel(a
         catalogSearch.submit(current.copy(region = region), debounce = false)
     }
 
-    fun applyFilters(category: DiscoveryCategory?, region: DiscoveryRegion?) {
+    fun applyFilters(draft: DiscoveryFilterDialogDraft) {
         val current = catalogSearch.state.value?.criteria ?: DiscoveryCatalogSearch.Criteria()
-        destinations.selectCategory(category?.ordinal ?: -1)
-        catalogSearch.submit(
-            current.copy(category = category, region = region),
-            debounce = false
-        )
+        val applied = draft.applyTo(current)
+        destinations.selectCategory(applied.category?.ordinal ?: -1)
+        catalogSearch.submit(applied, debounce = false)
     }
 
     fun resetFilters() {
         val current = catalogSearch.state.value?.criteria ?: DiscoveryCatalogSearch.Criteria()
         destinations.selectCategory(-1)
-        catalogSearch.submit(current.copy(category = null, region = null), debounce = false)
+        catalogSearch.submit(DiscoveryCatalogSearch.Criteria(query = current.query), debounce = false)
     }
 
     fun resetAll() {
