@@ -27,16 +27,16 @@
 
 1. **Khởi động & Xác thực (`ui/onboarding-auth`):**
    - Giới thiệu ứng dụng với bộ artwork du lịch trực quan và thanh chỉ báo trang.
-   - Đăng ký, đăng nhập, quên mật khẩu, trải nghiệm khách (Guest mode) và tài khoản demo ngoại tuyến. Ứng dụng không điền sẵn email hay mật khẩu Demo trên màn hình đăng nhập. Khách/Demo dùng danh mục thật và kho cá nhân riêng, không có địa điểm hay chuyến đi tự nạp để minh họa.
+   - Đăng ký, đăng nhập và quên mật khẩu với Firebase. Bộ dữ liệu minh họa không tạo tài khoản có thể đăng nhập hoặc chuyến đi cho người dùng.
 2. **Trang chủ (`ui/home`):**
    - Lời chào cá nhân hóa, thanh tìm kiếm nhanh điểm đến.
    - Thẻ dự báo thời tiết nhanh, danh sách điểm đến nổi bật và hành trình đang lên kế hoạch.
 3. **Khám phá Điểm đến (`ui/explore`):**
    - Danh mục địa điểm đã xác minh, có nguồn tham khảo; tìm kiếm tiếng Việt có dấu hoặc không dấu, lọc theo khu vực và nhóm Biển, Thiên nhiên, Ẩm thực, Văn hóa.
-   - Xem toàn quốc hoặc chọn khu vực thủ công. Trang chủ chỉ hỏi vị trí khi người dùng nhấn **Dùng vị trí của tôi**; không theo dõi nền hay lưu lịch sử GPS.
+   - Xem toàn quốc hoặc chọn khu vực thủ công. Trang chủ hỏi một lần theo tài khoản; chỉ khi chọn **Có** mới dùng hoặc xin quyền vị trí gần đúng. Không theo dõi nền hay lưu lịch sử GPS.
 4. **Chi tiết Điểm đến & Đánh giá (`ui/destination-review`):**
-   - Xem ảnh nếu có, mô tả, nguồn xác minh, vị trí và thời tiết thực tế của địa điểm.
-   - Lưu địa điểm yêu thích hoặc thêm vào chuyến đi; đánh giá cá nhân đã lưu trước đây vẫn được giữ.
+   - Xem ảnh, nguồn xác minh, vị trí, thời tiết, thời điểm và thời lượng tham quan gợi ý, chi phí dự kiến.
+   - Xem và đăng đánh giá cộng đồng qua API; lưu địa điểm yêu thích hoặc thêm vào chuyến đi. Đánh giá riêng lưu trên thiết bị không được đưa lên cộng đồng.
 5. **Bản đồ Du lịch Tương tác (`ui/map`):**
    - Tích hợp Google Maps SDK hiển thị tọa độ các điểm đến với marker tùy chỉnh theo danh mục.
    - Thẻ xem nhanh thông tin khi chạm marker và dẫn hướng chi tiết.
@@ -55,7 +55,7 @@
 10. **Hồ sơ Cá nhân & Bộ sưu tập (`ui/profile`):**
     - Quản lý thông tin cá nhân, avatar, danh sách địa điểm yêu thích và thống kê chuyến đi đã hoàn thành.
 11. **Cổng Quản trị Viên (`ui/admin`):**
-    - Mục **Quản trị TravelMate** chỉ xuất hiện trong tab **Cá nhân** khi tài khoản Firebase có vai trò `admin` do backend trả về. Tài khoản thường, Demo và Khách không thấy mục này và không thể mở trực tiếp các màn hình quản trị.
+    - Mục **Quản trị TravelMate** chỉ xuất hiện trong tab **Cá nhân** khi tài khoản Firebase có vai trò `admin` do backend trả về. Tài khoản không có quyền Admin không thấy mục này và không thể mở trực tiếp các màn hình quản trị.
 12. **Giao diện & Thành phần Dùng chung (`ui/common` & `ui/app-shell`):**
     - Hệ thống bảng màu chuẩn (`Teal #0D7A70`, `Coral #C04B22`, `Pale #F4F7F6`, `Ink #1A2E2B`).
     - Nút bấm và vùng chạm đạt chuẩn tiếp cận Android (tối thiểu 48×48dp).
@@ -70,8 +70,8 @@
 - **SDK Targets:** `minSdk = 24` (Android 7.0 Nougat), `targetSdk = 37`, `compileSdk = 37`
 - **UI Architecture:** Programmatic UI & Material Design Tokens (ViewBinding, Kotlin DSL Layout Builder thuần túy, không phụ thuộc thư viện layout bên ngoài cồng kềnh, tối ưu hiệu năng render mượt mà).
 - **Lưu trữ & đồng bộ dữ liệu:**
-  - **Local (Android):** Room (`TravelMateDatabase` phân tách theo phạm vi UID Firebase / `demo` / `guest`) và bộ nhớ đệm/tài nguyên cục bộ.
-  - **Backend & Database:** ASP.NET Core 10 Web API tổ chức theo lớp (`Controllers`, `Services`, `Data`, `Entities`, `DTOs`, `Middleware`, `Validation`, `Helpers`), Entity Framework Core 10, SQL Server LocalDB (`TravelMateDb`).
+  - **Local (Android):** Room (`TravelMateDatabase` phân tách theo UID Firebase) và bộ nhớ đệm/tài nguyên cục bộ.
+  - **Backend & Database:** ASP.NET Core 10 Web API tổ chức theo lớp (`Controllers`, `Services`, `Data`, `Entities`, `DTOs`, `Middleware`, `Validation`, `Helpers`), Entity Framework Core 10, SQL Server (`TravelMateDb`).
 - **Xác thực, Hồ sơ & Lưu trữ ảnh:**
   - Firebase Authentication (Email/Password & Google Sign-In qua Credential Manager), xác thực JWT Bearer bằng khóa công khai Google JWKS cho project `travelmate-5e48c`.
   - Đồng bộ hồ sơ người dùng (`POST /api/auth/login`, `GET /api/auth/me`, `PUT /api/auth/me`): giữ nguyên tên, nơi sinh sống và ảnh đại diện đã lưu khi đăng nhập lại; không tự dùng ảnh hồ sơ Google làm avatar mặc định (hiển thị `ic_default_avatar` khi người dùng chưa chọn ảnh). Khi chỉ sửa tên/nơi sinh sống trên Android, ứng dụng không gửi lại `avatarUrl` từ cache.
@@ -87,7 +87,7 @@
 ## 📂 Cấu Trúc Monorepo
 
 - `frontend/` — Ứng dụng Android (Kotlin + Room + ViewBinding + Firebase Auth)
-- `backend/` — ASP.NET Core 10 Web API + EF Core 10 + SQL Server LocalDB + Swagger + Cloudinary
+- `backend/` — ASP.NET Core 10 Web API + EF Core 10 + SQL Server + Swagger + Cloudinary
 
 ---
 
@@ -97,10 +97,10 @@
 
 #### 1. Yêu cầu môi trường
 - **.NET SDK:** .NET 10.0+
-- **Database:** SQL Server LocalDB (`(localdb)\MSSQLLocalDB`)
+- **Database:** SQL Server cục bộ tại `localhost`, dùng Windows Authentication.
 
 #### 2. Cấu hình cục bộ (không commit bí mật)
-- Mặc định `backend/src/TravelMate.Api/appsettings.json` kết nối LocalDB `TravelMateDb` và xác thực Firebase ID token cho `Firebase:ProjectId = "travelmate-5e48c"`.
+- Mặc định `backend/src/TravelMate.Api/appsettings.json` kết nối `localhost` / `TravelMateDb` và xác thực Firebase ID token cho `Firebase:ProjectId = "travelmate-5e48c"`.
 - Để dùng tính năng thời tiết trực tuyến (`POST /api/weather/current`, `POST /api/weather/forecast`) và tải/xóa ảnh thật qua Cloudinary, cấu hình khóa bí mật trên backend qua **User Secrets** hoặc biến môi trường (không đưa vào Git hay APK Android):
 ```powershell
 dotnet user-secrets set "OpenWeather:ApiKey" "<your-openweather-api-key>" --project backend/src/TravelMate.Api
@@ -140,16 +140,19 @@ Hai chế độ độc lập: `-VerifyPlaces` không chứng minh SDK tạo tài
 ```powershell
 cd backend
 
-# Khôi phục dotnet-ef và áp dụng migration lên LocalDB
+# Thiết lập lần đầu: xác nhận localhost / TravelMateDb và sao lưu trước khi nạp.
+# Nếu máy mới chưa có TravelMateDb, tạo một database rỗng tên đó trên SQL Server cục bộ.
 dotnet tool restore
-dotnet tool run dotnet-ef database update --project src/TravelMate.Api
-# Nạp danh mục đã xác minh; mặc định không xóa dòng ngoài danh mục.
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-places.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-places.ps1 -InitializeOfficial -DryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-places.ps1 -InitializeOfficial
 
-# Chạy API ở môi trường Development (HTTP: http://localhost:5118, HTTPS: https://localhost:7257)
-dotnet run --project src/TravelMate.Api --launch-profile https
+# Dùng profile http cho Android Debug chạy trên máy ảo.
+dotnet run --project src/TravelMate.Api --launch-profile http
 ```
-- Mở **Swagger UI** tại: `http://localhost:5118/swagger/index.html` (hoặc `https://localhost:7257/swagger/index.html`).
+- `-InitializeOfficial` cập nhật schema cần thiết và nạp phần dữ liệu còn thiếu trong cùng một giao dịch. Lệnh dùng duy nhất `localhost` / `TravelMateDb`; không chép database Demo. Chế độ `-DryRun` kết nối đúng database đó nhưng hoàn tác toàn bộ giao dịch.
+- Bộ dữ liệu ban đầu gồm địa điểm và 157 đánh giá từ 12 tác giả có nhãn **minh họa**. Các tác giả chỉ là hồ sơ hiển thị trong SQL, không đăng nhập được. Đăng nhập và quyền Admin vẫn dùng tài khoản Firebase và hồ sơ SQL đã được cấp quyền.
+- Sau khi thiết lập, chỉ cần chạy profile **http** trong Visual Studio rồi **app (Debug)** trong Android Studio; không nhập lại dữ liệu khi khởi động. Lệnh nhập đánh giá mẫu chỉ áp dụng một lần để không khôi phục bài đã gỡ.
+- Mở **Swagger UI** tại `http://localhost:5118/swagger/index.html`. Profile **https** cũng có sẵn nếu cần.
 - OpenAPI spec JSON: `/swagger/v1/swagger.json`.
 - Để test cục bộ không có Firebase ID token thật (chỉ dùng trong Development trên loopback), có thể chạy tạm với `Firebase__ProjectId=""` và `Firebase__AllowDevAuth=true` rồi truyền header `X-Dev-Uid`.
 
