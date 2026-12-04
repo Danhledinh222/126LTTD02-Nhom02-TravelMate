@@ -7,7 +7,7 @@ import com.example.travelmate.data.repository.CatalogRepository
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import com.example.travelmate.ui.trip.TripHistoryActivity
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -19,12 +19,17 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
+import com.example.travelmate.core.util.TripDates
 import com.example.travelmate.data.repository.TripRepository
+import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.ui.trip.ManualTripActivity
+import com.example.travelmate.ui.trip.TripHistoryActivity
+import com.example.travelmate.ui.trip.TripSummaryActivity
 import com.example.travelmate.ui.trip.TripImages
 import com.example.travelmate.ui.trip.TripScreenRefresh
 
@@ -214,24 +219,8 @@ class ProfileFragment : Fragment() {
             })
         }
         val isSignedIn = TripRepository.from(requireContext()).isFirebaseSessionActive()
-        val pastTrips = dashboard.completed
-        ui.addGap(content,24)
-        val completedHeading = ui.row().apply {
-            addView(ui.text("Chuyến đi đã hoàn thành", 18f, true).apply {
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            })
-            addView(ui.text("Xem tất cả", 12f, true, ProfileUi.TEAL).apply {
-                minHeight = ui.dp(48)
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(-2, -2)
-                contentDescription = "Xem tất cả chuyến đi đã hoàn thành"
-                setOnClickListener { startActivity(TripHistoryActivity.intent(requireContext(), savedOnly = true)) }
-                isFocusable = true
-            })
-        }
-        content.addView(completedHeading)
-        ui.addGap(content, 8)
-        completedTrips(pastTrips)
+        ui.addGap(content, 24)
+        completedTrips(dashboard.completed)
         ui.addGap(content, 24)
         section("Gu du lịch của bạn", "Chỉnh sửa", R.id.profile_interests) {
             startActivity(ProfilePreferencesActivity.intent(requireContext(),"interests"))
@@ -247,8 +236,7 @@ class ProfileFragment : Fragment() {
                 background = ui.rounded(Color.WHITE, 18, 0xFFDFECEA.toInt())
                 val row = ui.row()
                 row.addView(ImageView(requireContext()).apply {
-                    val fallback = nextTrip.stops.firstOrNull { it.image != 0 }?.image ?: R.drawable.bg_place_placeholder
-                    TripImages.load(this, nextTrip.coverImageUrl, fallback, 250)
+                    TripImages.loadCover(this, nextTrip, 250)
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = ui.rounded(ProfileUi.PALE, 14)
                     clipToOutline = true
@@ -276,8 +264,8 @@ class ProfileFragment : Fragment() {
                 }
                 info.addView(badge)
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(ui.text("›", 22f, false, ProfileUi.MUTED).apply {
-                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(4) }
+                row.addView(ui.icon(R.drawable.ic_arrow_right, 18, ProfileUi.MUTED).apply {
+                    layoutParams = LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { marginStart = ui.dp(6); marginEnd = ui.dp(2) }
                 })
                 addView(row)
                 isFocusable = true
@@ -291,7 +279,7 @@ class ProfileFragment : Fragment() {
                 ui.addGap(this, 8)
                 addView(ui.text("Tự tạo lịch trình, chọn ngày đi và lưu chuyến đi của bạn.", 12f, color = ProfileUi.MUTED))
                 isFocusable = true
-                setOnClickListener { openList("trips") }
+                setOnClickListener { startActivity(ManualTripActivity.intent(requireContext())) }
             })
         }
         ui.addGap(content, 12)
@@ -322,7 +310,7 @@ class ProfileFragment : Fragment() {
             background = ui.rounded(ProfileUi.TEAL,20)
             addView(ui.row().apply {
                 addView(ui.text("Nhật ký TravelMate",16f,true,Color.WHITE).apply { layoutParams = LinearLayout.LayoutParams(0,-2,1f) })
-                addView(ui.text("${dashboard.reviews.size} đánh giá",11f,color=Color.WHITE).apply {
+                addView(ui.text("${dashboard.reviews.size} đánh giá riêng",11f,color=Color.WHITE).apply {
                     id = R.id.profile_review_count; layoutParams = LinearLayout.LayoutParams(-2,-2)
                     minHeight = ui.dp(48); gravity=Gravity.CENTER
                     setPadding(ui.dp(10),ui.dp(8),ui.dp(10),ui.dp(8)); background=ui.rounded(0x3377C9CC,20)
@@ -361,71 +349,78 @@ class ProfileFragment : Fragment() {
         })
         ui.addGap(content,4)
     }
-    private fun completedTrips(pastTrips: List<com.example.travelmate.domain.model.ManualTrip>) {
-        val content = content ?: return
-        content.addView(ui.row().apply {
-            id = R.id.profile_visited
-            addView(ui.card(16).apply {
-                layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = ui.dp(12) }
-                minimumHeight = ui.dp(152)
-                background = ui.rounded(0xFFFCEEE0.toInt(), 22)
-                isFocusable = true
-                contentDescription = "${pastTrips.size} chuyến đi hoàn thành"
-                addView(ui.icon(R.drawable.ic_paper_plane, 22, 0xFFFF6B5B.toInt()))
-                ui.addGap(this, 10)
-                addView(ui.text(pastTrips.size.toString().padStart(2, '0'), 32f, true, 0xFFFF6B5B.toInt()).apply {
-                    id = R.id.profile_completed_count
-                })
-                ui.addGap(this, 6)
-                addView(ui.text("chuyến đi\nhoàn thành", 12f, color = ProfileUi.MUTED))
-                setOnClickListener { startActivity(TripHistoryActivity.intent(requireContext(), savedOnly = true)) }
-            })
-            addView(ui.card(16).apply {
-                layoutParams = LinearLayout.LayoutParams(0, -1, 1.8f)
-                minimumHeight = ui.dp(152)
-                background = ui.rounded(Color.WHITE, 22, 0xFFDFECEA.toInt())
-                gravity = Gravity.CENTER_VERTICAL
-                isFocusable = true
-                setOnClickListener { startActivity(TripHistoryActivity.intent(requireContext(), savedOnly = true)) }
-
-                if (pastTrips.isEmpty()) {
-                    addView(ui.text("Chưa có chuyến đi hoàn thành", 14f, true))
-                    ui.addGap(this, 8)
-                    addView(ui.text("Các chuyến đi đã kết thúc sẽ xuất hiện tại đây.", 12f, color = ProfileUi.MUTED))
-                } else {
-                    pastTrips.take(4).forEachIndexed { index, trip ->
-                        if (index > 0) ui.addGap(this, 10)
-                        val tripRow = ui.row().apply {
-                            gravity = Gravity.CENTER_VERTICAL
-                            isFocusable = true
-                            contentDescription = "${trip.name}, xem tổng kết"
-                            setOnClickListener {
-                                startActivity(com.example.travelmate.ui.trip.TripSummaryActivity.intent(requireContext(), trip.id))
-                            }
-                        }
-                        tripRow.addView(View(requireContext()).apply {
-                            background = ui.rounded(ProfileUi.TEAL, 3)
-                            layoutParams = LinearLayout.LayoutParams(ui.dp(6), ui.dp(6)).apply {
-                                marginEnd = ui.dp(8)
-                            }
-                        })
-                        val tripInfo = ui.column().apply {
-                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                        }
-                        tripInfo.addView(ui.text(trip.name, 13.5f, true, ProfileUi.INK).apply {
-                            maxLines = 1
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                        })
-                        val dateRange = "${com.example.travelmate.core.util.TripDates.label(trip.startDate)} – ${com.example.travelmate.core.util.TripDates.label(trip.endDate)}"
-                        tripInfo.addView(ui.text(dateRange, 10.5f, false, ProfileUi.MUTED).apply {
-                            maxLines = 1
-                        })
-                        tripRow.addView(tripInfo)
-                        addView(tripRow)
-                    }
-                }
-            })
+    private fun completedTrips(pastTrips: List<ManualTrip>) {
+        val section = ui.column().apply { id = R.id.profile_visited }
+        content?.addView(section)
+        section.addView(ui.row().apply {
+            addView(ui.text(getString(R.string.profile_completed_title), 18f, true).apply {
+                ViewCompat.setAccessibilityHeading(this, true)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            ui.addGap(this, 8)
+            addView(ui.text(pastTrips.size.toString().padStart(2, '0'), 13f, true, ProfileUi.TEAL).apply {
+                id = R.id.profile_completed_count
+                contentDescription = getString(R.string.profile_completed_count_description, pastTrips.size)
+                background = ui.rounded(ProfileUi.MINT, 12)
+                setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4))
+            }, LinearLayout.LayoutParams(-2, -2))
         })
+        ui.addGap(section, 12)
+        if (pastTrips.isEmpty()) {
+            section.addView(ui.card().apply {
+                addView(ui.text(getString(R.string.profile_completed_empty_title), 15f, true))
+                ui.addGap(this, 4)
+                addView(ui.text(getString(R.string.profile_completed_empty_hint), 13f, color = ProfileUi.MUTED))
+            })
+        } else {
+            pastTrips.take(4).forEachIndexed { index, trip ->
+                if (index > 0) ui.addGap(section, 8)
+                section.addView(completedTripCard(trip))
+            }
+        }
+        ui.addGap(section, 8)
+        section.addView(ui.text(getString(R.string.see_all), 14f, true, ProfileUi.TEAL).apply {
+            minHeight = ui.dp(48)
+            gravity = Gravity.CENTER
+            background = RippleDrawable(requireContext().getColorStateList(R.color.ripple_light), ui.rounded(ProfileUi.MINT, 14), null)
+            contentDescription = getString(R.string.profile_completed_see_all)
+            isFocusable = true
+            setOnClickListener { startActivity(TripHistoryActivity.intent(requireContext(), savedOnly = true)) }
+        })
+    }
+
+    private fun completedTripCard(trip: ManualTrip): View = ui.row().apply {
+        background = RippleDrawable(context.getColorStateList(R.color.ripple_light), ui.rounded(Color.WHITE, 16, ProfileUi.BORDER), null)
+        setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+        minimumHeight = ui.dp(48)
+        if (!trip.coverImageUrl.isNullOrBlank() || trip.stops.any { !it.imageUrl.isNullOrBlank() }) {
+            addView(ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = ui.rounded(ProfileUi.PALE, 12)
+                clipToOutline = true
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                TripImages.loadCover(this, trip, 240)
+            }, LinearLayout.LayoutParams(ui.dp(52), ui.dp(58)))
+        } else {
+            addView(ui.iconBadge(R.drawable.ic_trip, size = 44))
+        }
+        ui.addGap(this, 12)
+        val end = trip.endedOn ?: trip.endDate
+        val dateLabel = if (trip.startDate == end) TripDates.label(end)
+            else "${TripDates.label(trip.startDate)} – ${TripDates.label(end)}"
+        addView(ui.column().apply {
+            addView(ui.text(trip.name, 16f, true))
+            if (trip.destinationName.isNotBlank() && trip.destinationName != trip.name) {
+                ui.addGap(this, 3)
+                addView(ui.text(trip.destinationName, 13f, color = ProfileUi.TEAL))
+            }
+            ui.addGap(this, 4)
+            addView(ui.text(dateLabel, 13f, color = ProfileUi.MUTED))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        ui.addGap(this, 6)
+        addView(ui.icon(R.drawable.ic_arrow_right, 16))
+        isFocusable = true
+        contentDescription = getString(R.string.profile_completed_open_summary, trip.name)
+        setOnClickListener { startActivity(TripSummaryActivity.intent(requireContext(), trip.id)) }
     }
     private fun interests() {
         val content = content ?: return
@@ -471,7 +466,7 @@ class ProfileFragment : Fragment() {
         val catalog = CatalogRepository.from(requireContext())
         val previews = dashboard.savedCatalogIds.asSequence().mapNotNull { id -> catalog.cachedPlace(id)?.takeIf { it.id == id } }
             .map { Triple(it.name, it.imageUrl, R.drawable.bg_place_placeholder) }
-            .plus(dashboard.saved.asSequence().map { Triple(it.title, null, it.image) })
+            .plus(dashboard.saved.asSequence().map { Triple(it.title, it.imageUrl, it.image) })
             .take(3).toList()
         content.addView(ui.card(14).apply {
             if (previews.isNotEmpty()) {
@@ -531,11 +526,7 @@ class ProfileFragment : Fragment() {
     /** Đi đến các tab ngang cấp trong MainActivity hoặc mở bằng intent trực tiếp. */
     private fun openTab(destination: Int, fallback: Class<*>) {
         if (requireActivity() is MainActivity) {
-            val nav = findNavController()
-            if (nav.currentDestination?.id == destination) return
-            if (destination != R.id.homeFragment || !nav.popBackStack(R.id.homeFragment, false)) {
-                nav.navigate(destination)
-            }
+            TabNav.navigateMainTab(findNavController(), destination)
         } else {
             TabNav.openTab(requireActivity(), fallback)
         }

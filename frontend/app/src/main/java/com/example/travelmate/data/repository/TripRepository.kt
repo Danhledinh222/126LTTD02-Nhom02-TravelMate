@@ -89,8 +89,11 @@ class TripRepository internal constructor(
         val upcoming: List<ManualTrip>,
         val past: List<ManualTrip>,
         val planning: List<ManualTrip>,
-        val saved: List<TravelPlace>
-    )
+        val saved: List<TravelPlace>,
+        val savedCatalogIds: List<String> = emptyList()
+    ) {
+        val totalSavedCount: Int get() = saved.size + savedCatalogIds.size
+    }
 
     data class TripDetailSnapshot(
         val trip: ManualTrip,
@@ -198,16 +201,18 @@ class TripRepository internal constructor(
     fun dashboard(today: String): Dashboard {
         val trips = allTrips()
         val upcoming = trips.filterNot { TripLifecycle.isPast(it, today) }
+        val destinations = DestinationRepository.from(appContext)
         return Dashboard(
             trips = trips,
             upcoming = upcoming,
             past = trips.filter { TripLifecycle.isPast(it, today) },
             planning = upcoming.filter(TripData::isPlanning),
-            saved = DestinationRepository.from(appContext).saved()
+            saved = destinations.saved(),
+            savedCatalogIds = destinations.savedCatalogIds()
         )
     }
 
-    // ─── Ghi đồng bộ (chỉ áp dụng cho Khách / Demo; phiên Firebase dùng *Async) ────────────
+    // ─── Ghi đồng bộ (chỉ áp dụng cho Demo debug; phiên Firebase dùng *Async) ────────────
 
     fun saveTrip(trip: ManualTrip): Boolean {
         if (!isScopeCurrent() || isFirebaseSessionActive()) return false

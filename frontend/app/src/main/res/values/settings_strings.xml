@@ -12,10 +12,8 @@
     <string name="settings_notifications">Thông báo</string>
     <string name="settings_notifications_description">Lời nhắc và cập nhật chuyến đi</string>
     <string name="settings_language">Ngôn ngữ</string>
-    <string name="settings_language_description">Ngôn ngữ hiển thị</string>
+    <string name="settings_language_description">Hiện chỉ hỗ trợ Tiếng Việt</string>
     <string name="settings_vietnamese">Tiếng Việt</string>
-    <string name="settings_english">English</string>
-    <string name="settings_language_note">TravelMate hiện chỉ có giao diện tiếng Việt. Tiếng Anh chưa được hỗ trợ; lựa chọn này không thay đổi ngôn ngữ ứng dụng.</string>
     <string name="settings_support_section">Hỗ trợ</string>
     <string name="settings_help">Trợ giúp &amp; hỗ trợ</string>
     <string name="settings_help_description">Hướng dẫn sử dụng và giải đáp</string>
@@ -25,7 +23,8 @@
     <string name="settings_stay">Ở lại</string>
     <string name="settings_close">Đóng</string>
     <string name="settings_footer">TravelMate · Du lịch theo cách của bạn</string>
-    <string name="settings_guest_email">Chưa đăng nhập</string>
+    <string name="settings_demo_environment">TravelMate · Môi trường minh họa\nCác đánh giá nạp sẵn và tên tác giả là hư cấu, không phải phản hồi của khách đã đến địa điểm.</string>
+    <string name="settings_environment_unknown">TravelMate · Chưa xác định được môi trường. Bản minh họa có đánh giá nạp sẵn với tác giả hư cấu.</string>
     <string name="settings_avatar">Ảnh đại diện</string>
     <string name="settings_change_avatar">Thay đổi ảnh đại diện</string>
     <string name="settings_editor_description">Hoàn thiện hồ sơ của bạn.</string>
@@ -33,7 +32,6 @@
     <string name="settings_email_label">Email</string>
     <string name="settings_location_label">Nơi sinh sống</string>
     <string name="settings_email_readonly">Email là địa chỉ đăng nhập và không thể thay đổi tại đây.</string>
-    <string name="settings_email_guest">Đăng nhập để liên kết địa chỉ email với hồ sơ.</string>
     <string name="settings_save_profile">Lưu thay đổi</string>
     <string name="settings_saving_profile">Đang lưu…</string>
     <string name="settings_blank_name">Vui lòng nhập họ và tên.</string>
@@ -69,8 +67,12 @@
     <string name="settings_help_map">Khám phá địa điểm trên bản đồ</string>
     <string name="settings_help_manage">Quản lý chuyến đi của bạn</string>
     <string name="settings_help_security">Bảo mật và khôi phục tài khoản</string>
-    <string name="settings_guide_trips">Mở mục Chuyến đi để xem và tạo lịch trình cho chuyến đi của bạn. Ứng dụng lưu trữ trên thiết bị, chưa hỗ trợ đồng bộ với máy chủ hoặc đặt dịch vụ trực tiếp.</string>
-    <string name="settings_guide_map">Từ Khám phá, mở bản đồ hoặc chọn một địa điểm để xem thông tin chi tiết. Ứng dụng mở bản đồ ngoài và không cung cấp dẫn đường trực tiếp trong ứng dụng.</string>
-    <string name="settings_guide_manage">Mở mục Chuyến đi và hồ sơ để xem các danh sách hiện có. Các thông tin được lưu trữ trên thiết bị này, chưa hỗ trợ đồng bộ giữa nhiều thiết bị hoặc đặt dịch vụ trực tiếp.</string>
-    <string name="settings_guide_security">Tài khoản được lưu trữ cục bộ trên thiết bị. Khi cần khôi phục mật khẩu, bạn có thể thực hiện trực tiếp trên màn hình đăng nhập; ứng dụng không gửi email xác nhận và chưa hỗ trợ đồng bộ máy chủ.</string>
+    <string name="settings_guide_trips">Mở mục Chuyến đi để tự lập lịch trình theo ngày hoặc dùng trình gợi ý AI. Chuyến đi của tài khoản đã đăng nhập được đồng bộ tự động giữa các thiết bị.</string>
+    <string name="settings_guide_map">Mở bản đồ tương tác để xem địa điểm theo khu vực, theo dõi thời tiết và mở chỉ đường đến từng điểm dừng.</string>
+    <string name="settings_guide_manage">Theo dõi chuyến đi sắp tới, đang lên kế hoạch, đã hoàn thành, nhật ký và ngân sách trực tiếp trong mục Chuyến đi và Hồ sơ.</string>
+    <string name="settings_guide_security">Hồ sơ và chuyến đi của bạn được đồng bộ an toàn theo tài khoản đã đăng nhập. Bạn có thể cập nhật thông tin cá nhân trong cài đặt hoặc khôi phục mật khẩu qua email tại màn hình đăng nhập.</string>
+    <string name="settings_guide_action_create_trip">Tạo chuyến đi ngay</string>
+    <string name="settings_guide_action_open_explore">Mở mục Khám phá</string>
+    <string name="settings_guide_action_open_trips">Mở mục Chuyến đi</string>
+    <string name="settings_guide_action_open_account">Mở thông tin cá nhân</string>
 </resources>
