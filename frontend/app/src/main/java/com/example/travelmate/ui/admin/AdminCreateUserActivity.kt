@@ -1,6 +1,6 @@
 package com.example.travelmate.ui.admin
 
-import android.graphics.Color
+import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -8,15 +8,15 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.RadioGroup
 import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatCheckBox
 import androidx.appcompat.widget.AppCompatEditText
-import androidx.appcompat.widget.AppCompatRadioButton
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
@@ -31,10 +31,16 @@ import com.example.travelmate.data.remote.AdminRejectedException
 import com.example.travelmate.data.remote.CreatedAdminAccount
 import com.example.travelmate.data.remote.NewAdminAccount
 import com.example.travelmate.data.remote.NewAdminAccountResult
+import com.example.travelmate.ui.admin.AdminWidgets.AMBER_INK
+import com.example.travelmate.ui.admin.AdminWidgets.DANGER_INK
 import com.example.travelmate.ui.admin.AdminWidgets.INK
 import com.example.travelmate.ui.admin.AdminWidgets.MUTED
+import com.example.travelmate.ui.admin.AdminWidgets.TEAL
 import com.example.travelmate.ui.admin.AdminWidgets.card
+import com.example.travelmate.ui.admin.AdminWidgets.divider
 import com.example.travelmate.ui.admin.AdminWidgets.dp
+import com.example.travelmate.ui.admin.AdminWidgets.monogramAvatar
+import com.example.travelmate.ui.admin.AdminWidgets.pillBadge
 import com.example.travelmate.ui.admin.AdminWidgets.row
 import com.example.travelmate.ui.admin.AdminWidgets.text
 import kotlinx.coroutines.Job
@@ -74,29 +80,59 @@ class AdminCreateUserActivity : VerifiedAdminActivity() {
 
     override fun renderOverview(overview: AdminOverview) {
         content.removeAllViews()
-        content.addView(card().apply {
-            addView(text(getString(R.string.admin_create_user_notice), 14f, MUTED))
+
+        content.addView(adminRecordIntro(
+            getString(R.string.admin_create_user_entry_title),
+            getString(R.string.admin_create_user_notice)
+        ))
+        val credentialsCard = adminSection(title = getString(R.string.admin_create_user_account_section_title), paddingDp = 16)
+        val email = credentialsCard.field(
+            R.id.et_admin_create_email,
+            R.string.admin_create_user_email_label,
+            R.string.admin_create_user_email_hint,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        )
+        val name = credentialsCard.field(
+            R.id.et_admin_create_name,
+            R.string.admin_create_user_name_label,
+            R.string.admin_create_user_name_hint,
+            InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        )
+        val password = credentialsCard.field(
+            R.id.et_admin_create_password,
+            R.string.admin_create_user_password_label,
+            R.string.admin_create_user_password_hint,
+            InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        credentialsCard.addView(text(getString(R.string.admin_create_user_password_rules), 12f, MUTED).apply {
+            setPadding(0, dp(6), 0, 0)
         })
-        val fields = card()
-        val email = fields.field(R.id.et_admin_create_email, R.string.admin_create_user_email_label,
-            R.string.admin_create_user_email_hint, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-        val name = fields.field(R.id.et_admin_create_name, R.string.admin_create_user_name_label,
-            R.string.admin_create_user_name_hint, InputType.TYPE_TEXT_FLAG_CAP_WORDS)
-        val password = fields.field(R.id.et_admin_create_password, R.string.admin_create_user_password_label,
-            R.string.admin_create_user_password_hint, InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        fields.addView(text(getString(R.string.admin_create_user_role_label), bold = true).apply {
-            setPadding(0, dp(16), 0, 0)
+        content.addView(credentialsCard)
+
+        val roleCard = adminSection(
+            title = getString(R.string.admin_create_user_role_section_title),
+            description = getString(R.string.admin_create_user_role_section_desc),
+            icon = R.drawable.ic_admin_shield
+        )
+        roleCard.addView(text(getString(R.string.admin_create_user_role_label), 12.5f, MUTED, bold = true).apply {
+            setPadding(0, dp(2), 0, dp(8))
         })
         val roles = RadioGroup(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(roleOption(R.id.rb_admin_create_role_user, R.string.admin_create_user_role_user))
-            addView(roleOption(R.id.rb_admin_create_role_admin, R.string.admin_create_user_role_admin))
+            addView(adminRadioCard(R.id.rb_admin_create_role_user, getString(R.string.admin_create_user_role_user)))
+            addView(adminRadioCard(R.id.rb_admin_create_role_admin, getString(R.string.admin_create_user_role_admin)))
             check(R.id.rb_admin_create_role_user)
         }
-        val warning = text(getString(R.string.admin_create_user_role_admin_warning), 14f, INK).apply {
+        val warning = adminCalloutText(
+            message = getString(R.string.admin_create_user_role_admin_warning),
+            iconRes = R.drawable.ic_admin_info,
+            textColor = AMBER_INK,
+            iconTint = AMBER_INK
+        ).apply {
             visibility = View.GONE
             setBackgroundResource(R.drawable.bg_admin_alert_peach)
             setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
         }
         roles.setOnCheckedChangeListener { _, id ->
             warning.visibility = if (id == R.id.rb_admin_create_role_admin) View.VISIBLE else View.GONE
@@ -104,37 +140,55 @@ class AdminCreateUserActivity : VerifiedAdminActivity() {
         val attested = AppCompatCheckBox(this).apply {
             id = R.id.cb_admin_create_email_verified
             setText(R.string.admin_create_user_attestation_label)
+            textSize = 13f
+            setTextColor(INK)
+            typeface = runCatching { ResourcesCompat.getFont(this@AdminCreateUserActivity, R.font.inter_regular) }.getOrNull()
+            buttonTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(TEAL, MUTED)
+            )
+            setBackgroundResource(R.drawable.bg_admin_info_panel)
+            setPadding(dp(10), dp(10), dp(12), dp(10))
             minHeight = dp(48)
         }
         email.doAfterTextChanged { attested.isChecked = false }
-        fields.addView(roles)
-        fields.addView(warning)
-        fields.addView(attested)
-        content.addView(fields)
+        roleCard.addView(roles)
+        roleCard.addView(warning)
+        roleCard.addView(divider(topDp = 12, bottomDp = 12))
+        roleCard.addView(attested, LinearLayout.LayoutParams(-1, -2))
+        content.addView(roleCard)
 
-        val status = text("", 14f, INK).apply {
+        val status = adminCalloutText(
+            message = "",
+            iconRes = R.drawable.ic_admin_info,
+            textColor = DANGER_INK,
+            iconTint = DANGER_INK,
+            semibold = true
+        ).apply {
             id = R.id.tv_admin_create_error
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             visibility = View.GONE
+            setBackgroundResource(R.drawable.bg_admin_danger_panel)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         }
-        val pending = row().apply {
+        val pending = card(paddingDp = 14).apply {
             id = R.id.layout_admin_create_pending
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            addView(ProgressBar(this@AdminCreateUserActivity).apply {
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
-            addView(text(getString(R.string.admin_create_user_pending), 14f, MUTED))
+            addView(row().apply {
+                addView(adminProgressIndicator())
+                addView(text(getString(R.string.admin_create_user_pending), 14f, TEAL, semibold = true))
+            })
         }
-        val submit = AppCompatButton(this).apply {
-            id = R.id.btn_admin_create_submit
-            setText(R.string.admin_create_user_submit)
-            isAllCaps = false
-            minHeight = dp(48)
-            setTextColor(Color.WHITE)
-            setBackgroundResource(R.drawable.bg_admin_button_primary)
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-            setOnClickListener { submit() }
+        val submit = adminActionButton(
+            label = R.string.admin_create_user_submit,
+            id = R.id.btn_admin_create_submit,
+            tone = AdminButtonTone.PRIMARY
+        ) {
+            submit()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(16) }
         }
         content.addView(status)
         content.addView(pending)
@@ -144,32 +198,24 @@ class AdminCreateUserActivity : VerifiedAdminActivity() {
     }
 
     private fun LinearLayout.field(id: Int, @StringRes label: Int, @StringRes hint: Int, input: Int): AppCompatEditText {
-        addView(text(getString(label), bold = true).apply {
+        addView(text(getString(label), 12.5f, MUTED, bold = true).apply {
             labelFor = id
-            setPadding(0, dp(8), 0, dp(4))
+            setPadding(0, dp(8), 0, dp(6))
         })
         return AppCompatEditText(this@AdminCreateUserActivity).apply {
             this.id = id
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or input
+            adminInputAppearance(this)
             imeOptions = if (input == InputType.TYPE_TEXT_VARIATION_PASSWORD) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             }
             setHint(hint)
-            minHeight = dp(48)
-            setBackgroundResource(R.drawable.bg_admin_input_field)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
             isSaveEnabled = false
             isSaveFromParentEnabled = false
             this@field.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-    }
-
-    private fun roleOption(id: Int, @StringRes label: Int) = AppCompatRadioButton(this).apply {
-        this.id = id
-        setText(label)
-        minHeight = dp(48)
     }
 
     private fun submit() {
@@ -278,28 +324,63 @@ class AdminCreateUserActivity : VerifiedAdminActivity() {
         form?.clear()
         form = null
         content.removeAllViews()
-        content.addView(card().apply {
+        val isAdmin = result.role == AdminAccountRole.ADMIN
+        val role = if (isAdmin) R.string.admin_create_user_role_admin else R.string.admin_create_user_role_user
+
+        content.addView(card(paddingDp = 18).apply {
             id = R.id.layout_admin_create_result
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            addView(text(getString(R.string.admin_create_user_success_title), 18f, bold = true).apply {
-                setPadding(0, 0, 0, dp(8))
+
+            addView(row().apply {
+                addView(
+                    monogramAvatar(result.name.ifBlank { result.email }, sizeDp = 50),
+                    LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginEnd = dp(12) }
+                )
+                addView(LinearLayout(this@AdminCreateUserActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    addView(text(getString(R.string.admin_create_user_success_title), 17.5f, INK, bold = true))
+                    addView(text(getString(R.string.admin_create_user_result_desc), 12.5f, MUTED).apply {
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                })
             })
-            addView(text(getString(R.string.admin_create_user_result_uid, result.uid)).apply {
-                id = R.id.tv_admin_created_uid
-            })
-            addView(text(getString(R.string.admin_create_user_result_email, result.email)).apply {
-                id = R.id.tv_admin_created_email
-            })
-            addView(text(getString(R.string.admin_create_user_result_name, result.name)).apply {
-                id = R.id.tv_admin_created_name
-            })
-            val role = if (result.role == AdminAccountRole.ADMIN) R.string.admin_create_user_role_admin else R.string.admin_create_user_role_user
-            addView(text(getString(R.string.admin_create_user_result_role, getString(role))).apply {
-                id = R.id.tv_admin_created_role
+
+            addView(
+                pillBadge(
+                    label = getString(role),
+                    textColor = if (isAdmin) AMBER_INK else TEAL,
+                    backgroundRes = if (isAdmin) R.drawable.bg_admin_badge_amber else R.drawable.bg_admin_badge_soft,
+                    dotColor = if (isAdmin) 0xFFD9820B.toInt() else 0xFF148573.toInt()
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }
+                }
+            )
+
+            addView(divider(topDp = 14, bottomDp = 12))
+
+            addView(LinearLayout(this@AdminCreateUserActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_admin_info_panel)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+
+                addView(resultMetaLine(R.drawable.ic_admin_key, getString(R.string.admin_create_user_result_uid, result.uid), R.id.tv_admin_created_uid))
+                addView(resultMetaLine(R.drawable.ic_admin_mail, getString(R.string.admin_create_user_result_email, result.email), R.id.tv_admin_created_email).apply {
+                    setPadding(0, dp(8), 0, 0)
+                })
+                addView(resultMetaLine(R.drawable.ic_person, getString(R.string.admin_create_user_result_name, result.name), R.id.tv_admin_created_name).apply {
+                    setPadding(0, dp(8), 0, 0)
+                })
+                addView(resultMetaLine(R.drawable.ic_admin_shield, getString(R.string.admin_create_user_result_role, getString(role)), R.id.tv_admin_created_role).apply {
+                    setPadding(0, dp(8), 0, 0)
+                })
             })
         })
         findViewById<View>(R.id.scroll_admin_create_user).scrollTo(0, 0)
     }
+
+    private fun resultMetaLine(@DrawableRes iconRes: Int, label: String, textViewId: Int) =
+        adminMetaLine(iconRes, label, id = textViewId, textColor = INK)
 
     override fun clearSensitiveViews() {
         if (awaitingServer) outcomeUnknown = true
