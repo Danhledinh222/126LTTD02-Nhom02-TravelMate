@@ -47,6 +47,10 @@ public sealed class Place
     public double Longitude { get; set; }
     public required string SourceUrl { get; set; }
     public DateOnly VerifiedOn { get; set; }
+    internal const int SuggestedVisitTimeMaxLength = 120;
+    internal const int SuggestedDurationMaxLength = 80;
+    public string? SuggestedVisitTime { get; set; }
+    public string? SuggestedDuration { get; set; }
     public string? ImageUrl { get; set; }
     public string? ImageSourceUrl { get; set; }
     public string? ImageCredit { get; set; }

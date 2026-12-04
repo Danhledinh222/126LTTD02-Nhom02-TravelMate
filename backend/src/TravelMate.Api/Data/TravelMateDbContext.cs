@@ -182,6 +182,8 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(p => p.Longitude).IsRequired();
             entity.Property(p => p.SourceUrl).HasMaxLength(500).IsRequired();
             entity.Property(p => p.VerifiedOn).IsRequired();
+            entity.Property(p => p.SuggestedVisitTime).HasMaxLength(Place.SuggestedVisitTimeMaxLength);
+            entity.Property(p => p.SuggestedDuration).HasMaxLength(Place.SuggestedDurationMaxLength);
             entity.Property(p => p.ImageUrl).HasMaxLength(500);
             entity.Property(p => p.ImageSourceUrl).HasMaxLength(500);
             entity.Property(p => p.ImageCredit).HasMaxLength(300);
