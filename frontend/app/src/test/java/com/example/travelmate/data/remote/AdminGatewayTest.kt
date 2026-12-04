@@ -16,6 +16,7 @@ import org.json.JSONObject
 class AdminGatewayTest {
     private companion object {
         const val UID = "uid-admin"
+        const val PLACE_IMAGE_URL = "https://res.cloudinary.com/test-cloud/image/upload/v1/travelmate/places/uid-admin/hoan_kiem.jpg"
         const val BODY = """{"userCount":5,"lockedUserCount":1,"placeCount":2,"categories":[{"code":"beach","count":2},{"code":"food","count":0}]}"""
     }
 
@@ -126,8 +127,7 @@ class AdminGatewayTest {
     @Test fun requiresMatchingNonAnonymousFirebaseIdentityAndNonblankToken() = runBlocking {
         val f = Fixture()
         for (uid in listOf("", " UID ", "uid-other")) failure<AdminSessionException> { f.gateway.overview(uid) }
-        for (identity in listOf(FirebaseSession.Identity.SignedOut, FirebaseSession.Identity.Guest,
-            FirebaseSession.Identity.Demo("Demo"))) {
+        for (identity in listOf(FirebaseSession.Identity.SignedOut, FirebaseSession.Identity.Demo("Demo"))) {
             f.session.switchTo(identity)
             failure<AdminSessionException> { f.gateway.overview(UID) }
         }
@@ -143,7 +143,33 @@ class AdminGatewayTest {
             f.auth.token = { token }
             failure<AdminSessionException> { f.gateway.overview(UID) }
         }
+        assertEquals(listOf(false, false, false), f.auth.refreshes)
         assertTrue(f.sentTokens.isEmpty())
+    }
+
+    @Test fun tokenFetchFailureIsSanitizedButCancellationIsPreserved() = runBlocking {
+        val f = Fixture()
+        f.auth.token = { throw IOException("private token detail") }
+        val error = failure<AdminSessionException> { f.gateway.overview(UID) }
+        assertTrue(generateSequence<Throwable>(error) { it.cause }.none {
+            it.message.orEmpty().contains("private token detail")
+        })
+        assertTrue(f.sentTokens.isEmpty())
+
+        f.auth.token = { throw CancellationException("cancel token fetch") }
+        failure<CancellationException> { f.gateway.overview(UID) }
+        assertTrue(f.sentTokens.isEmpty())
+    }
+
+    @Test fun unauthorizedGetWithoutFreshTokenDoesNotReplay() = runBlocking {
+        for (missingToken in listOf(null, "", " ")) {
+            val f = Fixture()
+            f.response = TravelMateApiClient.ApiResponse(401, "private server detail")
+            f.auth.token = { forceRefresh -> if (forceRefresh) missingToken else "initial" }
+            assertEquals(401, failure<AdminRejectedException> { f.gateway.overview(UID) }.statusCode)
+            assertEquals(listOf(false, true), f.auth.refreshes)
+            assertEquals(listOf("initial"), f.sentTokens)
+        }
     }
 
     @Test fun sessionChangeDuringTokenFetchPreventsHttpRequest() = runBlocking {
@@ -401,6 +427,69 @@ class AdminGatewayTest {
         assertFalse(notFound.message.orEmpty().contains("internal-id"))
     }
 
+    @Test fun importedPlaceKeepsPartialAttributionDuringOrdinaryEdit() = runBlocking {
+        val importedBody = JSONObject(placeBody()).apply {
+            put("category", "city")
+            put("categoryName", "Thành phố")
+            put("imageCredit", JSONObject.NULL)
+        }
+        val f = Fixture().apply {
+            expectedUrl = "https://api.example.org/api/admin/places/hoan_kiem"
+            response = TravelMateApiClient.ApiResponse(200, importedBody.toString())
+        }
+        val imported = f.gateway.getPlace(f.identity, "hoan_kiem")
+        assertEquals("city", imported.category)
+        assertEquals("Thành phố", imported.categoryName)
+        assertFalse(imported.isHomeFeatured)
+        assertNull(imported.imageCredit)
+        assertEquals("https://upload.wikimedia.org/wikipedia/commons/hoan_kiem.jpg", imported.imageUrl)
+        assertEquals("https://commons.wikimedia.org/wiki/File:Hoan_Kiem.jpg", imported.imageSourceUrl)
+        assertEquals("CC BY-SA 4.0", imported.imageLicense)
+
+        f.expectedMethod = "PUT"
+        f.response = TravelMateApiClient.ApiResponse(200,
+            importedBody.put("version", "v2").put("name", "Tên đã sửa").toString())
+        val updated = f.gateway.updatePlace(f.identity, imported.id, imported.version,
+            sampleDraft().copy(name = "Tên đã sửa", category = imported.category, imageUrl = imported.imageUrl,
+                imageSourceUrl = imported.imageSourceUrl, imageCredit = imported.imageCredit, imageLicense = imported.imageLicense),
+            existingPlace = imported)
+        assertEquals("v2", updated.version)
+        assertEquals("Tên đã sửa", updated.name)
+        assertNull(updated.imageCredit)
+        val sent = JSONObject(f.capturedBody!!)
+        assertEquals("Tên đã sửa", sent.getString("name"))
+        assertEquals(imported.imageUrl, sent.getString("imageUrl"))
+        assertEquals(imported.imageSourceUrl, sent.getString("imageSourceUrl"))
+        assertEquals(imported.imageLicense, sent.getString("imageLicense"))
+        assertFalse(sent.has("imageCredit"))
+        assertEquals(1, f.catalogInvalidations.get())
+    }
+
+    @Test fun createPlaceAcceptsDynamicCategoryAndUploadedPhotoWithoutAttribution() = runBlocking {
+        val f = Fixture().apply {
+            expectedMethod = "POST"
+            expectedUrl = "https://api.example.org/api/admin/places"
+            response = TravelMateApiClient.ApiResponse(201, JSONObject(placeBody()).apply {
+                put("category", "city")
+                put("imageUrl", PLACE_IMAGE_URL)
+                remove("imageSourceUrl")
+                remove("imageCredit")
+                remove("imageLicense")
+            }.toString())
+        }
+        val created = f.gateway.createPlace(f.identity, sampleDraft().copy(category = "city",
+            imageSourceUrl = null, imageCredit = null, imageLicense = null))
+        assertEquals("city", created.category)
+        assertEquals(PLACE_IMAGE_URL, created.imageUrl)
+        val sent = JSONObject(f.capturedBody!!)
+        assertEquals("city", sent.getString("category"))
+        assertEquals(PLACE_IMAGE_URL, sent.getString("imageUrl"))
+        assertFalse(sent.has("imageSourceUrl"))
+        assertFalse(sent.has("imageCredit"))
+        assertFalse(sent.has("imageLicense"))
+        assertEquals(1, f.catalogInvalidations.get())
+    }
+
     @Test fun createPlaceSendsOptionalIdAndInvalidatesCatalogOn201() = runBlocking {
         val f = Fixture().apply {
             expectedMethod = "POST"
@@ -477,10 +566,13 @@ class AdminGatewayTest {
             "$validPlace trailing",
             validPlace.replace("\"category\"", "category"),
             validPlace.replace("\"isHidden\":true", "\"isHidden\":true,\"isHidden\":false"),
-            JSONObject(validPlace).put("category", "other").toString(),
+            JSONObject(validPlace).put("category", "Bad category").toString(),
             JSONObject(validPlace).put("id", "..").toString(),
             JSONObject(validPlace).put("countryCode", "VNM").toString(),
-            JSONObject(validPlace).put("imageCredit", JSONObject.NULL).toString(),
+            JSONObject(validPlace).put("imageUrl", JSONObject.NULL).toString(),
+            JSONObject(validPlace).put("imageCredit", 1).toString(),
+            JSONObject(validPlace).apply { remove("isHomeFeatured") }.toString(),
+            JSONObject(validPlace).put("isHomeFeatured", "false").toString(),
             validPlace.replace(""""latitude":21.0289""", """"latitude":"21.0289""""),
             validPlace.replace(""""latitude":21.0289,"longitude":105.8525""", """"latitude":0.0,"longitude":0.0"""),
             validPlace.replace(""""latitude":21.0289""", """"latitude":91.0"""),
@@ -696,7 +788,7 @@ class AdminGatewayTest {
         }
     }
 
-    @Test fun draftValidationEnforcesCoordinatesHttpsDatesAndAllOrNoneImages() {
+    @Test fun draftValidationEnforcesCoordinatesHttpsDatesAndCompleteAttributionWhenSupplied() {
         val validNoImage = AdminPlaceDraft.validate(
             id = "",
             name = " Hồ Hoàn Kiếm ",
@@ -732,7 +824,7 @@ class AdminGatewayTest {
             longitudeRaw = "105.8525",
             sourceUrl = "https://vi.wikipedia.org/wiki/Ho_Hoan_Kiem",
             verifiedOn = "2026-04-01",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/hoan_kiem.jpg",
+            imageUrl = PLACE_IMAGE_URL,
             imageSourceUrl = "https://commons.wikimedia.org/wiki/File:Hoan_Kiem.jpg",
             imageCredit = "Wikimedia Contributor",
             imageLicense = "CC BY-SA 4.0"
@@ -767,7 +859,7 @@ class AdminGatewayTest {
         assertInvalid(AdminPlaceValidationError.INVALID_ID, id = "Bad ID")
         assertInvalid(AdminPlaceValidationError.INVALID_NAME, name = " ")
         assertInvalid(AdminPlaceValidationError.INVALID_DESCRIPTION, description = "")
-        assertInvalid(AdminPlaceValidationError.INVALID_CATEGORY, category = "city")
+        assertInvalid(AdminPlaceValidationError.INVALID_CATEGORY, category = "bad category")
         assertInvalid(AdminPlaceValidationError.INVALID_REGION_ID, regionId = "Ha Noi")
         assertInvalid(AdminPlaceValidationError.INVALID_REGION_NAME, regionName = "")
         assertInvalid(AdminPlaceValidationError.INVALID_COUNTRY_CODE, countryCode = "VNM")
@@ -781,6 +873,15 @@ class AdminGatewayTest {
         assertInvalid(AdminPlaceValidationError.INVALID_VERIFIED_ON, verifiedOn = "9999-12-31")
         assertInvalid(
             AdminPlaceValidationError.INCOMPLETE_IMAGE_ATTRIBUTION,
+            imageUrl = PLACE_IMAGE_URL,
+            imageCredit = "Author"
+        )
+        assertInvalid(
+            AdminPlaceValidationError.INCOMPLETE_IMAGE_ATTRIBUTION,
+            imageCredit = "Author"
+        )
+        assertInvalid(
+            AdminPlaceValidationError.INVALID_IMAGE_URL,
             imageUrl = "https://upload.wikimedia.org/wikipedia/commons/hoan_kiem.jpg"
         )
         assertInvalid(
@@ -804,7 +905,7 @@ class AdminGatewayTest {
         longitude = 105.8525,
         sourceUrl = "https://vi.wikipedia.org/wiki/Ho_Hoan_Kiem",
         verifiedOn = "2026-04-01",
-        imageUrl = if (withImage) "https://upload.wikimedia.org/wikipedia/commons/hoan_kiem.jpg" else null,
+        imageUrl = if (withImage) PLACE_IMAGE_URL else null,
         imageSourceUrl = if (withImage) "https://commons.wikimedia.org/wiki/File:Hoan_Kiem.jpg" else null,
         imageCredit = if (withImage) "Wikimedia Contributor" else null,
         imageLicense = if (withImage) "CC BY-SA 4.0" else null
@@ -813,7 +914,7 @@ class AdminGatewayTest {
     private fun placeBody(
         isHidden: Boolean = true,
         version: String = "2026-11-30T08:00:00.0000000Z"
-    ) = """{"id":"hoan_kiem","name":"Hồ Hoàn Kiếm","description":"Biểu tượng lịch sử trung tâm Hà Nội.","category":"culture","regionId":"ha_noi","regionName":"Hà Nội","countryCode":"VN","latitude":21.0289,"longitude":105.8525,"sourceUrl":"https://vi.wikipedia.org/wiki/Ho_Hoan_Kiem","verifiedOn":"2026-04-01","imageUrl":"https://upload.wikimedia.org/wikipedia/commons/hoan_kiem.jpg","imageSourceUrl":"https://commons.wikimedia.org/wiki/File:Hoan_Kiem.jpg","imageCredit":"Wikimedia Contributor","imageLicense":"CC BY-SA 4.0","isHidden":$isHidden,"version":"$version"}"""
+    ) = """{"id":"hoan_kiem","name":"Hồ Hoàn Kiếm","description":"Biểu tượng lịch sử trung tâm Hà Nội.","category":"culture","regionId":"ha_noi","regionName":"Hà Nội","countryCode":"VN","latitude":21.0289,"longitude":105.8525,"sourceUrl":"https://vi.wikipedia.org/wiki/Ho_Hoan_Kiem","verifiedOn":"2026-04-01","imageUrl":"https://upload.wikimedia.org/wikipedia/commons/hoan_kiem.jpg","imageSourceUrl":"https://commons.wikimedia.org/wiki/File:Hoan_Kiem.jpg","imageCredit":"Wikimedia Contributor","imageLicense":"CC BY-SA 4.0","isHidden":$isHidden,"isHomeFeatured":false,"version":"$version"}"""
 
     private fun placePageBody(
         hasMore: Boolean = false,

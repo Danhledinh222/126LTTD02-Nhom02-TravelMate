@@ -118,92 +118,152 @@ public sealed class AdminOverviewApiIntegrationTests : AuthenticatedApiTestBase
     }
 
     [Fact]
-    public async Task Overview_ReturnsExactContractWithCanonicalFourCategoriesIncludingZeroesAndRealSqlCounts()
+    public async Task Overview_ReturnsExactContractWithZeroes_ThenCountsNonDeletedUsersActivePlacesAndDynamicCategories()
     {
         const string adminUid = "StatsAdmin";
-        await SeedUsersAsync(User(adminUid, role: "admin", isLocked: false));
+        await SeedUsersAsync(User(adminUid, role: "admin"));
 
-        // Empty catalog: still returns all 4 canonical categories with count 0
-        using (var emptyRes = await SendEmptyAsync(HttpMethod.Get, Endpoint, adminUid))
-        {
-            Assert.Equal(HttpStatusCode.OK, emptyRes.StatusCode);
-            Assert.True(emptyRes.Headers.CacheControl?.NoStore);
+        // The empty catalog includes named canonical categories, not just nonzero groups.
+        var empty = await ReadOverviewAsync(adminUid);
+        Assert.Equal((1, 0, 0, 4, 0, 0),
+            (empty.UserCount, empty.LockedUserCount, empty.PlaceCount, empty.CategoryCount, empty.ReviewCount, empty.ReportedReviewCount));
+        Assert.Equal(CanonicalCategories(0, 0, 0, 0), empty.Categories);
+        Assert.All(empty.AccountGrowth.DailyNewUsers, count => Assert.Equal(0, count));
 
-            var rawJson = await emptyRes.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(rawJson);
-            var root = doc.RootElement;
-
-            var topKeys = root.EnumerateObject().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
-            Assert.Equal(["categories", "lockedUserCount", "placeCount", "userCount"], topKeys);
-
-            Assert.Equal(1, root.GetProperty("userCount").GetInt32());
-            Assert.Equal(0, root.GetProperty("lockedUserCount").GetInt32());
-            Assert.Equal(0, root.GetProperty("placeCount").GetInt32());
-
-            var categories = root.GetProperty("categories").EnumerateArray().ToList();
-            Assert.Equal(4, categories.Count);
-            Assert.Equal(
-                [("beach", 0), ("nature", 0), ("food", 0), ("culture", 0)],
-                categories.Select(c =>
-                {
-                    var itemKeys = c.EnumerateObject().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
-                    Assert.Equal(["code", "count"], itemKeys);
-                    return (c.GetProperty("code").GetString()!, c.GetProperty("count").GetInt32());
-                }).ToArray());
-        }
-
-        // Seed additional users (including locked regular + locked admin) and partial categories (beach & culture remain 0)
+        var deletedUser = User("DeletedUser");
+        deletedUser.DeletedAt = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var deletedLockedUser = User("DeletedLockedUser", isLocked: true);
+        deletedLockedUser.DeletedAt = deletedUser.DeletedAt;
         await SeedUsersAsync(
-            User("UserUnlocked1", role: "user", isLocked: false),
-            User("UserLocked1", role: "user", isLocked: true),
-            User("AdminLocked1", role: "admin", isLocked: true));
+            User("UserUnlocked1"),
+            User("UserLocked1", isLocked: true),
+            User("AdminLocked1", role: "admin", isLocked: true),
+            deletedUser, deletedLockedUser);
 
+        using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            // Names deliberately sort in the opposite order to their codes. Hidden, empty
+            // categories still belong in this administrative overview.
+            db.PlaceCategories.AddRange(
+                new PlaceCategory { Code = "adventure", Name = "Phiêu lưu", NormalizedName = "phieu luu", Version = Guid.NewGuid() },
+                new PlaceCategory { Code = "museum", Name = "Bảo tàng", NormalizedName = "bao tang", IsHidden = true, Version = Guid.NewGuid() });
+            await db.SaveChangesAsync();
+        }
+        var hiddenBeach = SamplePlace("hidden_beach", "Bãi biển ẩn", "beach", "da_nang", "Đà Nẵng");
+        hiddenBeach.IsHidden = true;
         await SeedPlacesAsync(
             SamplePlace("dn_hai_van", "Đèo Hải Vân", "nature", "da_nang", "Đà Nẵng"),
             SamplePlace("db_pha_din", "Đèo Pha Đin", "nature", "dien_bien", "Điện Biên"),
-            SamplePlace("dn_cho_han", "Chợ Hàn", "food", "da_nang", "Đà Nẵng"));
+            SamplePlace("dn_cho_han", "Chợ Hàn", "food", "da_nang", "Đà Nẵng"),
+            SamplePlace("adventure_park", "Công viên phiêu lưu", "adventure", "da_nang", "Đà Nẵng"),
+            hiddenBeach);
 
-        using (var partialRes = await SendEmptyAsync(HttpMethod.Get, Endpoint, adminUid))
-        {
-            Assert.Equal(HttpStatusCode.OK, partialRes.StatusCode);
-            var overview = await partialRes.Content.ReadFromJsonAsync<AdminOverviewResponse>();
-            Assert.NotNull(overview);
-            Assert.Equal(4, overview!.UserCount);
-            Assert.Equal(2, overview.LockedUserCount);
-            Assert.Equal(3, overview.PlaceCount);
-            Assert.Equal(
-                [
-                    new AdminCategoryCountResponse("beach", 0),
-                    new AdminCategoryCountResponse("nature", 2),
-                    new AdminCategoryCountResponse("food", 1),
-                    new AdminCategoryCountResponse("culture", 0)
-                ],
-                overview.Categories);
-        }
+        var partial = await ReadOverviewAsync(adminUid);
+        Assert.Equal((4, 2, 4, 6, 0, 0),
+            (partial.UserCount, partial.LockedUserCount, partial.PlaceCount, partial.CategoryCount, partial.ReviewCount, partial.ReportedReviewCount));
+        Assert.Equal(CanonicalCategories(0, 2, 1, 0).Concat(
+        [
+            new AdminCategoryCountResponse("museum", 0) { Name = "Bảo tàng" },
+            new AdminCategoryCountResponse("adventure", 1) { Name = "Phiêu lưu" }
+        ]), partial.Categories);
 
-        // Add beach and culture places -> counts update dynamically
+        // Live changes must not be cached; the hidden beach must still be excluded.
         await SeedPlacesAsync(
             SamplePlace("dn_my_khe", "Bãi biển Mỹ Khê", "beach", "da_nang", "Đà Nẵng"),
             SamplePlace("hn_van_mieu", "Văn Miếu", "culture", "ha_noi", "Hà Nội"),
             SamplePlace("dn_ngu_hanh_son", "Ngũ Hành Sơn", "culture", "da_nang", "Đà Nẵng"));
+        var full = await ReadOverviewAsync(adminUid);
+        Assert.Equal((4, 2, 7, 6), (full.UserCount, full.LockedUserCount, full.PlaceCount, full.CategoryCount));
+        Assert.Equal(CanonicalCategories(1, 2, 1, 2).Concat(
+        [
+            new AdminCategoryCountResponse("museum", 0) { Name = "Bảo tàng" },
+            new AdminCategoryCountResponse("adventure", 1) { Name = "Phiêu lưu" }
+        ]), full.Categories);
+    }
 
-        using (var fullRes = await SendEmptyAsync(HttpMethod.Get, Endpoint, adminUid))
+    [Fact]
+    public async Task Overview_ReviewCountsMatchModerationQueue_ExcludeRemovedBlockedOwnersAndHiddenPlaces()
+    {
+        const string adminUid = "ReviewStatsAdmin", authorUid = "ReviewAuthor";
+        var deleted = User("DeletedAuthor");
+        deleted.DeletedAt = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await SeedUsersAsync(User(adminUid, role: "admin"), User(authorUid), User("LockedAuthor", isLocked: true), deleted);
+        var places = Enumerable.Range(1, 5)
+            .Select(i => SamplePlace($"review_place_{i}", $"Địa điểm {i}", "culture", "ha_noi", "Hà Nội")).ToArray();
+        places[4].IsHidden = true;
+        await SeedPlacesAsync(places);
+
+        using (var scope = CreateScope())
         {
-            Assert.Equal(HttpStatusCode.OK, fullRes.StatusCode);
-            var overview = await fullRes.Content.ReadFromJsonAsync<AdminOverviewResponse>();
-            Assert.NotNull(overview);
-            Assert.Equal(4, overview!.UserCount);
-            Assert.Equal(2, overview.LockedUserCount);
-            Assert.Equal(6, overview.PlaceCount);
-            Assert.Equal(
-                [
-                    new AdminCategoryCountResponse("beach", 1),
-                    new AdminCategoryCountResponse("nature", 2),
-                    new AdminCategoryCountResponse("food", 1),
-                    new AdminCategoryCountResponse("culture", 2)
-                ],
-                overview.Categories);
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            db.PlaceReviews.AddRange(
+                Review(places[0].Id, authorUid, ReviewStatus.Valid),
+                Review(places[1].Id, authorUid, ReviewStatus.Reported),
+                Review(places[2].Id, authorUid, ReviewStatus.Hidden),
+                Review(places[3].Id, authorUid, ReviewStatus.Removed),
+                Review(places[4].Id, authorUid, ReviewStatus.Reported),
+                Review(places[0].Id, "LockedAuthor", ReviewStatus.Reported),
+                Review(places[0].Id, "DeletedAuthor", ReviewStatus.Reported));
+            await db.SaveChangesAsync();
         }
+
+        var overview = await ReadOverviewAsync(adminUid);
+        Assert.Equal((3, 1), (overview.ReviewCount, overview.ReportedReviewCount));
+        Assert.Equal(4, overview.PlaceCount);
+
+        // A hidden review is in the moderation total; removing it drops that total immediately.
+        using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            var hiddenReview = await db.PlaceReviews.SingleAsync(r => r.PlaceId == places[2].Id && r.OwnerUid == authorUid);
+            hiddenReview.Status = ReviewStatus.Removed;
+            await db.SaveChangesAsync();
+        }
+        await UpdateUserAsync("LockedAuthor", u => u.IsLocked = false);
+        var updated = await ReadOverviewAsync(adminUid);
+        Assert.Equal((3, 2), (updated.ReviewCount, updated.ReportedReviewCount));
+    }
+
+    [Fact]
+    public async Task Overview_AccountGrowthUsesUtcMonthAndDayBoundaries_IncludesLockedButNotDeletedOrFutureUsers()
+    {
+        const string adminUid = "GrowthAdmin";
+        var now = DateTime.UtcNow;
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var previousMonth = User("PreviousMonth");
+        previousMonth.CreatedAt = monthStart.AddTicks(-1);
+        var firstInstant = User("FirstInstant");
+        firstInstant.CreatedAt = monthStart;
+        var locked = User("LockedGrowth", isLocked: true);
+        locked.CreatedAt = monthStart;
+        var previousDay = User("PreviousDayGrowth");
+        previousDay.CreatedAt = now.Date.AddTicks(-1);
+        var today = User("TodayGrowth");
+        today.CreatedAt = now.Date;
+        var later = User("LaterGrowth");
+        later.CreatedAt = now.AddMinutes(10);
+        var nextMonth = User("NextMonthGrowth");
+        nextMonth.CreatedAt = monthStart.AddMonths(1);
+        var future = User("FutureGrowth");
+        future.CreatedAt = now.AddYears(1);
+        var deleted = User("DeletedGrowth", isLocked: true);
+        deleted.CreatedAt = monthStart;
+        deleted.DeletedAt = now;
+        // These explicit UTC conversions catch local-date grouping around midnight.
+        var beforeUtcMonth = User("OffsetBeforeMonth");
+        beforeUtcMonth.CreatedAt = new DateTimeOffset(monthStart.Year, monthStart.Month, 1, 1, 0, 0, TimeSpan.FromHours(7)).UtcDateTime;
+        var insideUtcMonth = User("OffsetInsideMonth");
+        insideUtcMonth.CreatedAt = new DateTimeOffset(monthStart.AddDays(-1).Year, monthStart.AddDays(-1).Month,
+            monthStart.AddDays(-1).Day, 23, 30, 0, TimeSpan.FromHours(-2)).UtcDateTime;
+
+        await SeedUsersAsync(User(adminUid, role: "admin"), previousMonth, firstInstant, locked, previousDay, today,
+            later, nextMonth, future, deleted, beforeUtcMonth, insideUtcMonth);
+        var overview = await ReadOverviewAsync(adminUid);
+        Assert.Equal(11, overview.UserCount);
+        Assert.Equal(1, overview.LockedUserCount);
+        // ReadOverviewAsync verifies every daily bucket against these persisted UTC instants,
+        // accepting only clock samples within the GET itself if it crosses midnight/month-end.
     }
 
     [Fact]
@@ -248,6 +308,94 @@ public sealed class AdminOverviewApiIntegrationTests : AuthenticatedApiTestBase
         Assert.True((await authService.AuthorizeAsync(validAdmin, AdminRequirement.PolicyName)).Succeeded);
     }
 
+    private async Task<AdminOverviewResponse> ReadOverviewAsync(string adminUid)
+    {
+        AppUser[] users;
+        PlaceReview[] reviews;
+        using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            users = await db.Users.AsNoTracking().ToArrayAsync();
+            reviews = await db.PlaceReviews.AsNoTracking().ToArrayAsync();
+        }
+
+        var before = DateTime.UtcNow;
+        using var response = await SendEmptyAsync(HttpMethod.Get, Endpoint, adminUid);
+        var after = DateTime.UtcNow;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var json = await response.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        Assert.Equal(
+            ["accountGrowth", "categories", "categoryCount", "lockedUserCount", "placeCount", "reportedReviewCount", "reviewCount", "userCount"],
+            root.EnumerateObject().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+        foreach (var category in root.GetProperty("categories").EnumerateArray())
+        {
+            Assert.Equal(["code", "count", "name"],
+                category.EnumerateObject().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+            Assert.False(string.IsNullOrWhiteSpace(category.GetProperty("name").GetString()));
+        }
+        Assert.Equal(["dailyNewUsers", "month"], root.GetProperty("accountGrowth").EnumerateObject()
+            .Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+
+        // This aggregate endpoint must never return account identifiers, profile details or review bodies/reasons.
+        foreach (var user in users)
+        {
+            Assert.DoesNotContain(user.Uid, json);
+            Assert.DoesNotContain(user.Email, json);
+            Assert.DoesNotContain(user.Name, json);
+        }
+        foreach (var review in reviews)
+        {
+            Assert.DoesNotContain(review.Text, json);
+            if (review.ReportReason is not null) Assert.DoesNotContain(review.ReportReason, json);
+        }
+
+        var overview = root.Deserialize<AdminOverviewResponse>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.NotNull(overview);
+        AssertAccountGrowth(overview!.AccountGrowth, users, before, after);
+        return overview;
+    }
+
+    private static void AssertAccountGrowth(AdminAccountGrowthResponse growth, AppUser[] users, DateTime before, DateTime after)
+    {
+        // Production samples UtcNow once during this GET. Check every bucket against an
+        // exact possible sample, rather than assuming the clock cannot cross UTC midnight.
+        var possibleInstants = new List<DateTime> { before, after };
+        possibleInstants.AddRange(users.Select(u => DateTime.SpecifyKind(u.CreatedAt, DateTimeKind.Utc))
+            .Where(createdAt => createdAt >= before && createdAt <= after));
+        for (var midnight = before.Date.AddDays(1); midnight <= after; midnight = midnight.AddDays(1))
+            possibleInstants.Add(midnight);
+
+        Assert.Contains(possibleInstants, instant =>
+        {
+            var start = new DateTime(instant.Year, instant.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var expected = Enumerable.Range(1, instant.Day).Select(day => users.Count(u => u.DeletedAt is null
+                && u.CreatedAt >= start && u.CreatedAt <= instant && u.CreatedAt.Day == day)).ToArray();
+            return growth.Month == DateOnly.FromDateTime(start) && growth.DailyNewUsers.SequenceEqual(expected);
+        });
+    }
+
+    private static AdminCategoryCountResponse[] CanonicalCategories(int beach, int nature, int food, int culture) =>
+    [
+        new("beach", beach) { Name = "Biển" },
+        new("nature", nature) { Name = "Thiên nhiên" },
+        new("food", food) { Name = "Ẩm thực" },
+        new("culture", culture) { Name = "Văn hóa" }
+    ];
+
+    private static PlaceReview Review(string placeId, string ownerUid, ReviewStatus status) => new()
+    {
+        PlaceId = placeId,
+        OwnerUid = ownerUid,
+        Stars = 4,
+        Text = $"Review body must not leak: {placeId}/{ownerUid}",
+        Status = status,
+        ReportReason = status == ReviewStatus.Reported ? $"Private report reason: {placeId}/{ownerUid}" : null,
+        UpdatedAt = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+    };
+
     private async Task SeedUsersAsync(params AppUser[] users)
     {
         using var scope = CreateScope();
@@ -280,7 +428,10 @@ public sealed class AdminOverviewApiIntegrationTests : AuthenticatedApiTestBase
         Email = $"{uid}@travelmate.test",
         Name = uid,
         Role = role,
-        IsLocked = isLocked
+        IsLocked = isLocked,
+        // Stable historical defaults keep unrelated count/auth fixtures out of live growth buckets.
+        CreatedAt = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        UpdatedAt = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
     };
 
     private static Place SamplePlace(string id, string name, string category, string regionId, string regionName) => new()

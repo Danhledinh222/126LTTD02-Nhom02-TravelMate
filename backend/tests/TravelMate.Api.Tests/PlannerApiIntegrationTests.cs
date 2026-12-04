@@ -14,9 +14,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
+using TravelMate.Api.Common;
 using TravelMate.Api.Data;
 using TravelMate.Api.Entities;
 using TravelMate.Api.Services;
+using TravelMate.Api.Services.Interfaces;
+using TravelMate.Api.Tests.Fakes;
 
 namespace TravelMate.Api.Tests;
 
@@ -29,7 +32,7 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
     private const string SecondPlaceId = "dn-cho-han";
     private const string ForeignPlaceId = "db-dien-bien-phu";
     private const string IneligiblePlaceId = "dn-unverified-temple";
-    private const string ValidStops = """{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"}]}""";
+    private const string ValidStops = """{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""";
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly ConcurrentQueue<OutboundRequest> _requests = new();
@@ -61,10 +64,21 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
             builder.UseSetting("Firebase:ProjectId", "your-firebase-project-id");
             builder.UseSetting("Firebase:AllowDevAuth", "true");
             builder.UseSetting("Gemini:Model", model);
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            builder.ConfigureAppConfiguration((_, config) =>
             {
-                ["Gemini:ApiKey"] = key
-            }));
+                // Do not inherit developer user-secrets, environment credentials or ADC-related settings.
+                config.Sources.Clear();
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:TravelMate"] = "Server=(localdb)\\MSSQLLocalDB;Database=UnusedTestDb;Trusted_Connection=True",
+                    ["Firebase:ProjectId"] = "your-firebase-project-id",
+                    ["Firebase:AllowDevAuth"] = "true",
+                    ["Gemini:ApiKey"] = key,
+                    ["Gemini:Model"] = model,
+                    ["Cloudinary:CloudName"] = "demo",
+                    ["Cloudinary:FolderPrefix"] = "travelmate"
+                });
+            });
             builder.ConfigureLogging(logging => logging.AddProvider(_logs));
             builder.ConfigureServices(services =>
             {
@@ -72,6 +86,10 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
                 services.RemoveAll<DbContextOptions<TravelMateDbContext>>();
                 services.RemoveAll<TravelMateDbContext>();
                 services.AddDbContext<TravelMateDbContext>(options => options.UseSqlite(_connection));
+                services.RemoveAll<ICloudinaryService>();
+                services.AddSingleton<ICloudinaryService>(new FakeCloudinaryService());
+                services.RemoveAll<IFirebaseUserProvisioner>();
+                services.AddSingleton<IFirebaseUserProvisioner>(new NoFirebaseProvisioning());
 
                 if (deadline is { } timeout)
                 {
@@ -101,8 +119,11 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
         });
     }
 
-    [Fact]
-    public async Task PlaceHiddenDuringGeneration_IsNotReturnedFromAnEarlierSnapshot()
+    [Theory]
+    [InlineData("hidden")]
+    [InlineData("unverified")]
+    [InlineData("invalid-source")]
+    public async Task PlaceBecomesIneligibleDuringGeneration_FallsBackToRemainingCurrentInventory(string change)
     {
         await StartAsync();
         _reply = async token =>
@@ -110,13 +131,74 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
             using var scope = _factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
             var place = await db.Places.SingleAsync(p => p.Id == FirstPlaceId, token);
-            place.IsHidden = true;
+            if (change == "hidden") place.IsHidden = true;
+            else if (change == "unverified") place.VerifiedOn = DateOnly.MinValue;
+            else place.SourceUrl = "https://localhost/not-public";
             await db.SaveChangesAsync(token);
             return GeminiStops(ValidStops);
         };
 
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput(["beach"]));
+        using var plan = await AssertPlanAsync(response, "catalog", 2);
+        var stop = Assert.Single(plan.RootElement.GetProperty("stops").EnumerateArray());
+        Assert.Equal(SecondPlaceId, stop.GetProperty("place").GetProperty("id").GetString());
+        Assert.Equal(0, stop.GetProperty("day").GetInt32());
+        Assert.Equal("09:00", stop.GetProperty("time").GetString());
+        Assert.Single(_requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AllEligiblePlacesHiddenDuringProviderCall_Returns422EvenOnProviderFailure(bool providerFails)
+    {
+        await StartAsync();
+        _reply = async token =>
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            await db.Places.Where(p => p.RegionId == "da-nang" && p.VerifiedOn > DateOnly.MinValue)
+                .ExecuteUpdateAsync(update => update.SetProperty(p => p.IsHidden, true), token);
+            return providerFails ? JsonResponse(HttpStatusCode.ServiceUnavailable, "private-upstream-error") : GeminiStops(ValidStops);
+        };
+
+        using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Single(_requests);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("private-upstream-error", body);
+        Assert.DoesNotContain(FakeGeminiKey, body);
+        using var problem = JsonDocument.Parse(body);
+        Assert.False(problem.RootElement.TryGetProperty("stops", out _));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProviderCall_RefreshesCurrentCatalogFieldsForGeminiAndFallback(bool providerFails)
+    {
+        await StartAsync();
+        _reply = async token =>
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            var place = await db.Places.SingleAsync(p => p.Id == FirstPlaceId, token);
+            place.Name = "Updated catalog name";
+            place.Description = "Updated by the catalog during generation";
+            place.SourceUrl = "https://catalog.example/current-source";
+            place.Latitude = 15.1234;
+            await db.SaveChangesAsync(token);
+            return providerFails ? JsonResponse(HttpStatusCode.InternalServerError, "private-upstream-error") : GeminiStops(ValidStops);
+        };
+
+        using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput());
+        using var plan = await AssertPlanAsync(response, providerFails ? "catalog" : "gemini", 2);
+        var place = plan.RootElement.GetProperty("stops").EnumerateArray()
+            .Single(stop => stop.GetProperty("place").GetProperty("id").GetString() == FirstPlaceId).GetProperty("place");
+        Assert.Equal("Updated catalog name", place.GetProperty("name").GetString());
+        Assert.Equal("Updated by the catalog during generation", place.GetProperty("description").GetString());
+        Assert.Equal("https://catalog.example/current-source", place.GetProperty("sourceUrl").GetString());
+        Assert.Equal(15.1234, place.GetProperty("latitude").GetDouble());
         Assert.Single(_requests);
     }
 
@@ -124,23 +206,33 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
     public async Task AnonymousGenerate_ReturnsFullVerifiedCatalogPlaces_WithoutPersistingADraft()
     {
         await StartAsync();
-        _reply = _ => Task.FromResult(GeminiStops("""
-            {"stops":[
-                {"day":0,"time":"09:00","placeId":"dn-my-khe"},
-                {"day":1,"time":"14:30","placeId":"dn-cho-han"}
-            ]}
-            """));
+        using (var fixtureScope = _factory.Services.CreateScope())
+        {
+            var fixtureDb = fixtureScope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            var place = await fixtureDb.Places.SingleAsync(p => p.Id == FirstPlaceId);
+            place.SuggestedVisitTime = "Morning";
+            place.SuggestedDuration = "One hour";
+            fixtureDb.PlaceReferenceBudgets.Add(new PlaceReferenceBudget
+            {
+                PlaceId = FirstPlaceId, MinVndPerPerson = 100_000, MaxVndPerPerson = 200_000, Includes = "Editorial allowance"
+            });
+            await fixtureDb.SaveChangesAsync();
+        }
+        _reply = _ => Task.FromResult(GeminiStops(ValidStops));
 
         using var firstCatalogPlace = JsonDocument.Parse(await _client.GetStringAsync($"/api/places/{FirstPlaceId}"));
         using var secondCatalogPlace = JsonDocument.Parse(await _client.GetStringAsync($"/api/places/{SecondPlaceId}"));
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput(["beach", "food", "culture"]));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var plan = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("stops", Assert.Single(plan.RootElement.EnumerateObject()).Name);
+        using var plan = await AssertPlanAsync(response, "gemini", 2);
         var stops = plan.RootElement.GetProperty("stops").EnumerateArray().ToArray();
         Assert.Equal(2, stops.Length);
         AssertCatalogStop(stops[0], 0, "09:00", FirstPlaceId, firstCatalogPlace.RootElement);
         AssertCatalogStop(stops[1], 1, "14:30", SecondPlaceId, secondCatalogPlace.RootElement);
+        Assert.Equal("Morning", firstCatalogPlace.RootElement.GetProperty("suggestedVisitTime").GetString());
+        Assert.True(firstCatalogPlace.RootElement.TryGetProperty("referenceBudget", out _));
+        Assert.False(stops[0].GetProperty("place").TryGetProperty("suggestedVisitTime", out _));
+        Assert.False(stops[0].GetProperty("place").TryGetProperty("suggestedDuration", out _));
+        Assert.False(stops[0].GetProperty("place").TryGetProperty("referenceBudget", out _));
 
         var outbound = Assert.Single(_requests);
         Assert.Equal(HttpMethod.Post, outbound.Method);
@@ -198,7 +290,7 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
             request.Headers.Add(name, value);
 
         using var response = await _client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var plan = await AssertPlanAsync(response, "gemini", 2);
 
         var outbound = Assert.Single(_requests);
         var responseBody = await response.Content.ReadAsStringAsync();
@@ -220,8 +312,9 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
     public async Task Generate_AcceptsInclusiveLimitsAndAllInterestCodes(int days, int people, long budget, string pace)
     {
         await StartAsync();
-        _reply = _ => Task.FromResult(GeminiStops(
-            $$"""{"stops":[{"day":{{days - 1}},"time":"23:59","placeId":"dn-my-khe"}]}"""));
+        _reply = _ => Task.FromResult(days == 1
+            ? GeminiStops("""{"stops":[{"day":0,"time":"23:59","placeId":"dn-my-khe"}]}""")
+            : JsonResponse(HttpStatusCode.ServiceUnavailable, "synthetic provider unavailable"));
 
         using var response = await _client.PostAsJsonAsync(Endpoint, new
         {
@@ -229,12 +322,105 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
             interests = new[] { "beach", "nature", "food", "culture" }
         });
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var plan = await AssertPlanAsync(response, days == 1 ? "gemini" : "catalog", days);
+        Assert.Single(_requests); // Thirty days alone does not bypass Gemini when only two candidates exist.
+        var stops = plan.RootElement.GetProperty("stops").EnumerateArray().ToArray();
+        if (days == 1)
+        {
+            var stop = Assert.Single(stops);
+            Assert.Equal(0, stop.GetProperty("day").GetInt32());
+            Assert.Equal("23:59", stop.GetProperty("time").GetString());
+        }
+        else
+        {
+            Assert.Equal(new[] { 0, 29 }, stops.Select(stop => stop.GetProperty("day").GetInt32()));
+            Assert.All(stops, stop => Assert.Equal("09:00", stop.GetProperty("time").GetString()));
+            Assert.Equal(Enumerable.Range(1, 28), plan.RootElement.GetProperty("openDays").EnumerateArray().Select(day => day.GetInt32()));
+        }
+    }
+
+    [Fact]
+    public async Task Generate_ValidGeminiProposalOnDay29_PreservesLastDayAndExactOpenDays()
+    {
+        await StartAsync();
+        _reply = _ => Task.FromResult(GeminiStops("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"},{"day":29,"time":"23:59","placeId":"dn-cho-han"}]}"""));
+        var input = JsonSerializer.SerializeToNode(ValidInput())!.AsObject();
+        input["days"] = 30;
+
+        using var response = await _client.PostAsJsonAsync(Endpoint, input);
+        using var plan = await AssertPlanAsync(response, "gemini", 30);
+        var stops = plan.RootElement.GetProperty("stops").EnumerateArray().ToArray();
+        Assert.Equal(new[] { 0, 29 }, stops.Select(stop => stop.GetProperty("day").GetInt32()));
+        Assert.Equal(new[] { "09:00", "23:59" }, stops.Select(stop => stop.GetProperty("time").GetString()));
+        Assert.Equal(new[] { FirstPlaceId, SecondPlaceId },
+            stops.Select(stop => stop.GetProperty("place").GetProperty("id").GetString()));
+        Assert.Equal(Enumerable.Range(1, 28), plan.RootElement.GetProperty("openDays").EnumerateArray().Select(day => day.GetInt32()));
         Assert.Single(_requests);
-        using var plan = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var stop = Assert.Single(plan.RootElement.GetProperty("stops").EnumerateArray());
-        Assert.Equal(days - 1, stop.GetProperty("day").GetInt32());
-        Assert.Equal("23:59", stop.GetProperty("time").GetString());
+    }
+
+    [Theory]
+    [InlineData("relaxed", 1)]
+    [InlineData("balanced", 2)]
+    [InlineData("active", 3)]
+    public async Task CatalogFallback_RespectsPaceWithSufficientInventory(string pace, int stopsPerDay)
+    {
+        await StartAsync();
+        using (var fixtureScope = _factory.Services.CreateScope())
+        {
+            var fixtureDb = fixtureScope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            fixtureDb.Places.AddRange(Enumerable.Range(0, 6)
+                .Select(i => CatalogPlace($"dn-pace-{i:00}", $"Pace catalog place {i}", i % 2 == 0 ? "nature" : "culture")));
+            await fixtureDb.SaveChangesAsync();
+        }
+        _reply = _ => Task.FromResult(JsonResponse(HttpStatusCode.ServiceUnavailable, "private-provider-error"));
+        var input = JsonSerializer.SerializeToNode(ValidInput())!.AsObject();
+        input["pace"] = pace;
+
+        using var response = await _client.PostAsJsonAsync(Endpoint, input);
+        using var plan = await AssertPlanAsync(response, "catalog", 2);
+        var stops = plan.RootElement.GetProperty("stops").EnumerateArray().ToArray();
+        Assert.Equal(2 * stopsPerDay, stops.Length);
+        string[] expectedTimes = stopsPerDay switch
+        {
+            1 => ["09:00"],
+            2 => ["09:00", "14:00"],
+            _ => ["09:00", "13:00", "16:00"]
+        };
+        foreach (var day in Enumerable.Range(0, 2))
+            Assert.Equal(expectedTimes, stops.Where(stop => stop.GetProperty("day").GetInt32() == day)
+                .Select(stop => stop.GetProperty("time").GetString()));
+        Assert.Single(_requests);
+        AssertNoLogsContaining(FakeGeminiKey, "private-provider-error");
+    }
+
+    [Theory]
+    [InlineData(429)]
+    [InlineData(500)]
+    public async Task NonProviderServiceFailure_PropagatesInsteadOfReturningCatalogFallback(int status)
+    {
+        await StartAsync();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+        var failure = new AppServiceException(status, "Non-provider failure", "Synthetic failure outside the fallback contract.");
+        var planner = new PlannerService(db, new FailingPlannerProvider(failure));
+        var input = new TravelMate.Api.DTOs.Planner.GeneratePlanRequest
+        {
+            RegionId = "da-nang", Days = 2, People = 2, Budget = 3_500_000L, Pace = "balanced",
+            Interests = ["beach", "food"]
+        };
+
+        var exception = await Assert.ThrowsAsync<AppServiceException>(() => planner.GenerateAsync(input, CancellationToken.None));
+        Assert.Same(failure, exception);
+        Assert.Empty(_requests);
+        Assert.False(await db.Trips.AnyAsync());
+        Assert.False(await db.TripStops.AnyAsync());
+        Assert.False(await db.TripExpenses.AnyAsync());
+    }
+
+    private sealed class FailingPlannerProvider(AppServiceException failure) : IGeminiClient
+    {
+        public Task<IReadOnlyList<GeminiStop>> GenerateAsync(PlannerPreferences preferences,
+            IReadOnlyList<PlannerCandidate> candidates, CancellationToken cancellationToken) => throw failure;
     }
 
     [Theory]
@@ -285,31 +471,91 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
     public async Task Generate_KnownRegionWithoutEligibleCandidates_Returns422WithoutCallingGemini()
     {
         await StartAsync();
-        // The requested region only has an unverified culture place; a verified one exists in another region.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            await db.Places.Where(p => p.RegionId == "da-nang")
+                .ExecuteUpdateAsync(update => update.SetProperty(p => p.VerifiedOn, DateOnly.MinValue));
+        }
+        // The region is known and active, but only another region has verified inventory.
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput(["culture"]));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Empty(_requests);
     }
 
+    [Fact]
+    public async Task Generate_EntirelyHiddenRegion_Returns400WithoutCallingGemini()
+    {
+        await StartAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            await db.Places.Where(p => p.RegionId == "da-nang")
+                .ExecuteUpdateAsync(update => update.SetProperty(p => p.IsHidden, true));
+        }
+
+        using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput());
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public async Task Generate_InterestsRankRatherThanExcludeOtherCategories()
+    {
+        await StartAsync(key: "");
+        using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput(["beach"]));
+        using var plan = await AssertPlanAsync(response, "catalog", 2);
+        Assert.Equal(new[] { FirstPlaceId, SecondPlaceId }, plan.RootElement.GetProperty("stops").EnumerateArray()
+            .Select(stop => stop.GetProperty("place").GetProperty("id").GetString()));
+        Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public async Task Generate_MoreThan24RequiredDaysAndCandidates_BypassesGemini()
+    {
+        await StartAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            db.Places.AddRange(Enumerable.Range(0, 23)
+                .Select(i => CatalogPlace($"dn-extra-{i:00}", $"Extra catalog place {i}", i % 2 == 0 ? "nature" : "culture")));
+            await db.SaveChangesAsync();
+        }
+        var input = JsonSerializer.SerializeToNode(ValidInput())!.AsObject();
+        input["days"] = 30;
+
+        using var response = await _client.PostAsJsonAsync(Endpoint, input);
+        using var plan = await AssertPlanAsync(response, "catalog", 30);
+        var stops = plan.RootElement.GetProperty("stops").EnumerateArray().ToArray();
+        Assert.Equal(25, stops.Length);
+        Assert.Equal(0, stops[0].GetProperty("day").GetInt32());
+        Assert.Equal(29, stops[^1].GetProperty("day").GetInt32());
+        Assert.Equal(5, plan.RootElement.GetProperty("openDays").GetArrayLength());
+        Assert.Empty(_requests);
+    }
+
     [Theory]
-    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"invented-id"}]}""")]
-    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"db-dien-bien-phu"}]}""")]
-    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-unverified-temple"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"invented-id"},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"db-dien-bien-phu"},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-unverified-temple"},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""")]
     [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"},{"day":1,"time":"11:00","placeId":"dn-my-khe"}]}""")]
-    [InlineData("""{"stops":[{"day":-1,"time":"09:00","placeId":"dn-my-khe"}]}""")]
-    [InlineData("""{"stops":[{"day":2,"time":"09:00","placeId":"dn-my-khe"}]}""")]
-    [InlineData("""{"stops":[{"day":0,"time":"24:00","placeId":"dn-my-khe"}]}""")]
-    [InlineData("""{"stops":[{"day":0,"time":"09:60","placeId":"dn-my-khe"}]}""")]
-    [InlineData("""{"stops":[{"day":0,"time":"9:00","placeId":"dn-my-khe"}]}""")]
-    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe","place":{"name":"fake provider place"}}]}""")]
-    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"},{"day":0,"time":"12:00","placeId":"invented-id"}]}""")]
-    public async Task Generate_InvalidProviderItinerary_Returns502WithoutFallback(string stopsJson)
+    [InlineData("""{"stops":[{"day":-1,"time":"09:00","placeId":"dn-my-khe"},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"},{"day":2,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"24:00","placeId":"dn-my-khe"},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:60","placeId":"dn-my-khe"},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"9:00","placeId":"dn-my-khe"},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe","place":{"name":"fake provider place"}},{"day":1,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"},{"day":1,"time":"12:00","placeId":"invented-id"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"}]}""")]
+    [InlineData("""{"stops":[{"day":1,"time":"09:00","placeId":"dn-my-khe"},{"day":0,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    [InlineData("""{"stops":[{"day":0,"time":"09:00","placeId":"dn-my-khe"},{"day":0,"time":"14:30","placeId":"dn-cho-han"}]}""")]
+    public async Task Generate_InvalidProviderItinerary_ReturnsCanonicalCatalogFallback(string stopsJson)
     {
         await StartAsync();
         _reply = _ => Task.FromResult(GeminiStops(stopsJson));
 
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput(["beach", "food", "culture"]));
-        await AssertProviderFailureAsync(response, HttpStatusCode.BadGateway);
+        await AssertCatalogFallbackAsync(response);
     }
 
     [Theory]
@@ -319,20 +565,20 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
     [InlineData("not-an-itinerary", true)]
     [InlineData("""{"stops":[]}""", true)]
     [InlineData("""[{"day":0,"time":"09:00","placeId":"dn-my-khe"}]""", true)]
-    public async Task Generate_MalformedGeminiEnvelopeOrText_Returns502(string payload, bool wrapAsGeminiText)
+    public async Task Generate_MalformedGeminiEnvelopeOrText_ReturnsCanonicalCatalogFallback(string payload, bool wrapAsGeminiText)
     {
         await StartAsync();
         _reply = _ => Task.FromResult(wrapAsGeminiText ? GeminiStops(payload) : JsonResponse(HttpStatusCode.OK, payload));
 
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput());
-        await AssertProviderFailureAsync(response, HttpStatusCode.BadGateway);
+        await AssertCatalogFallbackAsync(response);
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.InternalServerError, HttpStatusCode.BadGateway)]
-    [InlineData(HttpStatusCode.TooManyRequests, HttpStatusCode.ServiceUnavailable)]
-    [InlineData(HttpStatusCode.GatewayTimeout, HttpStatusCode.GatewayTimeout)]
-    public async Task Generate_ProviderErrors_AreSanitizedAndNeverFallBack(HttpStatusCode upstream, HttpStatusCode expected)
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task Generate_ProviderErrors_AreSanitizedAndReturnCatalogFallback(HttpStatusCode upstream)
     {
         await StartAsync();
         const string privateError = "provider-private-error-detail";
@@ -342,18 +588,18 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
         })));
 
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput());
-        await AssertProviderFailureAsync(response, expected, privateError);
+        await AssertCatalogFallbackAsync(response, privateDetails: [privateError]);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task Generate_NoConfiguredApiKey_Returns503WithoutGeminiOrMockPlan(string key)
+    public async Task Generate_NoConfiguredApiKey_ReturnsCatalogFallbackWithoutCallingGemini(string key)
     {
         await StartAsync(key: key);
 
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput());
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        await AssertCatalogFallbackAsync(response, expectedRequests: 0);
         Assert.Empty(_requests);
     }
 
@@ -363,23 +609,23 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
         await StartAsync(model: "gemini-3.5-flash-lite");
 
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput());
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var plan = await AssertPlanAsync(response, "gemini", 2);
         var outbound = Assert.Single(_requests);
         Assert.EndsWith("/models/gemini-3.5-flash-lite:generateContent", outbound.Uri.AbsolutePath);
     }
 
     [Fact]
-    public async Task Generate_DisallowedModel_Returns503WithoutCallingGemini()
+    public async Task Generate_DisallowedModel_ReturnsCatalogFallbackWithoutCallingGemini()
     {
         await StartAsync(model: "../evil-model");
 
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput());
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        await AssertCatalogFallbackAsync(response, expectedRequests: 0);
         Assert.Empty(_requests);
     }
 
     [Fact]
-    public async Task Generate_GeminiDeadline_Returns504AndCancelsOutboundRequest()
+    public async Task Generate_GeminiDeadline_ReturnsCatalogFallbackAndCancelsOutboundRequest()
     {
         await StartAsync(deadline: TimeSpan.FromMilliseconds(250));
         var observedCancellation = false;
@@ -398,9 +644,33 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
         using var testDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         using var response = await _client.PostAsJsonAsync(Endpoint, ValidInput(), testDeadline.Token);
-        await AssertProviderFailureAsync(response, HttpStatusCode.GatewayTimeout);
+        await AssertCatalogFallbackAsync(response);
         Assert.True(observedCancellation);
         Assert.False(testDeadline.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task Generate_CallerCancellation_PropagatesInsteadOfReturningCatalogFallback()
+    {
+        await StartAsync();
+        using var callerCancellation = new CancellationTokenSource();
+        _reply = _ =>
+        {
+            callerCancellation.Cancel();
+            return Task.FromResult(GeminiStops(ValidStops));
+        };
+        using var scope = _factory.Services.CreateScope();
+        var planner = scope.ServiceProvider.GetRequiredService<PlannerService>();
+        var input = new TravelMate.Api.DTOs.Planner.GeneratePlanRequest
+        {
+            RegionId = "da-nang", Days = 2, People = 2, Budget = 3_500_000L, Pace = "balanced",
+            Interests = ["beach", "food"]
+        };
+
+        // A canceled caller has no HTTP-status contract and must never receive a successful fallback draft.
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => planner.GenerateAsync(input, callerCancellation.Token));
+        Assert.Equal(callerCancellation.Token, exception.CancellationToken);
+        Assert.Single(_requests);
     }
 
     [Fact]
@@ -418,11 +688,45 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
                 return;
             }
 
+            using var plan = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("gemini", plan.RootElement.GetProperty("source").GetString());
             successes++;
         }
 
         Assert.Fail("Expected the planner to rate-limit repeated requests.");
+    }
+
+    private async Task<JsonDocument> AssertPlanAsync(HttpResponseMessage response, string source, int days)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+        Assert.Equal(new[] { "openDays", "source", "stops" }, root.EnumerateObject().Select(property => property.Name).Order());
+        Assert.Equal(source, root.GetProperty("source").GetString());
+        var stops = root.GetProperty("stops").EnumerateArray().ToArray();
+        Assert.NotEmpty(stops);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var previousSlot = -1;
+        foreach (var stop in stops)
+        {
+            var day = stop.GetProperty("day").GetInt32();
+            var time = stop.GetProperty("time").GetString()!;
+            Assert.InRange(day, 0, days - 1);
+            Assert.True(TimeOnly.TryParseExact(time, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var parsedTime));
+            var slot = day * 1440 + parsedTime.Hour * 60 + parsedTime.Minute;
+            Assert.True(slot > previousSlot, "Stops must be strictly chronological with no duplicate time slots.");
+            previousSlot = slot;
+            var id = stop.GetProperty("place").GetProperty("id").GetString()!;
+            Assert.True(ids.Add(id), "A catalog place must not be scheduled twice.");
+            using var canonical = JsonDocument.Parse(await _client.GetStringAsync($"/api/places/{id}"));
+            AssertCatalogStop(stop, day, time, id, canonical.RootElement);
+        }
+        Assert.All(stops.GroupBy(stop => stop.GetProperty("day").GetInt32()), group => Assert.InRange(group.Count(), 1, 4));
+        Assert.Equal(Enumerable.Range(0, days).Except(stops.Select(stop => stop.GetProperty("day").GetInt32())),
+            root.GetProperty("openDays").EnumerateArray().Select(day => day.GetInt32()));
+        return document;
     }
 
     private static void AssertCatalogStop(JsonElement stop, int expectedDay, string expectedTime, string placeId, JsonElement canonical)
@@ -432,23 +736,36 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
         Assert.Equal(expectedTime, stop.GetProperty("time").GetString());
         var place = stop.GetProperty("place");
         Assert.Equal(placeId, place.GetProperty("id").GetString());
-        Assert.Equal("2024-11-15", place.GetProperty("verifiedOn").GetString());
-        Assert.Equal($"https://catalog.example/places/{placeId}", place.GetProperty("sourceUrl").GetString());
-        Assert.Equal("Fixture Contributor", place.GetProperty("imageCredit").GetString());
-        Assert.Equal("CC BY-SA 4.0", place.GetProperty("imageLicense").GetString());
-        Assert.True(JsonElement.DeepEquals(canonical, place), "Planner place must match the full catalog response.");
+        // Detail-only visit guidance/reference budgets are intentionally not part of planner projection equality.
+        string[] sharedFields = ["id", "name", "description", "category", "regionId", "regionName", "countryCode",
+            "latitude", "longitude", "sourceUrl", "verifiedOn", "imageUrl", "imageSourceUrl", "imageCredit", "imageLicense", "categoryName"];
+        foreach (var field in sharedFields)
+        {
+            var canonicalHasField = canonical.TryGetProperty(field, out var expected);
+            Assert.Equal(canonicalHasField, place.TryGetProperty(field, out var actual));
+            if (canonicalHasField)
+                Assert.True(JsonElement.DeepEquals(expected, actual), $"Planner must use the current canonical {field}.");
+        }
     }
 
-    private async Task AssertProviderFailureAsync(HttpResponseMessage response, HttpStatusCode expected, params string[] privateDetails)
+    private async Task AssertCatalogFallbackAsync(HttpResponseMessage response, int expectedRequests = 1, params string[] privateDetails)
     {
-        Assert.Equal(expected, response.StatusCode);
-        Assert.Single(_requests);
-        var body = await response.Content.ReadAsStringAsync();
-        using var document = JsonDocument.Parse(body);
-        Assert.False(document.RootElement.TryGetProperty("stops", out _));
+        using var document = await AssertPlanAsync(response, "catalog", 2);
+        Assert.Equal(expectedRequests, _requests.Count);
+        var stops = document.RootElement.GetProperty("stops").EnumerateArray().ToArray();
+        Assert.Equal(new[] { FirstPlaceId, SecondPlaceId }.Order(),
+            stops.Select(stop => stop.GetProperty("place").GetProperty("id").GetString()).Order());
+        Assert.Equal(new[] { 0, 1 }, stops.Select(stop => stop.GetProperty("day").GetInt32()));
+        Assert.All(stops, stop => Assert.Equal("09:00", stop.GetProperty("time").GetString()));
         foreach (var detail in privateDetails.Append(FakeGeminiKey))
-            Assert.DoesNotContain(detail, body);
+            Assert.DoesNotContain(detail, document.RootElement.GetRawText());
         AssertNoLogsContaining(privateDetails.Append(FakeGeminiKey).ToArray());
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+        Assert.False(await db.Users.AnyAsync());
+        Assert.False(await db.Trips.AnyAsync());
+        Assert.False(await db.TripStops.AnyAsync());
+        Assert.False(await db.TripExpenses.AnyAsync());
     }
 
     private void AssertNoLogsContaining(params string[] privateDetails)
@@ -525,6 +842,14 @@ public sealed class PlannerApiIntegrationTests : IAsyncLifetime
             builder.PrimaryHandler?.Dispose();
             builder.PrimaryHandler = createStub();
         };
+    }
+
+    private sealed class NoFirebaseProvisioning : IFirebaseUserProvisioner
+    {
+        public Task CreateAsync(FirebaseAdmin.Auth.UserRecordArgs args, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Planner tests must not provision Firebase users or load ADC.");
+        public Task DeleteCreatedAsync(string uid, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Planner tests must not mutate Firebase users or load ADC.");
     }
 
     private sealed class RecordingLoggerProvider : ILoggerProvider

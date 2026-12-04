@@ -41,7 +41,7 @@
    - Tích hợp Google Maps SDK hiển thị tọa độ các điểm đến với marker tùy chỉnh theo danh mục.
    - Thẻ xem nhanh thông tin khi chạm marker và dẫn hướng chi tiết.
 6. **Lập Kế hoạch Du lịch Thông minh (`ui/trip-planner`):**
-   - **Lập lịch trình AI:** Chọn khu vực từ danh mục thật, ngày đi, số người, ngân sách, nhịp độ và sở thích. Gemini trên backend chỉ chọn từ các địa điểm đã xác minh. Xem trước và chỉnh sửa lịch trình trước khi bấm lưu; khi có lỗi, có thể thử lại hoặc tạo thủ công, không có lịch trình mẫu thay thế.
+   - **Lập lịch trình:** Chọn khu vực từ danh mục thật, ngày đi, số người, ngân sách, nhịp độ và sở thích. Gemini trên backend chỉ chọn từ các địa điểm đã xác minh; sở thích dùng để ưu tiên, không loại hết các nhóm khác. Khi Gemini chưa sẵn sàng hoặc trả đề xuất không hợp lệ, backend có thể xếp **bản nháp từ danh mục thật**, được Android ghi rõ là không dùng đề xuất AI. Ngày chưa có điểm dừng được để trống để chỉnh sửa, không lặp hoặc dựng địa điểm giả. Xem trước và chỉnh sửa trước khi bấm lưu; nếu không còn địa điểm hợp lệ thì báo lỗi, không có lịch trình mẫu thay thế.
    - **Tạo lịch trình thủ công:** Chọn ngày trực quan với lưới lịch 7 cột tự co giãn, tìm kiếm và chọn điểm dừng với thẻ ảnh lớn (176dp) hiện đại, tự động phân bổ đều vào các ngày.
 7. **Chi tiết Chuyến đi & Quản lý Chi phí (`ui/trip-planner`):**
    - Xem lịch trình theo ngày. Mỗi lượt ghé phải được xác nhận; kết thúc chuyến đi không tự đánh dấu các điểm còn lại.
@@ -132,9 +132,30 @@ Hai chế độ độc lập: `-VerifyPlaces` không chứng minh SDK tạo tài
 
 **Gemini chỉ chạy trên backend.** Nếu khóa từng được chia sẻ, hãy thu hồi nó và tạo khóa mới, giới hạn API ở **Generative Language API**. Từ thư mục gốc, chạy `powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/set-gemini-key.ps1`, nhập khóa ở lời nhắc ẩn rồi khởi động lại API ở môi trường Development. Script đặt `Gemini:ApiKey` trong .NET User Secrets của tài khoản hiện tại (ngoài repo, không mã hóa). Khi triển khai, cấp `Gemini__ApiKey` từ secret manager của máy chủ. **Không** đặt khóa Gemini trong `frontend/local.properties`, `BuildConfig`, Git hoặc tin nhắn. Model mặc định `gemini-2.5-flash`; backend cũng chấp nhận `gemini-2.5-flash-lite` và `gemini-3.5-flash-lite` qua `Gemini:Model`. Nếu Google không mở model 2.5 cho dự án mới, đặt `Gemini:Model` thành `gemini-3.5-flash-lite` trong User Secrets; không cần sửa APK.
 
-`POST /api/planner/generate` không cần token và không lưu chuyến đi. Ví dụ yêu cầu: `{"regionId":"ha_noi","days":2,"people":2,"budget":2500000,"pace":"balanced","interests":["culture"]}`. Backend chỉ gửi tùy chọn và danh sách ứng viên (ID, tên, danh mục) cho Gemini, không gửi UID, email hay tọa độ. Phản hồi thành công có dạng `{stops:[{day,time,place}]}`, ngày tính từ 0 và `place` lấy từ cơ sở dữ liệu. Lỗi `400` là đầu vào không hợp lệ, `422` là không có địa điểm phù hợp, `429` là vượt giới hạn, `502/503/504` là lỗi dịch vụ. Không có lịch trình giả khi lỗi. Mỗi tiến trình API cho phép tối đa 10 yêu cầu liên tiếp, bổ sung 1 lượt mỗi 6 giây, không xếp hàng. Khi triển khai nhiều bản sao, đặt thêm hạn mức dùng chung ở cổng API.
+`POST /api/planner/generate` không cần token và không lưu chuyến đi. Ví dụ yêu cầu: `{"regionId":"ha_noi","days":2,"people":2,"budget":2500000,"pace":"balanced","interests":["culture"]}`. Backend chỉ gửi tùy chọn và danh sách ứng viên (ID, tên, danh mục) cho Gemini, không gửi UID, email hay tọa độ. Sở thích ưu tiên thứ tự ứng viên, không phải bộ lọc bắt buộc.
 
-`dotnet test backend/TravelMate.sln -c Release` kiểm tra hợp đồng bằng phản hồi Gemini giả lập, **không** tiêu hạn mức. Để kiểm tra **Gemini thật** sau khi đặt khóa mới và khởi động API cục bộ, chạy `powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-planner.ps1` từ thư mục gốc. Script gọi tạo lịch trình một lần (có dùng hạn mức), đối chiếu từng điểm với API danh mục và không lưu chuyến đi.
+Phản hồi `200` có dạng `{source:"gemini"|"catalog",stops:[{day,time,place}],openDays:[...]}`. Ngày tính từ 0; `openDays` là đúng danh sách các ngày chưa có điểm dừng, theo thứ tự tăng dần. `place` chứa thông tin địa điểm từ danh mục đang hiển thị và đã xác minh, không phải tên hay mô tả do AI tự tạo; các trường gợi ý tham quan/ngân sách chi tiết không bắt buộc có trong phản hồi Planner.
+
+- `source="gemini"`: đề xuất AI đã qua kiểm tra ID, ngày/giờ, số điểm và độ phủ ngày, rồi được đối chiếu lại với danh mục hiện tại.
+- `source="catalog"`: xếp bản nháp từ địa điểm thật theo nhịp độ và sở thích, không dùng đề xuất AI. Áp dụng khi Gemini lỗi `502/503/504`, thiếu cấu hình hợp lệ, đề xuất không hợp lệ hoặc cần phủ hơn 24 ngày có địa điểm. Trường hợp cuối chỉ bỏ qua Gemini khi cả số ngày và số ứng viên hợp lệ đều lớn hơn 24; chuyến đi 30 ngày nhưng chỉ có 2 địa điểm vẫn có thể gọi Gemini. Đây không phải lịch trình mẫu; không tự lưu và không nhân bản địa điểm để lấp ngày trống.
+- `400`: đầu vào không hợp lệ hoặc mã vùng không có địa điểm đang hiển thị lúc bắt đầu (kể cả vùng đã ẩn toàn bộ). `422`: vùng còn hiển thị nhưng không có địa điểm đủ điều kiện, hoặc không còn ứng viên hợp lệ sau khi chờ Gemini. Không khớp sở thích đơn thuần không gây `422` nếu vùng còn ứng viên khác.
+- `429`: API bị giới hạn lưu lượng; không chuyển sang bản nháp thành công. Hủy yêu cầu từ phía người gọi phải hủy xử lý, không biến thành cơ chế thay thế. Lỗi SQL/nội bộ cũng không được coi là lỗi provider để che bằng bản nháp.
+
+Lỗi `502/503/504` vẫn được phân loại bên trong `GeminiClient`, nhưng API Planner dùng bản nháp danh mục khi còn ứng viên hợp lệ thay vì trả nguyên các lỗi provider đó. Timeout của provider vẫn phải hủy yêu cầu gửi đi. Mỗi tiến trình API cho phép tối đa 10 yêu cầu liên tiếp, bổ sung 1 lượt mỗi 6 giây, không xếp hàng. Khi triển khai nhiều bản sao, đặt thêm hạn mức dùng chung ở cổng API.
+
+Kiểm thử tự động cục bộ không cần API đang chạy hay database SQL Server thật:
+
+```powershell
+# Từ thư mục gốc; bộ integration test dùng SQLite in-memory và transport/provider giả lập.
+dotnet test backend/TravelMate.sln --no-restore
+
+# Từ thư mục frontend; unit test JVM dùng dữ liệu giả lập và HTTP loopback cục bộ, không kết nối thiết bị.
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline
+```
+
+Cần khôi phục dependency từ trước để dùng `--no-restore`/`--offline`; nếu máy mới thiếu gói, restore dependency riêng trước. Các lệnh này không chứng minh đăng nhập Firebase thật hoặc giao diện Android end-to-end; không chạy `connectedAndroidTest` hay script live trong lượt kiểm thử cục bộ. Không cung cấp service-account/ADC hay mật khẩu tài khoản thật cho test. Test Planner kiểm tra cả đề xuất Gemini và bản nháp danh mục, lỗi/hủy yêu cầu, dữ liệu riêng tư và việc không lưu chuyến đi.
+
+Để kiểm tra **Gemini thật** sau khi đặt khóa mới và khởi động API cục bộ, có thể chạy `powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-planner.ps1` từ thư mục gốc sau khi được phép. Script gọi Planner một lần (có thể dùng hạn mức), đối chiếu từng điểm với API danh mục và không lưu chuyến đi. Phản hồi `200` chỉ chứng minh Gemini hoạt động nếu `source="gemini"`; `source="catalog"` chứng minh cơ chế bản nháp danh mục, không phải Gemini live.
 
 #### 3. Khởi tạo Database & Chạy API với Swagger
 ```powershell

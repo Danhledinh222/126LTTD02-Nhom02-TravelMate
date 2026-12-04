@@ -12,7 +12,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
-import java.util.UUID
 
 class TripRemoteGatewayTest {
     private class FakeAuthGateway : AuthGateway {
@@ -165,15 +164,13 @@ class TripRemoteGatewayTest {
     }.toString()
 
     @Test
-    fun parseTripResponseMapsDtoOrdersStopsAndResolvesDrawables() {
+    fun parseTripResponseOrdersStopsPreservesImageUrlsAndIgnoresLegacyDrawableNames() {
         val (session, _) = createOnlineSession()
         val gateway = TripRemoteGateway(
             apiClient = TravelMateApiClient("https://api.travelmate.example", RecordingTransport {
                 TravelMateApiClient.ApiResponse(200, "{}")
             }),
-            firebaseSession = session,
-            resolveDrawableRes = { name -> if (name == "img_my_khe") 101 else 0 },
-            resolveDrawableName = { res -> if (res == 101) "img_my_khe" else null }
+            firebaseSession = session
         )
 
         val bundle = gateway.parseTripResponse(sampleTripJson())
@@ -186,14 +183,40 @@ class TripRemoteGatewayTest {
         assertEquals(2, bundle.trip.stops.size)
         // Sorted by day then position: day 0 first
         assertEquals("Biển Mỹ Khê", bundle.trip.stops[0].title)
-        assertEquals(101, bundle.trip.stops[0].image)
-        assertEquals("img_my_khe", bundle.trip.stops[0].imageName)
+        assertTrue(bundle.trip.stops.all { it.image == 0 })
+        assertTrue(bundle.trip.stops.all { it.imageName == null })
+        assertNull(bundle.trip.stops[0].imageUrl)
         assertEquals("Cầu Rồng", bundle.trip.stops[1].title)
         assertEquals("https://cdn.example.com/stops/bridge.jpg", bundle.trip.stops[1].imageUrl)
+        assertEquals("2026-11-28T08:00:00Z", bundle.updatedAt)
 
         assertEquals(1, bundle.expenses.size)
         assertEquals("44444444-4444-4444-8444-444444444444", bundle.expenses[0].id)
         assertEquals("22222222-2222-4222-8222-222222222222", bundle.expenses[0].stopId)
+    }
+
+    @Test
+    fun parseTripResponseSortsByDayThenStopPositionAndExpensePosition() {
+        val gateway = TripRemoteGateway(
+            TravelMateApiClient("https://api.travelmate.example", RecordingTransport { error("Unexpected network call") }),
+            createOnlineSession().first
+        )
+        val json = JSONObject(sampleTripJson())
+        val stops = json.getJSONArray("stops")
+        val bridge = stops.getJSONObject(0).put("day", 0).put("position", 2)
+        val beach = stops.getJSONObject(1).put("day", 0).put("position", 1)
+        val nextDay = JSONObject(beach.toString()).put("id", "55555555-5555-4555-8555-555555555555")
+            .put("title", "Ngày tiếp theo").put("day", 1).put("position", 0)
+        json.put("stops", JSONArray().put(nextDay).put(bridge).put(beach))
+        val firstExpense = json.getJSONArray("expenses").getJSONObject(0).put("position", 1)
+        val earlierExpense = JSONObject(firstExpense.toString()).put("id", "66666666-6666-4666-8666-666666666666")
+            .put("title", "Khoản chi trước").put("position", 0)
+        json.put("expenses", JSONArray().put(firstExpense).put(earlierExpense))
+
+        val bundle = requireNotNull(gateway.parseTripResponse(json.toString()))
+        assertEquals(listOf("Biển Mỹ Khê", "Cầu Rồng", "Ngày tiếp theo"), bundle.trip.stops.map { it.title })
+        assertEquals(listOf("Khoản chi trước", "Thuê ghế bãi biển"), bundle.expenses.map { it.title })
+        assertEquals(listOf(beach.getString("id"), beach.getString("id")), bundle.expenses.map { it.stopId })
     }
 
     @Test
@@ -203,8 +226,7 @@ class TripRemoteGatewayTest {
             apiClient = TravelMateApiClient("https://api.travelmate.example", RecordingTransport {
                 TravelMateApiClient.ApiResponse(200, "{}")
             }),
-            firebaseSession = session,
-            resolveDrawableName = { res -> if (res == 55) "img_ba_na" else null }
+            firebaseSession = session
         )
 
         val existingUuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -221,7 +243,8 @@ class TripRemoteGatewayTest {
             interests = listOf("Văn hóa"),
             pace = "Cân bằng",
             stops = listOf(
-                TripStop(id = existingUuid, title = "Chùa Cầu", category = "Văn hóa", image = 55, cost = 0L, day = 0, time = "09:00"),
+                TripStop(id = existingUuid, title = "Chùa Cầu", category = "Văn hóa", image = 55, cost = 0L, day = 0, time = "09:00",
+                    imageName = "img_ba_na", imageUrl = "https://cdn.example.com/stops/chua_cau.jpg"),
                 TripStop(id = "place_new_1", title = "Phố cổ", category = "Văn hóa", image = 0, cost = 120000L, day = 0, time = "16:00")
             ),
             coverImageUrl = "https://cdn.example.com/trips/hoian.png"
@@ -238,13 +261,24 @@ class TripRemoteGatewayTest {
         val secondStop = stops.getJSONObject(1)
 
         assertEquals(existingUuid, firstStop.getString("id"))
-        assertEquals("img_ba_na", firstStop.getString("imageName"))
+        // Android resource IDs and legacy drawable names are never part of the REST payload.
+        for (index in 0 until stops.length()) {
+            assertFalse(stops.getJSONObject(index).has("imageName"))
+            assertFalse(stops.getJSONObject(index).has("image"))
+            assertEquals(index, stops.getJSONObject(index).getInt("position"))
+        }
+        assertEquals("https://cdn.example.com/stops/chua_cau.jpg", firstStop.getString("imageUrl"))
+        assertTrue(secondStop.isNull("imageUrl"))
 
         val generatedStopUuid = secondStop.getString("id")
         assertTrue(TripRemoteGateway.isValidUuid(generatedStopUuid))
         assertEquals("https://cdn.example.com/trips/hoian.png", json.getString("coverImageUrl"))
 
         val encodedExpenses = json.getJSONArray("expenses")
+        assertEquals(expenses.map { it.title }, (0 until encodedExpenses.length()).map {
+            assertEquals(it, encodedExpenses.getJSONObject(it).getInt("position"))
+            encodedExpenses.getJSONObject(it).getString("title")
+        })
         // Non-UUID local expense ID becomes JSONObject.NULL; stopId remaps to generatedStopUuid
         assertTrue(encodedExpenses.getJSONObject(0).isNull("id"))
         assertEquals(generatedStopUuid, encodedExpenses.getJSONObject(0).getString("stopId"))
@@ -372,6 +406,62 @@ class TripRemoteGatewayTest {
         assertTrue(wrongUid is TripRemoteGateway.RemoteResult.Error)
         assertTrue((wrongUid as TripRemoteGateway.RemoteResult.Error).isUnauthorized)
         assertEquals(callsBefore, transport.calls.size)
+    }
+
+    @Test
+    fun nonFirebaseSessionsAndInvalidTokensNeverReachTransport() {
+        val (session, auth) = createOnlineSession()
+        val transport = RecordingTransport { error("Unauthenticated request must not reach transport") }
+        val gateway = TripRemoteGateway(TravelMateApiClient("https://api.travelmate.example", transport), session)
+        val tripId = "11111111-1111-4111-8111-111111111111"
+
+        for (identity in listOf(FirebaseSession.Identity.SignedOut, FirebaseSession.Identity.Demo("Minh"))) {
+            session.switchTo(identity)
+            val result = gateway.fetchTripDetail("uid-1", tripId)
+            assertTrue(result is TripRemoteGateway.RemoteResult.Error && result.isUnauthorized)
+        }
+        session.switchTo(FirebaseSession.Identity.Online("uid-1", "user@example.com", "User"))
+        for (token in listOf(null, "", " ")) {
+            auth.tokenToReturn = token
+            val result = gateway.fetchTripDetail("uid-1", tripId)
+            assertTrue(result is TripRemoteGateway.RemoteResult.Error && result.isUnauthorized)
+        }
+        assertTrue(transport.calls.isEmpty())
+        assertEquals(0, auth.forceRefreshCalls)
+    }
+
+    @Test
+    fun unauthorizedGetRetriesAtMostOnceAndDoesNotReplayWithoutFreshToken() {
+        val tripId = "11111111-1111-4111-8111-111111111111"
+        for (refreshedToken in listOf(null, "", " ", "token-refreshed")) {
+            val (session, auth) = createOnlineSession()
+            auth.refreshedTokenToReturn = refreshedToken
+            val transport = RecordingTransport { TravelMateApiClient.ApiResponse(401, "{}") }
+            val gateway = TripRemoteGateway(TravelMateApiClient("https://api.travelmate.example", transport), session)
+
+            val result = gateway.fetchTripDetail("uid-1", tripId)
+            assertTrue(result is TripRemoteGateway.RemoteResult.Error && result.isUnauthorized)
+            assertEquals(1, auth.forceRefreshCalls)
+            assertEquals(if (refreshedToken.isNullOrBlank()) listOf("token-initial")
+                else listOf("token-initial", "token-refreshed"), transport.calls.map { it.token })
+        }
+    }
+
+    @Test
+    fun uidChangeDuringHttpDiscardsResponseWithoutRetry() {
+        for (status in listOf(200, 401)) {
+            val (session, auth) = createOnlineSession()
+            val transport = RecordingTransport {
+                auth.user = auth.user!!.copy(uid = "uid-other")
+                TravelMateApiClient.ApiResponse(status, sampleTripJson())
+            }
+            val gateway = TripRemoteGateway(TravelMateApiClient("https://api.travelmate.example", transport), session)
+
+            val result = gateway.fetchTripDetail("uid-1", "11111111-1111-4111-8111-111111111111")
+            assertTrue(result is TripRemoteGateway.RemoteResult.Error && result.isUnauthorized)
+            assertEquals(1, transport.calls.size)
+            assertEquals(0, auth.forceRefreshCalls)
+        }
     }
 
     @Test
