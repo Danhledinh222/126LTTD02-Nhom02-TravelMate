@@ -138,13 +138,7 @@ class TripRepository internal constructor(
         val app = appContext as? TravelMateApplication ?: return null
         return TripRemoteGateway(
             apiClient = app.container.apiClient,
-            firebaseSession = app.container.firebaseSession,
-            resolveDrawableRes = { name ->
-                appContext.resources.getIdentifier(name, "drawable", appContext.packageName)
-            },
-            resolveDrawableName = { resId ->
-                if (resId == 0) null else runCatching { appContext.resources.getResourceEntryName(resId) }.getOrNull()
-            }
+            firebaseSession = app.container.firebaseSession
         )
     }
 
@@ -1252,16 +1246,15 @@ class TripRepository internal constructor(
     private fun normalizeStopForServer(stop: TripStop): TripStop {
         val safeId = stop.id.trim().takeIf { TripRemoteGateway.isValidUuid(it) } ?: UUID.randomUUID().toString()
         val safeTime = stop.time.trim().takeIf { TripDates.validTime(it) } ?: "09:00"
-        val resolvedImageName = stop.imageName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: if (stop.image != 0) runCatching { appContext.resources.getResourceEntryName(stop.image) }.getOrNull() else null
         return stop.copy(
             id = safeId,
             title = stop.title.trim(),
             category = stop.category.trim().ifEmpty { "Hoạt động" },
+            image = 0,
             time = safeTime,
             description = stop.description.trim(),
             placeId = stop.placeId?.trim()?.takeIf { it.isNotEmpty() },
-            imageName = resolvedImageName,
+            imageName = null,
             imageUrl = stop.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
         )
     }

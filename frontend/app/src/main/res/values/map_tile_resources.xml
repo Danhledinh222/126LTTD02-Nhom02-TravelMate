@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_tiles_loading">Đang tải bản đồ…</string>
+    <string name="map_tiles_not_configured">Bản đồ chưa được cấu hình.</string>
+    <string name="map_tiles_unavailable">Không thể mở bản đồ Google.</string>
+    <string name="map_tiles_unconfirmed">Chưa tải được bản đồ. Hãy kiểm tra kết nối rồi thử lại.</string>
+    <string name="map_tiles_retry">Thử lại bản đồ</string>
+    <string name="map_selected_place_missing">Địa điểm đã chọn không còn trong danh mục.</string>
+    <item name="map_tile_message" type="id" />
+    <item name="map_tile_retry" type="id" />
+    <item name="map_selected_photo" type="id" />
+    <item name="map_selected_title" type="id" />
+    <item name="map_selected_detail" type="id" />
+    <item name="map_strip_photo" type="id" />
+    <item name="map_header_overlay" type="id" />
+    <item name="map_card_overlay" type="id" />
+    <item name="trip_route_map_preview" type="id" />
+</resources>

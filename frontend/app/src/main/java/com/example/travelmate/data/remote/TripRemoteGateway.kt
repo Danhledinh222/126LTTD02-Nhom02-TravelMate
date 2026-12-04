@@ -21,9 +21,7 @@ import java.util.UUID
  */
 class TripRemoteGateway internal constructor(
     private val apiClient: TravelMateApiClient,
-    private val firebaseSession: FirebaseSession,
-    private val resolveDrawableRes: (String) -> Int = { 0 },
-    private val resolveDrawableName: (Int) -> String? = { null }
+    private val firebaseSession: FirebaseSession
 ) {
     sealed interface RemoteResult<out T> {
         data class Success<T>(val value: T) : RemoteResult<T>
@@ -282,14 +280,11 @@ class TripRemoteGateway internal constructor(
             if (rawId.isNotEmpty()) {
                 stopUuidByLocalId[rawId] = stopUuid
             }
-            val resolvedImageName = stop.imageName?.trim()?.takeIf { it.isNotEmpty() }
-                ?: resolveDrawableName(stop.image)?.takeIf { it.isNotBlank() }
             encodedStops.put(JSONObject().apply {
                 put("id", stopUuid)
                 put("position", index)
                 put("title", stop.title.trim())
                 put("category", stop.category.trim().ifEmpty { "Hoạt động" })
-                put("imageName", resolvedImageName ?: JSONObject.NULL)
                 put("imageUrl", stop.imageUrl?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
                 put("cost", stop.cost)
                 put("day", stop.day)
@@ -406,27 +401,25 @@ class TripRemoteGateway internal constructor(
                 val position = stopObj.optInt("position", i)
                 val title = optNullableString(stopObj, "title") ?: return null
                 val category = optNullableString(stopObj, "category") ?: "Hoạt động"
-                val imageName = optNullableString(stopObj, "imageName")
                 val imageUrl = optNullableString(stopObj, "imageUrl")
                 val cost = stopObj.optLong("cost", 0L)
                 val day = stopObj.optInt("day", 0)
                 val time = optNullableString(stopObj, "time") ?: "09:00"
                 val description = optNullableString(stopObj, "description") ?: ""
                 val placeId = optNullableString(stopObj, "placeId")
-                val drawableRes = imageName?.let { resolveDrawableRes(it) } ?: 0
                 val point = stopObj.readStopCoordinates()
                 add(
                     position to TripStop(
                         id = stopId,
                         title = title,
                         category = category,
-                        image = drawableRes,
+                        image = 0,
                         cost = cost,
                         day = day,
                         time = time,
                         description = description,
                         placeId = placeId,
-                        imageName = imageName,
+                        imageName = null,
                         imageUrl = imageUrl,
                         latitude = point?.latitude,
                         longitude = point?.longitude

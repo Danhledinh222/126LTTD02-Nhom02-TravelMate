@@ -50,7 +50,7 @@
         <activity android:name=".ui.trip.TripSummaryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.trip.TripRouteMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.trip.AiTripPlannerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.map.InteractiveMapActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.map.InteractiveMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.review.ReviewsActivity"
             android:exported="false"

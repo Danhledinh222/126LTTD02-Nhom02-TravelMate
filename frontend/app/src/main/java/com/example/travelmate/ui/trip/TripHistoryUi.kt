@@ -13,26 +13,29 @@ import com.example.travelmate.R
 class TripHistoryUi(private val activity: AppCompatActivity) {
     val ui = ProfileUi(activity)
 
-    fun topBar(title: String, subtitle: String? = null, back: () -> Unit): View = ui.row().apply {
+    fun topBar(title: String, subtitle: String? = null, back: () -> Unit): View = ui.column().apply {
         setBackgroundColor(Color.WHITE)
-        setPadding(ui.dp(12), ui.dp(6), ui.dp(16), ui.dp(6))
-        minimumHeight = ui.dp(60)
-        addView(FrameLayout(activity).apply {
-            contentDescription = "Quay lại"
-            isFocusable = true
-            background = ui.rounded(ProfileUi.PALE, 16)
-            setOnClickListener { back() }
-            addView(ui.icon(R.drawable.ic_arrow_back, 20),
-                FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
-        ui.addGap(this, 10)
-        addView(ui.column().apply {
-            addView(ui.text(title, 18f, true))
-            subtitle?.let {
-                ui.addGap(this, 3)
-                addView(ui.text(it, 12f, color = ProfileUi.MUTED))
-            }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(ui.row().apply {
+            setPadding(ui.dp(12), ui.dp(8), ui.dp(16), ui.dp(8))
+            minimumHeight = ui.dp(62)
+            addView(FrameLayout(activity).apply {
+                contentDescription = "Quay lại"
+                isFocusable = true
+                background = ui.rounded(ProfileUi.PALE, 14)
+                setOnClickListener { back() }
+                addView(ui.icon(R.drawable.ic_arrow_back, 20),
+                    FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
+            ui.addGap(this, 10)
+            addView(ui.column().apply {
+                addView(ui.text(title, 18f, true))
+                subtitle?.let {
+                    ui.addGap(this, 3)
+                    addView(ui.text(it, 12f, color = ProfileUi.MUTED))
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        divider(this)
     }
 
     fun pill(label: String, color: Int = ProfileUi.TEAL, fill: Int = MINT): TextView =

@@ -13,7 +13,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 import com.example.travelmate.domain.model.ManualTrip
@@ -21,7 +21,7 @@ import com.example.travelmate.data.repository.TripData
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /** Tập hợp các bản ghi nhật ký thực, nhóm theo định danh chuyến đi ban đầu. */
-class MyJournalsActivity : AppCompatActivity() {
+class MyJournalsActivity : SignedInActivity() {
     private lateinit var components: JournalUi
     private lateinit var ui: ProfileUi
     private lateinit var journalRepository: JournalRepository
@@ -31,8 +31,7 @@ class MyJournalsActivity : AppCompatActivity() {
     private var activeSheet: BottomSheetDialog? = null
     private val tripRefresher = TripScreenRefresh()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         components = JournalUi(this)
         ui = components.ui
         journalRepository = JournalRepository.from(this)
@@ -40,8 +39,7 @@ class MyJournalsActivity : AppCompatActivity() {
         scrollY = savedInstanceState?.getInt(KEY_SCROLL) ?: 0
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         scrollY = scroll?.scrollY ?: scrollY
         tripRefresher.refresh(this) {
             if (!isFinishing && !isDestroyed) render()
@@ -53,10 +51,9 @@ class MyJournalsActivity : AppCompatActivity() {
         super.onPause()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_FILTER, filter)
         outState.putInt(KEY_SCROLL, scroll?.scrollY ?: scrollY)
-        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
@@ -82,7 +79,7 @@ class MyJournalsActivity : AppCompatActivity() {
 
         val root = ui.column().apply {
             id = R.id.journal_browse_collection_root
-            setBackgroundColor(android.graphics.Color.WHITE)
+            setBackgroundColor(ProfileUi.PALE)
         }
         root.addView(components.topBar("Nhật ký của tôi") { finish() })
         val body = ui.column().apply { setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(28)) }
@@ -103,8 +100,10 @@ class MyJournalsActivity : AppCompatActivity() {
         ui.addGap(body, 8)
         body.addView(ui.text("Giữ lại những cảm xúc và khoảnh khắc trên hành trình của bạn.", 13f, color = ProfileUi.MUTED))
         ui.addGap(body, 22)
-        body.addView(stats(collection.size, entries.count { !it.isDraft }, entries.count { it.isDraft }))
-        ui.addGap(body, 22)
+        if (collection.isNotEmpty() || tripRefresher.isReady) {
+            body.addView(stats(collection.size, entries.count { !it.isDraft }, entries.count { it.isDraft }))
+            ui.addGap(body, 22)
+        }
         body.addView(filterRow())
         ui.addGap(body, 18)
 
@@ -113,7 +112,9 @@ class MyJournalsActivity : AppCompatActivity() {
             tripRefresher.refresh(this) { if (!isFinishing && !isDestroyed) render() }
         }
         if (shown.isEmpty()) {
-            list.addView(emptyCollection(collection.isEmpty()))
+            if (tripRefresher.isReady) {
+                list.addView(emptyCollection(collection.isEmpty()))
+            }
         } else {
             shown.forEach { trip ->
                 list.addView(tripCard(trip, byTrip[trip.id].orEmpty()))

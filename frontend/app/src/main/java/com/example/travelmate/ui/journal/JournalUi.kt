@@ -28,24 +28,27 @@ class JournalUi(private val activity: AppCompatActivity) {
     val ui = ProfileUi(activity)
     private val history = TripHistoryUi(activity)
 
-    fun topBar(title: String, back: () -> Unit): View = ui.row().apply {
+    fun topBar(title: String, back: () -> Unit): View = ui.column().apply {
         id = R.id.journal_browse_top_bar
         setBackgroundColor(Color.WHITE)
-        minimumHeight = ui.dp(64)
-        setPadding(ui.dp(12), ui.dp(8), ui.dp(20), ui.dp(8))
-        addView(FrameLayout(activity).apply {
-            id = R.id.journal_browse_back
-            contentDescription = "Quay lại"
-            isFocusable = true
-            background = ui.rounded(PAGE, 14)
-            setOnClickListener { back() }
-            addView(ui.icon(R.drawable.ic_arrow_back, 21),
-                FrameLayout.LayoutParams(ui.dp(21), ui.dp(21), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
-        ui.addGap(this, 12)
-        addView(ui.text(title, 19f, true).apply {
-            id = R.id.journal_browse_title
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(ui.row().apply {
+            minimumHeight = ui.dp(64)
+            setPadding(ui.dp(12), ui.dp(8), ui.dp(20), ui.dp(8))
+            addView(FrameLayout(activity).apply {
+                id = R.id.journal_browse_back
+                contentDescription = "Quay lại"
+                isFocusable = true
+                background = ui.rounded(PAGE, 14)
+                setOnClickListener { back() }
+                addView(ui.icon(R.drawable.ic_arrow_back, 21),
+                    FrameLayout.LayoutParams(ui.dp(21), ui.dp(21), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
+            ui.addGap(this, 12)
+            addView(ui.text(title, 19f, true).apply {
+                id = R.id.journal_browse_title
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        addView(View(activity).apply { setBackgroundColor(BORDER) }, LinearLayout.LayoutParams(-1, ui.dp(1)))
     }
 
     fun card(padding: Int = 18): LinearLayout = ui.card(padding).apply {
@@ -92,12 +95,8 @@ class JournalUi(private val activity: AppCompatActivity) {
             LinearLayout.LayoutParams(ui.dp(36), ui.dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = ui.dp(12) })
         root.addView(ui.row().apply {
             addView(ui.text(title, 19f, true), LinearLayout.LayoutParams(0, -2, 1f))
-            addView(ui.text("×", 27f, color = ProfileUi.MUTED).apply {
+            addView(ui.closeButton("Đóng") { dialog.dismiss() }.apply {
                 id = R.id.journal_browse_sheet_close
-                gravity = Gravity.CENTER
-                contentDescription = "Đóng"
-                isFocusable = true
-                setOnClickListener { dialog.dismiss() }
             }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
         })
         root.addView(ui.text(description, 13f, color = ProfileUi.MUTED))

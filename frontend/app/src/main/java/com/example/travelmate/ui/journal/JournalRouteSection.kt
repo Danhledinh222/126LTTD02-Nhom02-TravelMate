@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import com.example.travelmate.R
+import com.example.travelmate.data.repository.TripRepository
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.domain.model.TripStop
 import com.example.travelmate.ui.map.InlineGoogleMapView
@@ -16,6 +17,8 @@ import com.example.travelmate.ui.profile.ProfileUi
 internal class JournalRouteSection(
     private val activity: AppCompatActivity,
     state: Bundle?,
+    private val trips: TripRepository,
+    private val expand: (String?) -> Unit,
     private val scopeIsCurrent: () -> Boolean,
     private val openEntry: (String) -> Unit
 ) {
@@ -24,6 +27,7 @@ internal class JournalRouteSection(
     private var trip: ManualTrip? = null
     private var route: JournalRoute? = null
     private var selected = state?.getString(SELECTED)
+    private var returnedStop = state?.getString(RETURNED_STOP)
     private var stopScrollX = state?.getInt(STOP_SCROLL) ?: 0
     private var map: InlineGoogleMapView? = null
     private val count = ui.text("", 13f, color = ProfileUi.MUTED).apply {
@@ -31,6 +35,9 @@ internal class JournalRouteSection(
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val mapSlot = ui.column()
+    private val expandButton = components.action(activity.getString(R.string.journal_route_expand), primary = false) {
+        if (scopeIsCurrent() && route?.visits?.isNotEmpty() == true) expand(selected)
+    }.apply { id = R.id.journal_route_expand }
     private val hint = ui.text("Chạm ghim hoặc chọn điểm dừng bên dưới để xem ký ức. Đường nối chỉ minh họa các điểm đã ghé, không phải đường đã đi.", 11.5f, color = ProfileUi.MUTED)
     private val choices = ui.row()
     private val stopStrip = HorizontalScrollView(activity).apply {
@@ -45,6 +52,7 @@ internal class JournalRouteSection(
         ui.addGap(this, 8)
         addView(count)
         addView(mapSlot)
+        addView(expandButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         addView(hint.apply { setPadding(0, ui.dp(8), 0, ui.dp(8)) })
         addView(stopStrip)
         addView(details)
@@ -63,15 +71,21 @@ internal class JournalRouteSection(
             return
         }
         if (oldTrip?.id != null && oldTrip.id != trip.id) selected = null
+        val previousSelection = selected
+        returnedStop?.let { selected = it }
+        returnedStop = null
         if (data.visits.none { it.stop.id == selected }) selected = null
+        val selectionChanged = previousSelection != selected
         val visitsChanged = oldRoute?.visits != data.visits
         count.text = if (data.visits.isEmpty()) "Chưa ghi nhận địa điểm tham quan."
             else "${data.visits.size} địa điểm đã ghi nhận tham quan"
         hint.visibility = if (data.visits.isEmpty()) View.GONE else View.VISIBLE
+        expandButton.visibility = hint.visibility
         if (visitsChanged) bindStops(data.visits.map { it.stop })
-        if (oldRoute != data || oldTrip?.id != trip.id) bindSelected()
+        if (selectionChanged || oldRoute != data || oldTrip?.id != trip.id) bindSelected()
+        if (selectionChanged && selected != null) scrollToSelected()
         if (data.visits.isEmpty()) removeMap()
-        else if (map == null || visitsChanged || oldTrip != trip) bindMap(trip)
+        else if (map == null || selectionChanged || visitsChanged || oldTrip != trip) bindMap(trip)
     }
 
     private fun bindMap(trip: ManualTrip) {
@@ -107,11 +121,31 @@ internal class JournalRouteSection(
                 if (scopeIsCurrent() && select(stop.id)) trip?.let(::bindMap)
             }.apply {
                 tag = stopTag(stop.id)
-                contentDescription = "Điểm đã tham quan: ${stop.title}"
+                contentDescription = "Điểm đã tham quan ${index + 1}: ${stop.title}"
                 maxWidth = ui.dp(240)
             }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(8) })
         }
-        stopStrip.post { stopStrip.scrollTo(x, 0) }
+        stopStrip.post {
+            val chip = choices.findViewWithTag<View>(stopTag(selected))
+            stopStrip.scrollTo(chip?.left ?: x, 0)
+        }
+    }
+
+    fun returnToStop(id: String) {
+        // Results can arrive before the recreated reader's first bind. If the stop was added
+        // while away, resolve it from the next refresh rather than substituting another visit.
+        if (route?.visits?.any { it.stop.id == id } != true) {
+            returnedStop = id
+        } else if (select(id)) {
+            trip?.let(::bindMap)
+            scrollToSelected()
+        }
+    }
+
+    private fun scrollToSelected() {
+        stopStrip.post {
+            choices.findViewWithTag<View>(stopTag(selected))?.let { stopStrip.scrollTo(it.left, 0) }
+        }
     }
 
     private fun select(id: String): Boolean {
@@ -136,23 +170,17 @@ internal class JournalRouteSection(
         details.addView(ui.text(stop.title, 14f, true, ProfileUi.TEAL).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         })
-        if (linked.isEmpty()) {
-            ui.addGap(details, 4)
-            details.addView(ui.text("Chưa có ký ức đã viết gắn với điểm dừng này.", 12f, color = ProfileUi.MUTED))
-        } else {
-            for (entry in linked) {
-                ui.addGap(details, 8)
-                details.addView(journalMemoryPreview(activity, entry, scopeIsCurrent, openEntry))
-            }
-        }
+        details.addStopMemories(activity, trips, trip ?: return, stop, linked, scopeIsCurrent, openEntry)
     }
 
     fun save(state: Bundle) {
         state.putString(SELECTED, selected)
+        state.putString(RETURNED_STOP, returnedStop)
         state.putInt(STOP_SCROLL, stopStrip.scrollX)
     }
 
     companion object {
+        private const val RETURNED_STOP = "journal_map_returned_stop"
         private const val SELECTED = "journal_map_selected"
         private const val STOP_SCROLL = "journal_map_stop_scroll"
         private fun stopTag(id: String?) = "journal_route_stop:$id"

@@ -133,13 +133,7 @@ class AppContainer(context: Context) {
         )
         val tripGateway = TripRemoteGateway(
             apiClient = apiClient,
-            firebaseSession = firebaseSession,
-            resolveDrawableRes = { name ->
-                appContext.resources.getIdentifier(name, "drawable", appContext.packageName)
-            },
-            resolveDrawableName = { resId ->
-                if (resId == 0) null else runCatching { appContext.resources.getResourceEntryName(resId) }.getOrNull()
-            }
+            firebaseSession = firebaseSession
         )
         val trips = TripRepository(
             context = appContext,

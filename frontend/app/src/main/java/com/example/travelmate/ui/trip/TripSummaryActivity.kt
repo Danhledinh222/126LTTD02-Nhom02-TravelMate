@@ -38,13 +38,13 @@ class TripSummaryActivity : JournalRouteActivity() {
     private var renderGeneration = 0
     private val refresher = TripScreenRefresh()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
+        super.onSignedInCreate(savedInstanceState)
         components = TripHistoryUi(this)
         ui = components.ui
         tripId = savedInstanceState?.getString("trip_id") ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
         scrollY = savedInstanceState?.getInt("scroll_y") ?: 0
-        mountReader(ui, components.topBar("Tổng kết chuyến đi", back = ::navigateBack), savedInstanceState) { id ->
+        mountReader(ui, components.topBar("Tổng kết chuyến đi", back = ::navigateBack), savedInstanceState, tripId) { id ->
             openJournal(id)
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -52,8 +52,7 @@ class TripSummaryActivity : JournalRouteActivity() {
         })
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         if (checkReaderScope()) refreshTrip()
     }
 
@@ -69,10 +68,10 @@ class TripSummaryActivity : JournalRouteActivity() {
         super.onDestroy()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString("trip_id", tripId)
         outState.putInt("scroll_y", scroll.scrollY)
-        super.onSaveInstanceState(outState)
+        super.onSignedInSaveInstanceState(outState)
     }
 
     private fun navigateBack() {
@@ -110,7 +109,10 @@ class TripSummaryActivity : JournalRouteActivity() {
             if (preview != null) {
                 body.addView(journalMemoryPreview(this, preview, ::checkReaderScope, ::openJournal))
             } else {
-                body.addView(ui.text("Chưa có trang ký ức đã viết cho chuyến đi này.", 13f, color = ProfileUi.MUTED))
+                val emptyMemory = components.card(14).apply {
+                    addView(ui.text("Chưa có trang ký ức đã viết cho chuyến đi này.", 13f, color = ProfileUi.MUTED))
+                }
+                body.addView(emptyMemory)
             }
             ui.addGap(body, 8)
             body.addView(components.action("Mở nhật ký hành trình", primary = false) { openJournal() })
@@ -158,7 +160,7 @@ class TripSummaryActivity : JournalRouteActivity() {
     }
 
     private fun openJournal(entryId: String? = null) {
-        if (checkReaderScope()) startActivity(TripJournalActivity.intent(this, tripId, entryId))
+        if (checkReaderScope()) startActivity(TripJournalActivity.intent(this, tripId, entryId, readerScope))
     }
 
     private fun section(parent: LinearLayout, label: String) {
@@ -201,18 +203,16 @@ class TripSummaryActivity : JournalRouteActivity() {
             Triple(R.drawable.ic_person, "${trip.people} người", "Đồng hành"),
             Triple(R.drawable.ic_map_pin, if (review.visitedStops.isEmpty()) "Chưa ghi nhận" else "${review.visitedStops.size} địa điểm", "Đã tham quan")
         ).forEachIndexed { index, (icon, value, label) ->
-            addView(components.card(10).apply {
+            addView(components.card(12).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                addView(ui.icon(icon, 20))
+                addView(ui.iconBadge(icon, 36, 18), LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)))
                 ui.addGap(this, 8)
                 addView(ui.text(value, 13f, true).apply {
                     gravity = Gravity.CENTER
-                    minLines = 2
                 })
-                ui.addGap(this, 3)
-                addView(ui.text(label, 10.5f, color = ProfileUi.MUTED).apply {
+                ui.addGap(this, 4)
+                addView(ui.text(label, 11f, color = ProfileUi.MUTED).apply {
                     gravity = Gravity.CENTER
-                    minLines = 2
                 })
             }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (index < 2) marginEnd = ui.dp(8) })
         }

@@ -24,7 +24,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -39,7 +39,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.io.File
 import java.util.UUID
 
-class JournalEditActivity : AppCompatActivity() {
+class JournalEditActivity : SignedInActivity() {
 
     private lateinit var ui: ProfileUi
     private lateinit var journalRepository: JournalRepository
@@ -54,6 +54,7 @@ class JournalEditActivity : AppCompatActivity() {
     private var entryId: String? = null
     private var originalEntry: JournalEntry? = null
     private var stopId: String? = null
+    private val requireVisitedStop get() = intent.getBooleanExtra(EXTRA_REQUIRE_VISIT, false)
 
     private var trip: ManualTrip? = null
     private var experienceDate: String = ""
@@ -86,18 +87,18 @@ class JournalEditActivity : AppCompatActivity() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         ui = ProfileUi(this)
         tripRepository = TripRepository.from(this)
         boundScopeKey = if (savedInstanceState?.containsKey(KEY_TRIP_SCOPE) == true) {
             savedInstanceState.getString(KEY_TRIP_SCOPE)
-        } else tripRepository.storageScopeKey
+        } else if (intent.hasExtra(KEY_TRIP_SCOPE)) intent.getStringExtra(KEY_TRIP_SCOPE)
+        else tripRepository.storageScopeKey
+        journalRepository = JournalRepository.from(this)
         if (!isBoundToCurrentTripScope()) {
             finish()
             return
         }
-        journalRepository = JournalRepository.from(this)
 
         tripId = savedInstanceState?.getString(KEY_TRIP_ID)
             ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
@@ -110,7 +111,7 @@ class JournalEditActivity : AppCompatActivity() {
 
         importer = ViewModelProvider(this)[JournalPhotoImports::class.java]
         importer.result.observe(this) { result ->
-            if (result != null) {
+            if (result != null && isBoundToCurrentTripScope()) {
                 if (result.photos.isNotEmpty()) {
                     photos.addAll(result.photos)
                     if (::photosContainer.isInitialized) renderPhotos()
@@ -190,9 +191,16 @@ class JournalEditActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         if (!isBoundToCurrentTripScope()) {
+            finish()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::tripRepository.isInitialized && !isBoundToCurrentTripScope()) {
+            window.decorView.visibility = View.INVISIBLE
             finish()
         }
     }
@@ -214,6 +222,7 @@ class JournalEditActivity : AppCompatActivity() {
             finish()
             return false
         }
+        if (!checkRequiredVisit()) return false
         editorBuilt = true
         buildLayout()
         return true
@@ -297,8 +306,7 @@ class JournalEditActivity : AppCompatActivity() {
         ui.insets(root)
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_TRIP_SCOPE, boundScopeKey)
         outState.putString(KEY_TRIP_ID, tripId)
         outState.putString(KEY_ENTRY_ID, entryId)
@@ -774,10 +782,22 @@ class JournalEditActivity : AppCompatActivity() {
     }
 
     private fun importPhotos(uris: List<Uri>) {
-        importer.import(uris)
+        if (::importer.isInitialized && !isFinishing && isBoundToCurrentTripScope()) importer.import(uris)
+    }
+
+    private fun checkRequiredVisit(): Boolean {
+        if (!requireVisitedStop || stopId?.let { it in tripRepository.visitedIds(tripId) } == true) return true
+        Toast.makeText(this, R.string.journal_route_stop_unavailable, Toast.LENGTH_SHORT).show()
+        finish()
+        return false
     }
 
     private fun saveEntry(asDraft: Boolean) {
+        if (isFinishing || isDestroyed || !isBoundToCurrentTripScope()) {
+            finish()
+            return
+        }
+        if (!checkRequiredVisit()) return
         if (importer.busy.value == true) {
             Toast.makeText(this, "Đang xử lý ảnh, vui lòng đợi trong giây lát...", Toast.LENGTH_SHORT).show()
             return
@@ -805,12 +825,12 @@ class JournalEditActivity : AppCompatActivity() {
                 updatedAt = System.currentTimeMillis(),
                 stopId = stopId
             )
-            val success = journalRepository.save(entry)
+            val success = journalRepository.save(entry, requireVisitedStop)
             if (success) {
                 Toast.makeText(this, "Đã lưu bản nháp", Toast.LENGTH_SHORT).show()
                 setResult(RESULT_OK)
                 if (returnToTrip) {
-                    startActivity(TripJournalActivity.intent(this, tripId))
+                    startActivity(TripJournalActivity.intent(this, tripId, scopeKey = boundScopeKey))
                 }
                 finish()
             } else {
@@ -852,12 +872,12 @@ class JournalEditActivity : AppCompatActivity() {
                 updatedAt = System.currentTimeMillis(),
                 stopId = stopId
             )
-            val success = journalRepository.save(entry)
+            val success = journalRepository.save(entry, requireVisitedStop)
             if (success) {
                 Toast.makeText(this, "Đã lưu nhật ký", Toast.LENGTH_SHORT).show()
                 setResult(RESULT_OK)
                 if (returnToTrip) {
-                    startActivity(TripJournalActivity.intent(this, tripId))
+                    startActivity(TripJournalActivity.intent(this, tripId, scopeKey = boundScopeKey))
                 }
                 finish()
             } else {
@@ -910,6 +930,7 @@ class JournalEditActivity : AppCompatActivity() {
         private const val EXTRA_TRIP_ID = "extra_trip_id"
         private const val EXTRA_ENTRY_ID = "extra_entry_id"
         private const val EXTRA_STOP_ID = "extra_stop_id"
+        private const val EXTRA_REQUIRE_VISIT = "journal_require_visited_stop"
         private const val EXTRA_RETURN_TO_TRIP = "return_to_trip"
         const val EXTRA_INITIAL_DATE = "extra_initial_date"
         const val EXTRA_INITIAL_TITLE = "extra_initial_title"
@@ -933,9 +954,13 @@ class JournalEditActivity : AppCompatActivity() {
             returnToTrip: Boolean = false,
             initialDate: String? = null,
             initialTitle: String? = null,
-            stopId: String? = null
+            stopId: String? = null,
+            requireVisitedStop: Boolean = false,
+            scopeKey: String? = TripRepository.from(context).storageScopeKey
         ): Intent =
             Intent(context, JournalEditActivity::class.java).apply {
+                putExtra(KEY_TRIP_SCOPE, scopeKey)
+                putExtra(EXTRA_REQUIRE_VISIT, requireVisitedStop)
                 putExtra(EXTRA_TRIP_ID, tripId)
                 if (entryId != null) putExtra(EXTRA_ENTRY_ID, entryId)
                 putExtra(EXTRA_RETURN_TO_TRIP, returnToTrip)

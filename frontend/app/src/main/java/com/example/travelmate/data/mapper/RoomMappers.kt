@@ -41,26 +41,26 @@ object RoomMappers {
         )
     }
 
-    fun toDomain(context: Context, stop: TripStopEntity): TripStop {
+    fun toDomain(@Suppress("UNUSED_PARAMETER") context: Context, stop: TripStopEntity): TripStop {
         val point = StopCoordinates.from(stop.latitude, stop.longitude)
         return TripStop(
             id = stop.id,
             title = stop.title,
             category = stop.category,
-            image = resolveDrawableId(context, stop.imageRes, stop.imageName),
+            image = 0,
             cost = stop.cost,
             day = stop.day,
             time = stop.time,
             description = stop.description,
             placeId = stop.placeId?.takeIf { it.isNotBlank() && it != "null" },
-            imageName = stop.imageName?.takeIf { it.isNotBlank() && it != "null" },
+            imageName = null,
             latitude = point?.latitude,
             longitude = point?.longitude
         )
     }
 
     fun toEntity(
-        context: Context,
+        @Suppress("UNUSED_PARAMETER") context: Context,
         trip: ManualTrip,
         sortOrder: Long,
         updatedAt: Long = System.currentTimeMillis()
@@ -89,8 +89,8 @@ object RoomMappers {
                 position = index,
                 title = stop.title,
                 category = stop.category,
-                imageRes = stop.image,
-                imageName = stop.imageName?.takeIf { it.isNotBlank() } ?: drawableEntryName(context, stop.image),
+                imageRes = 0,
+                imageName = null,
                 cost = stop.cost,
                 day = stop.day,
                 time = stop.time,
