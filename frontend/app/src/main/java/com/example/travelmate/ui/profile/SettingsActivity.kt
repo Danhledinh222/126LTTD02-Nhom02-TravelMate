@@ -1,10 +1,6 @@
 package com.example.travelmate.ui.profile
 
 import com.example.travelmate.R
-import com.example.travelmate.data.remote.AppEnvironment
-import com.example.travelmate.data.remote.TravelMateApiClient
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import com.example.travelmate.ui.common.SignedInActivity
 import com.example.travelmate.data.repository.AuthRepository
 import com.example.travelmate.data.repository.ProfileRepository
@@ -46,16 +42,8 @@ class SettingsActivity : SignedInActivity() {
     override fun onSignedInCreate(savedInstanceState: Bundle?) {
         store = ProfileRepository.from(this)
         val content = SettingsUi.page(this, R.string.settings_title)
-        // Keep the disclosure near the heading; users need not open any venue or scroll to see it.
-        val intro = SettingsUi.text(this, getString(R.string.settings_environment_unknown), 14, secondary = true)
+        val intro = SettingsUi.text(this, getString(R.string.settings_intro), 14, secondary = true)
         content.addView(intro, SettingsUi.lp(bottom = 24, context = this))
-        lifecycleScope.launch {
-            intro.setText(when (AppEnvironment.fetch(TravelMateApiClient.from(this@SettingsActivity))) {
-                AppEnvironment.LOCAL_DEMO -> R.string.settings_demo_environment
-                AppEnvironment.STANDARD -> R.string.settings_intro
-                AppEnvironment.UNKNOWN -> R.string.settings_environment_unknown
-            })
-        }
         content.addView(SettingsUi.card(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

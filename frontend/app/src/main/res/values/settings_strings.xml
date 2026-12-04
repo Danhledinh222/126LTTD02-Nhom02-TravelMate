@@ -23,8 +23,6 @@
     <string name="settings_stay">Ở lại</string>
     <string name="settings_close">Đóng</string>
     <string name="settings_footer">TravelMate · Du lịch theo cách của bạn</string>
-    <string name="settings_demo_environment">TravelMate · Môi trường minh họa\nCác đánh giá nạp sẵn và tên tác giả là hư cấu, không phải phản hồi của khách đã đến địa điểm.</string>
-    <string name="settings_environment_unknown">TravelMate · Chưa xác định được môi trường. Bản minh họa có đánh giá nạp sẵn với tác giả hư cấu.</string>
     <string name="settings_avatar">Ảnh đại diện</string>
     <string name="settings_change_avatar">Thay đổi ảnh đại diện</string>
     <string name="settings_editor_description">Hoàn thiện hồ sơ của bạn.</string>
