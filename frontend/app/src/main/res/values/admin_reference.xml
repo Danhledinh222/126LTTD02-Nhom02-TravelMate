@@ -1,0 +1,27 @@
+<resources>
+    <string name="admin_ref_greeting">Xin chào, Admin</string>
+    <string name="admin_ref_tagline">Mỗi điểm đến, một hành trình tốt hơn.</string>
+    <string name="admin_ref_places">Địa điểm</string>
+    <string name="admin_ref_users">Người dùng</string>
+    <string name="admin_ref_categories">Danh mục</string>
+    <string name="admin_ref_reviews">Đánh giá</string>
+    <string name="admin_ref_growth">Tăng trưởng tài khoản</string>
+    <string name="admin_ref_growth_unit">tài khoản được tạo trong tháng</string>
+    <string name="admin_ref_cumulative">Lũy kế</string>
+    <string name="admin_ref_daily">Tạo mới</string>
+    <string name="admin_ref_distribution">Phân bố địa điểm</string>
+    <string name="admin_ref_distribution_hint">Cân đối nội dung trong thư viện TravelMate</string>
+    <string name="admin_ref_shortcuts">Thao tác nhanh</string>
+    <string name="admin_ref_manage">Mở quản lý →</string>
+    <string name="admin_ref_reported_hint">Kiểm tra phản ánh của cộng đồng →</string>
+    <string name="admin_ref_overview">Tổng quan</string>
+    <string name="admin_ref_month">Tháng %1$d</string>
+    <string name="admin_ref_reported">%1$d đánh giá cần xem xét</string>
+    <string name="admin_ref_growth_caption">Hồ sơ được tạo theo ngày (UTC) · %1$s</string>
+    <string name="admin_ref_growth_unavailable">Chưa có thống kê tăng trưởng.</string>
+    <string name="admin_ref_title">Dashboard</string>
+    <string name="admin_ref_subtitle">TravelMate / Admin</string>
+    <string name="admin_ref_unknown">—</string>
+    <string name="admin_ref_day_value">Ngày %1$d: %2$d</string>
+    <dimen name="admin_chart_label">11sp</dimen>
+</resources>

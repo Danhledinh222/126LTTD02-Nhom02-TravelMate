@@ -1,0 +1,618 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="20dp">
+
+            <!-- Greeting Banner -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_admin_banner"
+                android:padding="20dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/tv_admin_welcome"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/admin_ref_greeting"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF" />
+
+                    <TextView
+                        android:id="@+id/tv_admin_date"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+
+                        android:textSize="12sp"
+                        android:textColor="#C6E5E1" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/admin_ref_tagline"
+                    android:textSize="12sp"
+                    android:textColor="#C6E5E1" />
+            </LinearLayout>
+
+            <!-- KPI Metric Cards Grid (Row 1) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="14dp">
+
+                <!-- Metric 1: Địa điểm -->
+                <LinearLayout
+                    android:id="@+id/btn_metric_destinations"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_admin_card_soft"
+                    android:padding="16dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/admin_ref_places"
+                            android:textSize="12sp"
+                            android:textColor="#547777" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_map_pin"
+                            app:tint="#0A5C6B" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_metric_destinations_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+
+                        android:textSize="28sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+                </LinearLayout>
+
+                <!-- Metric 2: Người dùng -->
+                <LinearLayout
+                    android:id="@+id/btn_metric_users"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_admin_card"
+                    android:padding="16dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/admin_ref_users"
+                            android:textSize="12sp"
+                            android:textColor="#547777" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_admin_users"
+                            app:tint="#0A5C6B" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_metric_users_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+
+                        android:textSize="28sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- KPI Metric Cards Grid (Row 2) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="12dp">
+
+                <!-- Metric 3: Danh mục -->
+                <LinearLayout
+                    android:id="@+id/btn_metric_categories"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_admin_card"
+                    android:padding="16dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/admin_ref_categories"
+                            android:textSize="12sp"
+                            android:textColor="#547777" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_admin_category"
+                            app:tint="#0A5C6B" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_metric_categories_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+
+                        android:textSize="28sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+                </LinearLayout>
+
+                <!-- Metric 4: Đánh giá -->
+                <LinearLayout
+                    android:id="@+id/btn_metric_reviews"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_admin_card"
+                    android:padding="16dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/admin_ref_reviews"
+                            android:textSize="12sp"
+                            android:textColor="#547777" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_star"
+                            app:tint="#0A5C6B" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_metric_reviews_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+
+                        android:textSize="28sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Card: Tăng trưởng tài khoản -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_admin_card"
+                android:padding="20dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/admin_ref_growth"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:id="@+id/tv_growth_month"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="#0A5C6B"
+                        android:background="@drawable/bg_admin_badge_soft"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="4dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="bottom"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        android:id="@+id/tv_monthly_new_users"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+
+                        android:textSize="28sp"
+                        android:textStyle="bold"
+                        android:textColor="#0A5C6B" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/admin_ref_growth_unit"
+                        android:textSize="12sp"
+                        android:textColor="#547777" />
+                </LinearLayout>
+
+                <!-- Filter Toggle: Lũy kế / Tạo mới -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        android:id="@+id/btn_toggle_cumulative"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:gravity="center"
+                        android:text="@string/admin_ref_cumulative"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35"
+                        android:background="@drawable/bg_admin_badge_soft"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/btn_toggle_new"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
+                        android:text="@string/admin_ref_daily"
+                        android:textSize="14sp"
+                        android:textColor="#547777"
+                        android:background="@drawable/bg_admin_item_card"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+
+                <!-- Chart View -->
+                <com.example.travelmate.ui.admin.AdminAccountGrowthChartView
+                    android:id="@+id/chart_growth"
+                    android:layout_width="match_parent"
+                    android:layout_height="144dp"
+                    android:layout_marginTop="12dp" />
+
+                <!-- Footnote -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:id="@+id/tv_growth_caption"
+                    android:textSize="11.5sp"
+                    android:textColor="#547777" />
+            </LinearLayout>
+
+            <!-- Card: Phân bố địa điểm theo danh mục -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_admin_card"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/admin_ref_distribution"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:textColor="#0D2F35" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="@string/admin_ref_distribution_hint"
+                    android:textSize="12sp"
+                    android:textColor="#547777" />
+
+                <LinearLayout
+                    android:id="@+id/layout_category_distribution"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="14dp" />
+            </LinearLayout>
+
+            <!-- Thao tác nhanh (Quick actions) -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/admin_ref_shortcuts"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="#0D2F35" />
+
+            <GridLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:columnCount="2"
+                android:rowCount="2"
+                android:layout_marginTop="10dp">
+
+                <!-- Action 1: Địa điểm -->
+                <LinearLayout
+                    android:id="@id/btn_admin_open_places"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_marginEnd="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_admin_card"
+                    android:padding="16dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:src="@drawable/ic_map_pin"
+                        app:tint="#0A5C6B" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/admin_ref_places"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/admin_ref_manage"
+                        android:textSize="12sp"
+                        android:textColor="#547777" />
+                </LinearLayout>
+
+                <!-- Action 2: Danh mục -->
+                <LinearLayout
+                    android:id="@+id/btn_action_categories"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_admin_card"
+                    android:padding="16dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:src="@drawable/ic_admin_category"
+                        app:tint="#0A5C6B" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/admin_ref_categories"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/admin_ref_manage"
+                        android:textSize="12sp"
+                        android:textColor="#547777" />
+                </LinearLayout>
+
+                <!-- Action 3: Người dùng -->
+                <LinearLayout
+                    android:id="@id/btn_admin_open_users"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_marginEnd="6dp"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_admin_card"
+                    android:padding="16dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:src="@drawable/ic_admin_users"
+                        app:tint="#0A5C6B" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/admin_ref_users"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/admin_ref_manage"
+                        android:textSize="12sp"
+                        android:textColor="#547777" />
+                </LinearLayout>
+
+                <!-- Action 4: Đánh giá -->
+                <LinearLayout
+                    android:id="@+id/btn_action_reviews"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_marginStart="6dp"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_admin_card"
+                    android:padding="16dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:src="@drawable/ic_admin_reviews"
+                        app:tint="#0A5C6B" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/admin_ref_reviews"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/admin_ref_manage"
+                        android:textSize="12sp"
+                        android:textColor="#547777" />
+                </LinearLayout>
+            </GridLayout>
+
+            <!-- Alert Card: 1 đánh giá cần xem xét -->
+            <LinearLayout
+                android:id="@+id/btn_alert_reviews"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_admin_alert_peach"
+                android:padding="16dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_admin_alert"
+                    app:tint="#B84B3F" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="12dp">
+
+                    <TextView
+                        android:id="@+id/tv_alert_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="#0D2F35" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/admin_ref_reported_hint"
+                        android:textSize="12sp"
+                        android:textColor="#B84B3F" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_arrow_right"
+                    app:tint="#B84B3F" />
+            </LinearLayout>
+
+        </LinearLayout>

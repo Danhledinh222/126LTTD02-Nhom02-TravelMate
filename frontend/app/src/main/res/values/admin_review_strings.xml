@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_review_title">Quản lý đánh giá</string>
+    <string name="admin_review_subtitle">Đánh giá cộng đồng · TravelMate</string>
+    <string name="admin_review_all">Tất cả</string>
+    <string name="admin_review_reported">Bị báo cáo</string>
+    <string name="admin_review_valid">Hợp lệ</string>
+    <string name="admin_review_hidden">Đã ẩn</string>
+    <string name="admin_review_counts">%1$d đánh giá · %2$d cần kiểm tra</string>
+    <string name="admin_review_loading">Đang tải đánh giá…</string>
+    <string name="admin_review_load_error">Không thể tải đánh giá từ máy chủ.</string>
+    <string name="admin_review_saving">Đang cập nhật trạng thái đánh giá…</string>
+    <string name="admin_review_empty">Chưa có đánh giá trong trạng thái này.</string>
+    <string name="admin_review_report_reason">Lý do báo cáo: %1$s</string>
+    <string name="admin_review_report_received">Đã nhận báo cáo từ cộng đồng.</string>
+    <string name="admin_review_keep">Giữ lại</string>
+    <string name="admin_review_hide">Ẩn</string>
+    <string name="admin_review_remove">Xóa</string>
+    <string name="admin_review_hide_title">Ẩn đánh giá</string>
+    <string name="admin_review_hide_confirm">Ẩn đánh giá của %1$s về %2$s khỏi cộng đồng?</string>
+    <string name="admin_review_remove_title">Xóa đánh giá</string>
+    <string name="admin_review_remove_confirm">Xóa đánh giá của %1$s về %2$s? Bạn không thể hoàn tác thao tác này.</string>
+    <string name="admin_review_previous">Trang trước</string>
+    <string name="admin_review_next">Trang sau</string>
+    <string name="admin_review_stars">%1$d trên 5 sao</string>
+    <string name="admin_review_conflict">Đánh giá đã thay đổi hoặc xác nhận đã hết hạn. Hãy tải lại để kiểm tra trước khi tiếp tục.</string>
+    <string name="admin_review_decision_error">Chưa xác nhận được kết quả. Hãy tải lại danh sách trước khi thực hiện thao tác khác.</string>
+    <string name="admin_review_saved">Đã cập nhật trạng thái đánh giá.</string>
+    <string name="community_review_moderated">Đánh giá đã được kiểm duyệt và không thể chỉnh sửa.</string>
+</resources>

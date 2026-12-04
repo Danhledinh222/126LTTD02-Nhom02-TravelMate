@@ -78,6 +78,9 @@
         <activity android:name=".ui.admin.AdminUserDetailActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminCreateUserActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminPlacesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminCategoryEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminCategoriesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminReviewsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminPlaceFormActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <provider
