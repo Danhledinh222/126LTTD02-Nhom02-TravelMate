@@ -14,16 +14,26 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
     private const double RadiansPerDegree = Math.PI / 180.0;
 
     public async Task<PlacePageResponse> GetPlacesAsync(
-        PlaceListRequest request,
+        DiscoveryPlaceListRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var (page, pageSize) = ValidatePagination(request.Page, request.PageSize);
-        var query = ApplyListFilters(db.ActivePlaces.AsNoTracking(), request);
-        var rows = await query
-            .OrderBy(p => p.Name)
-            .ThenBy(p => p.Id)
+        var sort = request.Sort?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(sort)) sort = DiscoveryPlaceListRequest.NameSort;
+        if (sort is not (DiscoveryPlaceListRequest.NameSort or DiscoveryPlaceListRequest.RatingSort))
+            throw new AppServiceException(StatusCodes.Status400BadRequest, "Dữ liệu không hợp lệ", "Thứ tự phải là name hoặc rating.");
+        if (request.MinStars is < 1 or > 5)
+            throw new AppServiceException(StatusCodes.Status400BadRequest, "Dữ liệu không hợp lệ", "Số sao tối thiểu phải nằm trong khoảng từ 1 đến 5.");
+
+        var query = ApplyListFilters(db.ActivePlaces.AsNoTracking().Include(p => p.CategoryEntry), request);
+        if (request.HomeFeaturedOnly)
+            query = query.Where(p => p.IsHomeFeatured);
+        var ordered = request.MinStars.HasValue || sort == DiscoveryPlaceListRequest.RatingSort
+            ? ApplyRatingCriteria(query, request.MinStars, sort == DiscoveryPlaceListRequest.RatingSort)
+            : query.OrderBy(p => p.Name).ThenBy(p => p.Id);
+        var rows = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize + 1)
             .Select(p => ToResponse(p, null))
@@ -32,6 +42,26 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
         var hasMore = rows.Count > pageSize;
         var items = hasMore ? rows.GetRange(0, pageSize) : rows;
         return new PlacePageResponse(items, page, pageSize, hasMore);
+    }
+
+    private IQueryable<Place> ApplyRatingCriteria(IQueryable<Place> query, int? minStars, bool highestFirst)
+    {
+        var published = db.PublishedReviews(); // Same visibility as the public feed, including moderation.
+        // Nullable double keeps SQL AVG fractional and leaves places with no public reviews unrated.
+        var rated = query.Select(p => new
+        {
+            Place = p,
+            Average = published.Where(r => r.PlaceId == p.Id)
+                .Average(r => (double?)r.Stars)
+        });
+        if (minStars is int minimum)
+            rated = rated.Where(x => x.Average >= minimum);
+
+        // SQL Server and SQLite both put NULL last for descending averages. Name and Id break ties.
+        var ordered = highestFirst
+            ? rated.OrderByDescending(x => x.Average).ThenBy(x => x.Place.Name)
+            : rated.OrderBy(x => x.Place.Name);
+        return ordered.ThenBy(x => x.Place.Id).Select(x => x.Place);
     }
 
     internal static IQueryable<Place> ApplyListFilters(IQueryable<Place> query, PlaceListRequest request)
@@ -73,14 +103,43 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
         if (string.IsNullOrEmpty(trimmedId) || trimmedId.Length > 120)
             throw new AppServiceException(StatusCodes.Status400BadRequest, "Dữ liệu không hợp lệ", "Mã địa điểm không hợp lệ.");
 
-        var place = await db.ActivePlaces
-            .AsNoTracking()
-            .Where(p => p.Id == trimmedId)
-            .Select(p => ToResponse(p, null))
-            .FirstOrDefaultAsync(cancellationToken)
+        var place = await (from p in db.ActivePlaces.AsNoTracking().Include(p => p.CategoryEntry)
+            where p.Id == trimmedId
+            join b in db.PlaceReferenceBudgets.AsNoTracking() on p.Id equals b.PlaceId into estimates
+            from budget in estimates.DefaultIfEmpty()
+            select new { Place = p, Budget = budget }).FirstOrDefaultAsync(cancellationToken)
             ?? throw new AppServiceException(StatusCodes.Status404NotFound, "Không tìm thấy", "Không tìm thấy địa điểm.");
 
-        return place;
+        return ToResponse(place.Place, null) with
+        {
+            SuggestedVisitTime = place.Place.SuggestedVisitTime,
+            SuggestedDuration = place.Place.SuggestedDuration,
+            ReferenceBudget = place.Budget is { MinVndPerPerson: int min, MaxVndPerPerson: int max, Includes: string includes }
+                && !string.IsNullOrWhiteSpace(includes)
+                ? new PlaceReferenceBudgetResponse(min, max, includes) : null
+        };
+    }
+
+    public async Task<PlacePageResponse> GetRelatedAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var current = await GetByIdAsync(id, cancellationToken);
+        // Local tangent-plane distance is a ranking key only, not a road distance or travel time.
+        // Scale longitude at the origin's latitude, including wraparound at the antimeridian.
+        var lonScale = Math.Cos(ToRadians(current.Latitude));
+        var hasOrigin = current.Latitude != 0 || current.Longitude != 0;
+        var candidates = from p in db.ActivePlaces.AsNoTracking().Include(p => p.CategoryEntry)
+            where p.Id != current.Id && p.RegionId == current.RegionId && p.VerifiedOn > DateOnly.MinValue && p.SourceUrl != ""
+                && db.ActivePlaces.Any(origin => origin.Id == current.Id)
+            let dy = p.Latitude - current.Latitude
+            let delta = Math.Abs(p.Longitude - current.Longitude)
+            let dx = (delta > 180 ? 360 - delta : delta) * lonScale
+            orderby (p.ImageUrl != null && p.ImageUrl != "") descending,
+                (hasOrigin && (p.Latitude != 0 || p.Longitude != 0)) descending,
+                (hasOrigin ? dy * dy + dx * dx : 0), (p.Category == current.Category) descending, p.Id
+            select p;
+        var items = await candidates
+            .Take(3).Select(p => ToResponse(p, null)).ToListAsync(cancellationToken);
+        return new PlacePageResponse(items, 1, 3, false);
     }
 
     public async Task<IReadOnlyList<PlaceRegionResponse>> GetRegionsAsync(CancellationToken cancellationToken = default)
@@ -132,7 +191,7 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
         var maxLat = Math.Min(90.0, latitude + latDelta);
 
         var query = db.ActivePlaces
-            .AsNoTracking()
+            .AsNoTracking().Include(p => p.CategoryEntry)
             .Where(p => p.Latitude >= minLat && p.Latitude <= maxLat);
 
         if (category is not null)
@@ -263,5 +322,5 @@ public sealed class PlaceService(TravelMateDbContext db) : IPlaceService
         place.ImageSourceUrl,
         place.ImageCredit,
         place.ImageLicense,
-        distanceKm);
+        distanceKm) { CategoryName = place.CategoryEntry?.Name };
 }
