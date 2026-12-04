@@ -15,5 +15,8 @@ public sealed class GeneratePlanRequest
     public required string[] Interests { get; init; }
 }
 
-public sealed record PlannerResponse(IReadOnlyList<PlannerStopResponse> Stops);
+/// <param name="Source">gemini for a validated model proposal; catalog for TravelMate's rule-based draft.</param>
+/// <param name="Stops">Chronological, distinct published places. Days not represented are unscheduled.</param>
+/// <param name="OpenDays">Zero-based days without a stop. No placeholder places are created.</param>
+public sealed record PlannerResponse(string Source, IReadOnlyList<PlannerStopResponse> Stops, IReadOnlyList<int> OpenDays);
 public sealed record PlannerStopResponse(int Day, string Time, PlaceResponse Place);
