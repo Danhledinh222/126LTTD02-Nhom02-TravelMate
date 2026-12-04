@@ -21,7 +21,6 @@ public static class TripRequestValidator
     private const int MaxInterestLength = 80;
     private const int MaxStopTitleLength = 200;
     private const int MaxStopCategoryLength = 80;
-    private const int MaxStopImageNameLength = 120;
     private const int MaxStopDescriptionLength = 2000;
     private const int MaxStopPlaceIdLength = 120;
     private const int MaxExpenseTitleLength = 200;
@@ -113,9 +112,6 @@ public static class TripRequestValidator
                     return "Danh mục điểm dừng không được để trống.";
                 if (stop.Category.Trim().Length > MaxStopCategoryLength)
                     return $"Danh mục điểm dừng không được vượt quá {MaxStopCategoryLength} ký tự.";
-
-                if (!string.IsNullOrWhiteSpace(stop.ImageName) && stop.ImageName.Trim().Length > MaxStopImageNameLength)
-                    return $"Tên ảnh điểm dừng không được vượt quá {MaxStopImageNameLength} ký tự.";
 
                 if (!string.IsNullOrWhiteSpace(stop.ImageUrl) && !IsValidPublicHttpsUrl(stop.ImageUrl))
                     return "Đường dẫn ảnh điểm dừng phải là URL HTTPS công khai và tối đa 500 ký tự.";

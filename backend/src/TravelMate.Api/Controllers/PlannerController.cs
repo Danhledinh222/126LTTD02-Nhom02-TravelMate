@@ -20,9 +20,6 @@ public sealed class PlannerController(PlannerService planner) : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
-    [ProducesResponseType(StatusCodes.Status502BadGateway)]
-    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
-    [ProducesResponseType(StatusCodes.Status504GatewayTimeout)]
     public async Task<ActionResult<PlannerResponse>> Generate([FromBody] GeneratePlanRequest request,
         CancellationToken cancellationToken) => Ok(await planner.GenerateAsync(request, cancellationToken));
 }

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "scope": "son-tra-night-market-photo-v1",
+  "cloudName": "kcjavcwx",
+  "resourceType": "image",
+  "deliveryType": "upload",
+  "folder": "travelmate/catalog",
+  "overwrite": false,
+  "existingIdPolicy": "stop without uploading",
+  "assets": [
+    {
+      "id": "cho_dem",
+      "publicId": "travelmate/catalog/cho_dem-b47567c9a1bf6e720f7e98637c894c7d9cde0dcf81bf92bbb748bca508b2510f",
+      "previewFile": "cho_dem.jpg",
+      "bytes": 230536,
+      "sha256": "b47567c9a1bf6e720f7e98637c894c7d9cde0dcf81bf92bbb748bca508b2510f",
+      "width": 1024,
+      "height": 683,
+      "placeMetadataSha256": "9d0c6e133c30b89fd31d8e2ef5c2d700cce82b8b57d070fcd1ccf13868528d3b",
+      "originalUrl": "https://foto.wuestenigel.com/wp-content/uploads/api2/entrance-gate-of-son-tra-night-market-with-led-waves-and-signboard-and-waving-flags-in-da-nang-vietnam.jpeg",
+      "sourceUrl": "https://foto.wuestenigel.com/entrance-gate-of-son-tra-night-market-with-led-waves-and-signboard-and-waving-flags-in-da-nang-vietnam/",
+      "credit": "Entrance Gate of Son Tra Night Market with LED Waves and Signboard and waving Flags in Da Nang, Vietnam — Marco Verch",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+      "licenseEvidenceUrl": "https://www.ccnull.de/foto/beleuchteter-nachtmarkt-in-son-tra-vietnam/1087079",
+      "changes": "Unmodified bytes of the photographer's provided web-size JPEG. The app may crop the view to fit its image slots; the published file is not cropped."
+    }
+  ]
+}

@@ -244,7 +244,7 @@ public sealed class TripService(
                 Position    = s.Position,
                 Title       = s.Title.Trim(),
                 Category    = s.Category.Trim(),
-                ImageName   = NormalizeOptional(s.ImageName),
+                ImageName   = null,
                 ImageUrl    = NormalizeOptional(s.ImageUrl),
                 Cost        = s.Cost,
                 Day         = s.Day,
@@ -305,7 +305,7 @@ public sealed class TripService(
                     existingStop.Position    = s.Position;
                     existingStop.Title       = s.Title.Trim();
                     existingStop.Category    = s.Category.Trim();
-                    existingStop.ImageName   = NormalizeOptional(s.ImageName);
+                    existingStop.ImageName   = null;
                     existingStop.ImageUrl    = NormalizeOptional(s.ImageUrl);
                     existingStop.Cost        = s.Cost;
                     existingStop.Day         = s.Day;
@@ -332,7 +332,7 @@ public sealed class TripService(
                         Position    = s.Position,
                         Title       = s.Title.Trim(),
                         Category    = s.Category.Trim(),
-                        ImageName   = NormalizeOptional(s.ImageName),
+                        ImageName   = null,
                         ImageUrl    = NormalizeOptional(s.ImageUrl),
                         Cost        = s.Cost,
                         Day         = s.Day,

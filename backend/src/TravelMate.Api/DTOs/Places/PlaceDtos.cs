@@ -22,6 +22,22 @@ public class PlacePageRequest
     public int? PageSize { get; init; }
 }
 
+public sealed class DiscoveryPlaceListRequest : PlaceListRequest
+{
+    /// <summary>When true, return only active places selected by an admin for nationwide Home.</summary>
+    public bool HomeFeaturedOnly { get; init; }
+
+    internal const string NameSort = "name";
+    internal const string RatingSort = "rating";
+
+    /// <summary>Inclusive minimum average of public reviews; unrated places do not match.</summary>
+    [Range(1, 5)]
+    public int? MinStars { get; init; }
+
+    /// <summary>Use name (ascending, default) or rating (highest first, unrated last).</summary>
+    public string? Sort { get; init; }
+}
+
 public class PlaceListRequest : PlacePageRequest
 {
     [StringLength(100)]
@@ -68,7 +84,25 @@ public sealed record PlaceResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ImageSourceUrl,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ImageCredit,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ImageLicense,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? DistanceKm = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? DistanceKm = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CategoryName { get; init; }
+
+    /// <summary>Suggested time of day or season. Only returned on place detail.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SuggestedVisitTime { get; init; }
+
+    /// <summary>Suggested length of a visit. Only returned on place detail.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SuggestedDuration { get; init; }
+
+    /// <summary>Optional detail-only spending allowance. SourceUrl and VerifiedOn describe the venue, not prices.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlaceReferenceBudgetResponse? ReferenceBudget { get; init; }
+}
+
+public sealed record PlaceReferenceBudgetResponse(int MinVndPerPerson, int MaxVndPerPerson, string Includes);
 
 public sealed record PlacePageResponse(IReadOnlyList<PlaceResponse> Items, int Page, int PageSize, bool HasMore);
 

@@ -58,7 +58,6 @@ public sealed class MediaCleanupAndServiceTests : IDisposable
             Position: index,
             Title: $"Stop {index}",
             Category: "food",
-            ImageName: null,
             ImageUrl: s.ImageUrl,
             Cost: 0,
             Day: 0,

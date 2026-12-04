@@ -29,6 +29,7 @@ public sealed class Place
     }
 
     public required string Category { get; set; }
+    public PlaceCategory CategoryEntry { get; set; } = null!;
     public required string RegionId { get; set; }
 
     public required string RegionName
@@ -46,6 +47,10 @@ public sealed class Place
     public double Longitude { get; set; }
     public required string SourceUrl { get; set; }
     public DateOnly VerifiedOn { get; set; }
+    internal const int SuggestedVisitTimeMaxLength = 120;
+    internal const int SuggestedDurationMaxLength = 80;
+    public string? SuggestedVisitTime { get; set; }
+    public string? SuggestedDuration { get; set; }
     public string? ImageUrl { get; set; }
     public string? ImageSourceUrl { get; set; }
     public string? ImageCredit { get; set; }
@@ -53,6 +58,7 @@ public sealed class Place
     // Protect existing and non-imported content by default. Only the importer opts new rows out.
     public bool IsAdminManaged { get; set; } = true;
     public bool IsHidden { get; set; }
+    public bool IsHomeFeatured { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     internal string NormalizedName { get; private set; } = string.Empty;

@@ -6,7 +6,7 @@ using TravelMate.Api.Services.Interfaces;
 namespace TravelMate.Api.Services;
 
 /// <summary>
-/// Kiểm tra tham chiếu ảnh trên toàn bộ Users/Trips/TripStops sau khi SQL đã lưu
+/// Kiểm tra tham chiếu ảnh trên toàn bộ Users/Trips/TripStops/Places sau khi SQL đã lưu
 /// và dọn best-effort các ảnh Cloudinary thuộc quyền sở hữu của người dùng không còn được sử dụng.
 /// </summary>
 public sealed class MediaCleanupService(
@@ -113,22 +113,30 @@ public sealed class MediaCleanupService(
     {
         var referencedUrls = new List<string>();
 
+        // The parser recognizes percent-encoded delivery paths too. Do not filter
+        // those out before parsing just because the raw URL lacks the owner UID.
         referencedUrls.AddRange(await db.Users
             .AsNoTracking()
-            .Where(u => u.AvatarUrl != null && u.AvatarUrl.Contains(ownerUid))
+            .Where(u => u.AvatarUrl != null && (u.AvatarUrl.Contains(ownerUid) || u.AvatarUrl.Contains("%")))
             .Select(u => u.AvatarUrl!)
             .ToListAsync(ct));
 
         referencedUrls.AddRange(await db.Trips
             .AsNoTracking()
-            .Where(t => t.CoverImageUrl != null && t.CoverImageUrl.Contains(ownerUid))
+            .Where(t => t.CoverImageUrl != null && (t.CoverImageUrl.Contains(ownerUid) || t.CoverImageUrl.Contains("%")))
             .Select(t => t.CoverImageUrl!)
             .ToListAsync(ct));
 
         referencedUrls.AddRange(await db.TripStops
             .AsNoTracking()
-            .Where(s => s.ImageUrl != null && s.ImageUrl.Contains(ownerUid))
+            .Where(s => s.ImageUrl != null && (s.ImageUrl.Contains(ownerUid) || s.ImageUrl.Contains("%")))
             .Select(s => s.ImageUrl!)
+            .ToListAsync(ct));
+
+        referencedUrls.AddRange(await db.Places
+            .AsNoTracking()
+            .Where(p => p.ImageUrl != null && (p.ImageUrl.Contains(ownerUid) || p.ImageUrl.Contains("%")))
+            .Select(p => p.ImageUrl!)
             .ToListAsync(ct));
 
         return referencedUrls

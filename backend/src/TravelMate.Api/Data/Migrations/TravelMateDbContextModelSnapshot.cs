@@ -125,6 +125,11 @@ namespace TravelMate.Api.Data.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<bool>("IsHomeFeatured")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<double>("Latitude")
                         .HasColumnType("float");
 
@@ -166,6 +171,14 @@ namespace TravelMate.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("SuggestedDuration")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("SuggestedVisitTime")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
                     b.Property<DateTime>("UpdatedAt")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -192,6 +205,163 @@ namespace TravelMate.Api.Data.Migrations
                             t.HasCheckConstraint("CK_Places_Latitude", "[Latitude] >= -90 AND [Latitude] <= 90");
 
                             t.HasCheckConstraint("CK_Places_Longitude", "[Longitude] >= -180 AND [Longitude] <= 180");
+                        });
+                });
+
+            modelBuilder.Entity("TravelMate.Api.Entities.PlaceCategory", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Code");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("PlaceCategories", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "beach",
+                            Description = "",
+                            Icon = "beach",
+                            IsHidden = false,
+                            Name = "Biển",
+                            NormalizedName = "bien",
+                            Version = new Guid("8e210953-a2a3-4abe-813d-173875c898e8")
+                        },
+                        new
+                        {
+                            Code = "nature",
+                            Description = "",
+                            Icon = "nature",
+                            IsHidden = false,
+                            Name = "Thiên nhiên",
+                            NormalizedName = "thien nhien",
+                            Version = new Guid("60bb09c0-0f1b-4b54-a085-03faa01a5245")
+                        },
+                        new
+                        {
+                            Code = "food",
+                            Description = "",
+                            Icon = "food",
+                            IsHidden = false,
+                            Name = "Ẩm thực",
+                            NormalizedName = "am thuc",
+                            Version = new Guid("c0495f65-40da-4969-b6a9-f05aac9654e5")
+                        },
+                        new
+                        {
+                            Code = "culture",
+                            Description = "",
+                            Icon = "culture",
+                            IsHidden = false,
+                            Name = "Văn hóa",
+                            NormalizedName = "van hoa",
+                            Version = new Guid("ac416c4b-9eb0-4dd9-a777-64f22b32f9d2")
+                        });
+                });
+
+            modelBuilder.Entity("TravelMate.Api.Entities.PlaceReferenceBudget", b =>
+                {
+                    b.Property<string>("PlaceId")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Includes")
+                        .HasMaxLength(360)
+                        .HasColumnType("nvarchar(360)");
+
+                    b.Property<int?>("MaxVndPerPerson")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MinVndPerPerson")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlaceId");
+
+                    b.ToTable("PlaceReferenceBudgets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlaceReferenceBudgets_CompleteRange", "([MinVndPerPerson] IS NULL AND [MaxVndPerPerson] IS NULL AND [Includes] IS NULL) OR ([MinVndPerPerson] IS NOT NULL AND [MaxVndPerPerson] IS NOT NULL AND [Includes] IS NOT NULL AND [MinVndPerPerson] BETWEEN 0 AND [MaxVndPerPerson] AND [MaxVndPerPerson] <= 100000000 AND TRIM([Includes]) <> '')");
+                        });
+                });
+
+            modelBuilder.Entity("TravelMate.Api.Entities.PlaceReview", b =>
+                {
+                    b.Property<string>("PlaceId")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("OwnerUid")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("ModerationRevision")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReportReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("PlaceId", "OwnerUid");
+
+                    b.HasIndex("OwnerUid");
+
+                    b.HasIndex("PlaceId", "UpdatedAt");
+
+                    b.HasIndex("Status", "UpdatedAt");
+
+                    b.ToTable("PlaceReviews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlaceReviews_Stars", "[Stars] BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_PlaceReviews_Status", "[Status] BETWEEN 0 AND 3");
                         });
                 });
 
@@ -383,6 +553,45 @@ namespace TravelMate.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_TripStops_PlannedCoordinates", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL AND [Latitude] BETWEEN -90 AND 90 AND [Longitude] BETWEEN -180 AND 180 AND ([Latitude] <> 0 OR [Longitude] <> 0))");
                         });
+                });
+
+            modelBuilder.Entity("TravelMate.Api.Entities.Place", b =>
+                {
+                    b.HasOne("TravelMate.Api.Entities.PlaceCategory", "CategoryEntry")
+                        .WithMany()
+                        .HasForeignKey("Category")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CategoryEntry");
+                });
+
+            modelBuilder.Entity("TravelMate.Api.Entities.PlaceReferenceBudget", b =>
+                {
+                    b.HasOne("TravelMate.Api.Entities.Place", null)
+                        .WithOne()
+                        .HasForeignKey("TravelMate.Api.Entities.PlaceReferenceBudget", "PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TravelMate.Api.Entities.PlaceReview", b =>
+                {
+                    b.HasOne("TravelMate.Api.Entities.AppUser", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerUid")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TravelMate.Api.Entities.Place", "Place")
+                        .WithMany()
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Owner");
+
+                    b.Navigation("Place");
                 });
 
             modelBuilder.Entity("TravelMate.Api.Entities.Trip", b =>

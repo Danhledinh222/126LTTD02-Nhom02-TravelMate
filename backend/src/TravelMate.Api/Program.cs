@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.OpenApi;
 using TravelMate.Api.Authorization;
 using TravelMate.Api.Data;
@@ -12,16 +13,29 @@ using TravelMate.Api.Services;
 using TravelMate.Api.Services.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
-var connectionString = builder.Configuration.GetConnectionString("TravelMate")
+var demo = DemoBootstrap.Configure(builder);
+var connectionString = demo?.ConnectionString ?? builder.Configuration.GetConnectionString("TravelMate")
     ?? throw new InvalidOperationException("Hãy đặt ConnectionStrings__TravelMate để kết nối SQL Server.");
 
-builder.Services.AddDbContext<TravelMateDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddDbContext<TravelMateDbContext>(options =>
+{
+    options.UseSqlServer(connectionString);
+    demo?.GuardDatabaseConnections(options);
+});
 builder.Services.AddFirebaseAuthentication(builder.Configuration, builder.Environment);
+if (demo is not null)
+{
+    // Keep real Firebase token validation, but disable ADC/Firebase Admin provisioning in Demo.
+    builder.Services.RemoveAll<IFirebaseUserProvisioner>();
+    builder.Services.AddSingleton<IFirebaseUserProvisioner, DemoDisabledFirebaseProvisioner>();
+    builder.Services.AddSingleton<IDemoInitializer>(demo);
+}
 builder.Services.AddAuthorizationBuilder().AddPolicy(AdminRequirement.PolicyName, policy =>
     policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement()));
 builder.Services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
 builder.Services.AddScoped<IAdminOverviewService, AdminOverviewService>();
 builder.Services.AddScoped<AdminPlaceService>();
+builder.Services.AddScoped<AdminCategoryService>();
 builder.Services.AddScoped<AdminUserService>();
 builder.Services.AddScoped<AdminUserManagementService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -84,14 +98,24 @@ builder.Services.AddRateLimiter(options =>
         }, token);
     };
 });
-builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
+if (demo is null)
+    builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
+else
+    builder.Services.AddSingleton<ICloudinaryService, DemoDisabledCloudinaryService>();
 builder.Services.AddScoped<IMediaCleanupService, MediaCleanupService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddControllers();
 builder.Services.AddSwaggerGen(options =>
 {
-    options.SwaggerDoc("v1", new OpenApiInfo { Title = "TravelMate API", Version = "v1" });
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = demo is not null ? "TravelMate API [LOCAL DEMO]" : "TravelMate API",
+        Version = "v1",
+        Description = demo is not null
+            ? "Dữ liệu minh họa nằm trong database riêng trên SQL Server cục bộ. API quản trị yêu cầu Firebase ID token hợp lệ khớp với tài khoản admin đang hoạt động trong database demo. Demo không tạo sẵn admin; DevAuth, tạo/xóa tài khoản Firebase và ghi Cloudinary đều bị tắt."
+            : null
+    });
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Type = SecuritySchemeType.Http,
@@ -108,12 +132,18 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 app.UseExceptionHandler();
-app.UseHttpsRedirection();
+if (demo is null)
+    app.UseHttpsRedirection();
 
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI(options => options.SwaggerEndpoint("v1/swagger.json", "TravelMate API v1"));
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("v1/swagger.json", demo is not null ? "TravelMate API v1 [LOCAL DEMO]" : "TravelMate API v1");
+        if (demo is not null)
+            options.DocumentTitle = "TravelMate API — LOCAL DEMO";
+    });
 }
 
 // Set this before authorization so challenge/forbid and exception responses are not cached either.
@@ -135,6 +165,16 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMiddleware<LockedUserMiddleware>();
 app.MapControllers();
-app.Run();
+// Public build/environment descriptor for Settings; independent of accounts, SQL rows and venue visibility.
+app.MapGet("/api/environment", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return new { demoEnvironment = demo is not null };
+}).AllowAnonymous();
+
+if (demo is not null)
+    await app.Services.GetRequiredService<IDemoInitializer>().InitializeAsync(app, app.Lifetime.ApplicationStopping);
+
+await app.RunAsync();
 
 public partial class Program;
