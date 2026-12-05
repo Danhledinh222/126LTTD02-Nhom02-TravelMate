@@ -14,7 +14,6 @@ class FirebaseSession internal constructor(
 ) {
     internal sealed interface Identity {
         object SignedOut : Identity
-        object Guest : Identity
         data class Demo(val name: String) : Identity
         data class Online(
             val uid: String,

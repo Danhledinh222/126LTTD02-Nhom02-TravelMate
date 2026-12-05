@@ -3,7 +3,7 @@ package com.example.travelmate.data.local.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/** Tài khoản demo cục bộ; không lưu mật khẩu dạng văn bản. */
+/** Bảng xác thực cục bộ cũ, giữ lại để tương thích với cơ sở dữ liệu đã cài. */
 @Entity(tableName = "auth_accounts")
 data class AuthAccountEntity(
     @PrimaryKey val email: String,

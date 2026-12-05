@@ -21,6 +21,7 @@ public sealed class MediaController(
     [ProducesResponseType(typeof(MediaUploadResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status502BadGateway)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<MediaUploadResponse>> UploadImage(
@@ -28,8 +29,11 @@ public sealed class MediaController(
         [FromQuery] string folder = "trips",
         CancellationToken cancellationToken = default)
     {
+        if (string.Equals(folder?.Trim(), CloudinaryAssetHelper.PlacesFolder, StringComparison.OrdinalIgnoreCase))
+            return Forbid();
+
         var uid    = User.GetRequiredUid();
-        var result = await cloudinaryService.UploadImageAsync(file, uid, folder, cancellationToken);
+        var result = await cloudinaryService.UploadImageAsync(file, uid, folder ?? "trips", cancellationToken);
         return Ok(result);
     }
 
@@ -51,7 +55,8 @@ public sealed class MediaController(
         var rootFolder = CloudinaryAssetHelper.GetRootFolder(configuration);
         var trimmedId  = publicId.Trim();
 
-        if (!CloudinaryAssetHelper.IsOwnedPublicId(trimmedId, rootFolder, uid))
+        if (!CloudinaryAssetHelper.IsOwnedPublicId(trimmedId, rootFolder, uid)
+            || CloudinaryAssetHelper.IsOwnedPublicId(trimmedId, rootFolder, uid, CloudinaryAssetHelper.PlacesFolder))
             return Forbid();
 
         var result = await mediaCleanupService.DeleteOwnedAssetIfUnreferencedAsync(uid, trimmedId, cancellationToken);

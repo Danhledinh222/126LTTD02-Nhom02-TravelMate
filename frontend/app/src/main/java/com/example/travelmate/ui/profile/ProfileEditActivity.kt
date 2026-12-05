@@ -19,10 +19,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import java.io.File
 
-class ProfileEditActivity : AppCompatActivity() {
+class ProfileEditActivity : SignedInActivity() {
     private lateinit var store: ProfileRepository
     private var existingAvatar: String? = null
     private var draftAvatar: String? = null
@@ -42,8 +42,7 @@ class ProfileEditActivity : AppCompatActivity() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         store = ProfileRepository.from(this)
         val restoredScope = savedInstanceState?.getString(KEY_SCOPE)
         // A restored draft belongs to the identity that created it, not the current account.
@@ -98,17 +97,14 @@ class ProfileEditActivity : AppCompatActivity() {
 
         content.addView(fieldLabel(getString(R.string.settings_email_label)))
         val currentEmail = store.email()
-        val emailValue = currentEmail.ifEmpty { getString(R.string.settings_guest_email) }
-        val emailView = inputField(emailValue, getString(R.string.settings_email_label)).apply {
+        val emailView = inputField(currentEmail, getString(R.string.settings_email_label)).apply {
             isEnabled = false
             isFocusable = false
             setTextColor(SettingsUi.color(context, R.color.text_secondary))
             background = SettingsUi.shape(context, R.color.background, 16, R.color.border)
         }
         content.addView(emailView, SettingsUi.lp(top = 8, bottom = 6, context = this))
-        val emailExplain = SettingsUi.text(this,
-            if (currentEmail.isNotEmpty()) getString(R.string.settings_email_readonly) else getString(R.string.settings_email_guest),
-            12, secondary = true)
+        val emailExplain = SettingsUi.text(this, getString(R.string.settings_email_readonly), 12, secondary = true)
         content.addView(emailExplain, SettingsUi.lp(bottom = 18, context = this))
 
         content.addView(fieldLabel(getString(R.string.settings_location_label)))
@@ -189,8 +185,7 @@ class ProfileEditActivity : AppCompatActivity() {
         if (::locationInput.isInitialized) locationInput.isEnabled = !saving
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_SCOPE, store.storageScopeKey)
         outState.putString(KEY_AVATAR, draftAvatar)
         if (::nameInput.isInitialized) outState.putString(KEY_NAME, nameInput.text.toString())

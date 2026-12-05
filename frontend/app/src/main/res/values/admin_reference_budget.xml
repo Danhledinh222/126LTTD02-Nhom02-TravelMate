@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="et_admin_place_budget_min" type="id" />
+    <item name="et_admin_place_budget_max" type="id" />
+    <item name="et_admin_place_budget_includes" type="id" />
+    <string name="admin_place_budget_min">Tối thiểu (VND/người)</string>
+    <string name="admin_place_budget_max">Tối đa (VND/người)</string>
+    <string name="admin_place_budget_includes">Gồm những gì?</string>
+    <string name="admin_place_budget_min_hint">Ví dụ: 50000</string>
+    <string name="admin_place_budget_max_hint">Ví dụ: 120000</string>
+    <string name="admin_place_budget_scope_hint">Ví dụ: một bữa ăn và nước uống, không gồm di chuyển</string>
+    <string name="admin_place_budget_help">Ước tính cho một người mỗi lượt ghé, không phải giá niêm yết. Để trống cả ba ô nếu chưa biết; xóa cả ba rồi lưu để rút ước tính đã đăng.</string>
+    <string name="admin_place_budget_error">Nhập hai số nguyên từ 0 đến 100.000.000 VND/người (tối đa ≥ tối thiểu) và mô tả từ 1 đến 360 ký tự, hoặc để trống cả ba ô.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_completed_title">Chuyến đi đã hoàn thành</string>
+    <string name="profile_completed_count_description">%1$d chuyến đi hoàn thành</string>
+    <string name="profile_completed_see_all">Xem tất cả chuyến đi đã hoàn thành</string>
+    <string name="profile_completed_empty_title">Chưa có chuyến đi hoàn thành</string>
+    <string name="profile_completed_empty_hint">Các chuyến đi đã kết thúc sẽ xuất hiện tại đây.</string>
+    <string name="profile_completed_open_summary">%1$s, xem tổng kết</string>
+</resources>

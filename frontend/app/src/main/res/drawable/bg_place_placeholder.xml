@@ -2,12 +2,13 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
+            <size android:width="120dp" android:height="72dp" />
             <solid android:color="@color/step_bg" />
         </shape>
     </item>
     <item
-        android:width="36dp"
-        android:height="36dp"
-        android:drawable="@drawable/ic_map_pin"
+        android:width="12dp"
+        android:height="12dp"
+        android:drawable="@drawable/ic_journal_camera"
         android:gravity="center" />
 </layer-list>

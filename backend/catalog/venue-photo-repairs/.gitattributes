@@ -1,0 +1,4 @@
+# Keep the exact bytes reviewed by the publish gate.
+publish-manifest.dry-run.json text eol=lf
+contributor-manifest.dry-run.json text eol=lf
+son-tra-manifest.dry-run.json text eol=lf

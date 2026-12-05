@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.LruCache
 import android.view.View
@@ -71,6 +72,23 @@ object TripImages {
         object : LruCache<String, Bitmap>(cacheKb) {
             override fun sizeOf(key: String, value: Bitmap): Int =
                 (value.byteCount / 1024).coerceAtLeast(1)
+        }
+    }
+
+    // Only the fixed worker pool uses these locks. Recheck the cache after waiting for the same image.
+    private val downloadLocks = Array(32) { Any() }
+    private val retryAfter = LruCache<String, Long>(128)
+
+    private fun cacheKey(display: CommonsThumbnails.Request): String = "${display.url}@${display.size}"
+
+    @WorkerThread
+    private fun cachedOrDownload(display: CommonsThumbnails.Request, key: String = cacheKey(display)): Bitmap? {
+        val lock = downloadLocks[(key.hashCode() and Int.MAX_VALUE) % downloadLocks.size]
+        synchronized(lock) {
+            memoryCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+            if (Thread.currentThread().isInterrupted) return null
+            if ((retryAfter.get(display.url) ?: 0L) > SystemClock.elapsedRealtime()) return null
+            return downloadAndDecode(display.url, display.size)?.also { memoryCache.put(key, it) }
         }
     }
 
@@ -180,23 +198,18 @@ object TripImages {
         return fromPath?.takeIf { it in ALLOWED_EXTENSIONS }
     }
 
-    fun coverFallback(trip: ManualTrip): Int =
-        trip.stops.firstOrNull { it.image != 0 }?.image
-            ?: R.drawable.bg_place_placeholder
-
-    @SuppressLint("DiscouragedApi")
-    fun stopFallback(context: Context, stop: TripStop, @DrawableRes tripFallback: Int = R.drawable.bg_place_placeholder): Int {
-        if (stop.image != 0) return stop.image
-        val name = stop.imageName?.trim()?.takeIf { it.isNotEmpty() }
-        if (name != null) {
-            val resolved = context.resources.getIdentifier(name, "drawable", context.packageName)
-            if (resolved != 0) return resolved
-        }
-        return tripFallback.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder
+    fun clearMemoryCache() {
+        memoryCache.evictAll()
+        retryAfter.evictAll()
     }
 
     fun loadCover(imageView: ImageView, trip: ManualTrip, size: Int = 900) {
-        load(imageView, trip.coverImageUrl, coverFallback(trip), size)
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { loadCover(imageView, trip, size) }
+            return
+        }
+        val candidates = TripCoverPhotos.requests(trip, size.coerceIn(64, MAX_DECODE_DIMENSION))
+        bindRequests(imageView, candidates, R.drawable.bg_place_placeholder)
     }
 
     fun loadStop(
@@ -205,8 +218,7 @@ object TripImages {
         @DrawableRes fallbackRes: Int = R.drawable.bg_place_placeholder,
         size: Int = 320
     ) {
-        val resolvedFallback = stopFallback(imageView.context, stop, fallbackRes)
-        load(imageView, stop.imageUrl, resolvedFallback, size)
+        load(imageView, stop.imageUrl, fallbackRes, size)
     }
 
     fun load(imageView: ImageView, url: String?, @DrawableRes fallbackRes: Int, size: Int = 600) {
@@ -214,19 +226,35 @@ object TripImages {
             main.post { load(imageView, url, fallbackRes, size) }
             return
         }
+        val trimmed = url?.trim()?.takeIf { TripRemoteGateway.isValidPublicHttpsUrl(it) }
+        val candidates = if (trimmed == null) {
+            emptyList()
+        } else {
+            listOf(CommonsThumbnails.forDisplay(trimmed, size.coerceIn(64, MAX_DECODE_DIMENSION)))
+        }
+        bindRequests(imageView, candidates, fallbackRes)
+    }
+
+    private fun bindRequests(
+        imageView: ImageView,
+        candidates: List<CommonsThumbnails.Request>,
+        @DrawableRes fallbackRes: Int
+    ) {
         clear(imageView)
         val safeFallback = if (fallbackRes != 0) fallbackRes else R.drawable.bg_place_placeholder
         imageView.setImageResource(safeFallback)
 
-        val trimmed = url?.trim()?.takeIf { TripRemoteGateway.isValidPublicHttpsUrl(it) } ?: return
-        val boundedSize = size.coerceIn(64, MAX_DECODE_DIMENSION)
-        val cacheKey = "$trimmed@$boundedSize"
-        memoryCache.get(cacheKey)?.takeIf { !it.isRecycled }?.let { cached ->
-            imageView.setImageBitmap(cached)
-            return
+        if (candidates.isEmpty()) return
+        val now = SystemClock.elapsedRealtime()
+        for (candidate in candidates) {
+            memoryCache.get(cacheKey(candidate))?.takeIf { !it.isRecycled }?.let { cached ->
+                imageView.setImageBitmap(cached)
+                return
+            }
+            if ((retryAfter.get(candidate.url) ?: 0L) <= now) break
         }
 
-        val request = RemoteImageRequest(imageView, trimmed, cacheKey, boundedSize, safeFallback)
+        val request = RemoteImageRequest(imageView, candidates, safeFallback)
         imageView.setTag(R.id.trip_image_request_tag, request)
         imageView.addOnAttachStateChangeListener(request)
         request.start()
@@ -263,24 +291,21 @@ object TripImages {
         }
     }
 
-    fun fetchBitmapAsync(url: String?, size: Int = 160, onResult: (Bitmap?) -> Unit) {
+    fun fetchBitmapAsync(context: Context, url: String?, size: Int = 160, onResult: (Bitmap?) -> Unit) {
         val trimmed = url?.trim()?.takeIf { TripRemoteGateway.isValidPublicHttpsUrl(it) }
         if (trimmed == null) {
             if (Looper.myLooper() == Looper.getMainLooper()) onResult(null) else main.post { onResult(null) }
             return
         }
-        val boundedSize = size.coerceIn(64, MAX_DECODE_DIMENSION)
-        val cacheKey = "$trimmed@$boundedSize"
+        val display = CommonsThumbnails.forDisplay(trimmed, size.coerceIn(64, MAX_DECODE_DIMENSION))
+        val cacheKey = "${display.url}@${display.size}"
         memoryCache.get(cacheKey)?.takeIf { !it.isRecycled }?.let { cached ->
             if (Looper.myLooper() == Looper.getMainLooper()) onResult(cached) else main.post { onResult(cached) }
             return
         }
         try {
             worker.execute {
-                val bitmap = downloadAndDecode(trimmed, boundedSize)
-                if (bitmap != null && !bitmap.isRecycled) {
-                    memoryCache.put(cacheKey, bitmap)
-                }
+                val bitmap = cachedOrDownload(display, cacheKey)
                 main.post { onResult(bitmap?.takeIf { !it.isRecycled }) }
             }
         } catch (_: RejectedExecutionException) {
@@ -295,26 +320,28 @@ object TripImages {
 
     private class RemoteImageRequest(
         view: ImageView,
-        private val url: String,
-        private val cacheKey: String,
-        private val maxSize: Int,
+        private val candidates: List<CommonsThumbnails.Request>,
         @param:DrawableRes private val fallbackRes: Int
     ) : View.OnAttachStateChangeListener {
         private val target = WeakReference(view)
         private val owner = findActivity(view.context)?.let { WeakReference(it) }
         private var task: FutureTask<Unit>? = null
+        @Volatile
         private var generation = 0
         private var pending: Bitmap? = null
         private var hasPending = false
+        @Volatile
         private var disposed = false
 
         fun start() {
             if (disposed || task != null || !alive()) return
             val expected = generation
             val job = FutureTask<Unit> {
-                val bitmap = downloadAndDecode(url, maxSize)
-                if (bitmap != null && !bitmap.isRecycled) {
-                    memoryCache.put(cacheKey, bitmap)
+                val bitmap = TripCoverPhotos.firstAvailable(
+                    requests = candidates,
+                    shouldStop = { disposed || generation != expected || Thread.currentThread().isInterrupted || !alive() }
+                ) { candidate ->
+                    cachedOrDownload(candidate)
                 }
                 main.post { deliver(expected, bitmap) }
                 Unit
@@ -419,6 +446,12 @@ object TripImages {
                     }
                     return null
                 }
+                if (code == 429) {
+                    val seconds = connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 3600L) ?: 60L
+                    val deadline = SystemClock.elapsedRealtime() + seconds * 1000
+                    retryAfter.put(currentUrl, deadline)
+                    retryAfter.put(rawUrl, deadline)
+                }
                 if (code !in 200..299) return null
                 break
             }
@@ -443,7 +476,9 @@ object TripImages {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
             val longest = maxOf(bounds.outWidth, bounds.outHeight).toLong()
-            while ((longest + sample - 1) / sample > maxSize && sample < (1 shl 30)) sample *= 2
+            // Decode the nearest power-of-two level *above* the display size. Rounding down
+            // turns a 500×667 portrait at a requested 160 px into a blurry 63×84 map pin.
+            while (sample < (1 shl 30) && longest / (sample * 2L) >= maxSize) sample *= 2
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         } catch (_: Exception) {
             null

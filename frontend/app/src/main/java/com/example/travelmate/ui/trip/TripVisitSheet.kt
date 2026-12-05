@@ -97,12 +97,8 @@ class TripVisitSheet : BottomSheetDialogFragment() {
         val header = ui.row()
         header.addView(ui.text(if (visited) "Cập nhật tham quan" else "Xác nhận đã tham quan", 19f, true),
             LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(ui.text("×", 28f, color = ProfileUi.MUTED).apply {
+        header.addView(ui.closeButton("Đóng, không lưu thay đổi") { dismiss() }.apply {
             id = R.id.trip_visit_close
-            gravity = Gravity.CENTER
-            contentDescription = "Đóng, không lưu thay đổi"
-            isFocusable = true
-            setOnClickListener { dismiss() }
         }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
         root.addView(header)
 

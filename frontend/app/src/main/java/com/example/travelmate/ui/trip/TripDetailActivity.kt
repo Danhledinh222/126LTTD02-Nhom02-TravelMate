@@ -29,7 +29,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
@@ -48,7 +48,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Tổng quan chỉ đọc với các thẻ lịch trình, ngân sách và địa điểm lân cận. */
-class TripDetailActivity : AppCompatActivity() {
+class TripDetailActivity : SignedInActivity() {
 
     private lateinit var ui: ProfileUi
     private val viewModel: TripDetailViewModel by viewModels()
@@ -88,8 +88,7 @@ class TripDetailActivity : AppCompatActivity() {
             }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         ui = ProfileUi(this)
         boundScopeKey = savedInstanceState?.getString("bound_scope_key") ?: viewModel.storageScopeKey
         if (savedInstanceState != null && (!viewModel.isScopeCurrent || boundScopeKey != viewModel.storageScopeKey)) {
@@ -129,8 +128,7 @@ class TripDetailActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         if (!viewModel.isScopeCurrent || boundScopeKey != viewModel.storageScopeKey) {
             finish()
             return
@@ -158,7 +156,7 @@ class TripDetailActivity : AppCompatActivity() {
         }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString("bound_scope_key", boundScopeKey)
         outState.putString("trip_id", tripId)
         outState.putInt("active_tab", activeTab)
@@ -169,7 +167,6 @@ class TripDetailActivity : AppCompatActivity() {
             draft.focusedInputId = (activeDialog?.currentFocus as? EditText)?.id ?: draft.focusedInputId
             outState.putBundle("active_dialog_draft", draft.toBundle())
         }
-        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
@@ -1674,11 +1671,19 @@ class TripDetailActivity : AppCompatActivity() {
             doneHidesKeyboard()
             setText(draft.input)
             setSelection(text.length)
+            setTextColor(ProfileUi.INK)
+            textSize = 14f
+            background = ui.rounded(ProfileUi.PALE, 12, ProfileUi.BORDER)
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
             doAfterTextChanged { draft.input = it.toString(); error = null }
+        }
+        val inputContainer = FrameLayout(this).apply {
+            setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(4))
+            addView(input, FrameLayout.LayoutParams(-1, -2))
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Đổi tên chuyến đi")
-            .setView(input)
+            .setView(inputContainer)
             .setPositiveButton("Lưu", null)
             .setNegativeButton("Hủy", null)
             .create()
@@ -1753,11 +1758,19 @@ class TripDetailActivity : AppCompatActivity() {
             doneHidesKeyboard()
             setText(draft.input)
             setSelection(text.length)
+            setTextColor(ProfileUi.INK)
+            textSize = 14f
+            background = ui.rounded(ProfileUi.PALE, 12, ProfileUi.BORDER)
+            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
             doAfterTextChanged { draft.input = it.toString(); error = null }
+        }
+        val inputContainer = FrameLayout(this).apply {
+            setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(4))
+            addView(input, FrameLayout.LayoutParams(-1, -2))
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Điều chỉnh ngân sách (₫)")
-            .setView(input)
+            .setView(inputContainer)
             .setPositiveButton("Cập nhật", null)
             .setNegativeButton("Hủy", null)
             .create()

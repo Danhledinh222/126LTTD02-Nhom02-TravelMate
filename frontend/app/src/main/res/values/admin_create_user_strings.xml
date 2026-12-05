@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="admin_create_title">Tạo tài khoản mới</string>
+    <string name="admin_create_user_header_subtitle">Cấp tài khoản, vai trò &amp; xác nhận</string>
     <string name="admin_create_user_entry_title">Tạo tài khoản hệ thống</string>
     <string name="admin_create_user_entry_desc">Khởi tạo tài khoản người dùng hoặc quản trị viên mới trực tiếp trên máy chủ TravelMate.</string>
 
     <string name="admin_create_user_notice">Tài khoản được tạo trực tiếp trên Firebase và máy chủ TravelMate, đồng thời được đánh dấu đã xác thực email. Không lưu mật khẩu trên thiết bị.</string>
+    <string name="admin_create_user_account_section_title">Thông tin đăng nhập</string>
+    <string name="admin_create_user_account_section_desc">Email, tên hiển thị và mật khẩu khởi tạo.</string>
+    <string name="admin_create_user_role_section_title">Phân quyền &amp; xác nhận</string>
+    <string name="admin_create_user_role_section_desc">Chọn vai trò phù hợp và xác nhận quyền sở hữu email.</string>
+    <string name="admin_create_user_result_desc">Tài khoản đã được khởi tạo trên Firebase và máy chủ TravelMate.</string>
     <string name="admin_create_user_email_label">Email *</string>
     <string name="admin_create_user_email_hint">nguoidung@example.com</string>
     <string name="admin_create_user_password_label">Mật khẩu khởi tạo *</string>

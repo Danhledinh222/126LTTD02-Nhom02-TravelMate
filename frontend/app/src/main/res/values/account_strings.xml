@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="account_greeting">Chào %1$s,</string>
-    <string name="account_guest_greeting">Chào bạn,</string>
-    <string name="account_guest_avatar">K</string>
-    <string name="account_guest_title">Khám phá cùng TravelMate</string>
-    <string name="account_guest_body">Bạn đang khám phá với tư cách khách. Đăng nhập hoặc tạo tài khoản để quản lý thông tin cá nhân trên thiết bị này.</string>
-    <string name="account_signin">Đăng nhập / Tạo tài khoản</string>
-    <string name="account_signed_body">%1$s\n\nTài khoản được lưu trên thiết bị này, chưa đồng bộ máy chủ.</string>
-    <string name="account_logout">Đăng xuất</string>
-    <string name="account_close">Đóng</string>
+    <string name="account_default_greeting">Chào bạn,</string>
+    <string name="account_default_avatar">T</string>
 </resources>

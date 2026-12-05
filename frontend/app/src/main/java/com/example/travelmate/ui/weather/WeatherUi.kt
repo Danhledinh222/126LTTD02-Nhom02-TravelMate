@@ -24,11 +24,11 @@ import kotlin.math.roundToInt
 
 /** Chỉ dùng để hiển thị. Không chứa khóa API, không thay đổi địa điểm hay chỉnh sửa lịch trình theo thời tiết. */
 object WeatherUi {
-    const val INK = 0xFF173C3A.toInt()
-    const val MUTED = 0xFF597572.toInt()
-    const val TEAL = 0xFF087E80.toInt()
-    const val PALE = 0xFFEAF6F3.toInt()
-    const val BORDER = 0xFFD2E8E2.toInt()
+    const val INK = 0xFF0D2F35.toInt()
+    const val MUTED = 0xFF547777.toInt()
+    const val TEAL = 0xFF0A5C6B.toInt()
+    const val PALE = 0xFFF2F8F7.toInt()
+    const val BORDER = 0xFFE0ECEB.toInt()
     const val AMBER = 0xFF885512.toInt()
 
     fun dp(context: Context, value: Int) = (context.resources.displayMetrics.density * value + .5f).toInt()

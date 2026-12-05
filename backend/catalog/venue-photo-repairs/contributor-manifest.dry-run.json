@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "scope": "banh-xeo-7-toi-contributor-photo-v1",
+  "cloudName": "kcjavcwx",
+  "resourceType": "image",
+  "deliveryType": "upload",
+  "folder": "travelmate/catalog",
+  "overwrite": false,
+  "existingIdPolicy": "stop without uploading",
+  "assets": [
+    {
+      "id": "banh_xeo_7_toi",
+      "publicId": "travelmate/catalog/banh_xeo_7_toi-e3a3137427afbe2aeb27881cfa03a52054ee443e7f420521e2759cc39c9b9811",
+      "previewFile": "banh_xeo_7_toi.jpg",
+      "bytes": 194361,
+      "sha256": "e3a3137427afbe2aeb27881cfa03a52054ee443e7f420521e2759cc39c9b9811",
+      "width": 800,
+      "height": 800,
+      "rawBytes": 195180,
+      "rawSha256": "6125d9d699ef2052f92193786878a65532e82d16140c0f8f0e17b8c6bb276684",
+      "rawWidth": 800,
+      "rawHeight": 800,
+      "placeMetadataSha256": "9bed63b3a817c5c85d51015d83a4df6f4f48a46f996ecf03bdbc49641d387b88",
+      "originalUrl": null,
+      "sourceUrl": null,
+      "credit": "Photo by the TravelMate contributor",
+      "license": "Permission for public display in TravelMate and hosting on its Cloudinary account only. No open license.",
+      "provenance": "Private attachment supplied by the contributor, who confirms taking this photograph of the venue and authorizes the stated use. No public original or image source page was supplied.",
+      "changes": "Removed EXIF, XMP and other ancillary metadata; preserved the Adobe color transform and compressed image without recompression."
+    }
+  ]
+}

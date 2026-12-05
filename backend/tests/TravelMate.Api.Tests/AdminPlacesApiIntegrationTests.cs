@@ -20,6 +20,8 @@ public sealed class AdminPlacesApiIntegrationTests : AuthenticatedApiTestBase
 {
     private const string Endpoint = "/api/admin/places";
     private const string Admin = "CatalogEditor", Owner = "TripOwner";
+    // AuthenticatedApiTestBase configures the synthetic demo cloud and travelmate root.
+    private const string AdminPlaceImage = "https://res.cloudinary.com/demo/image/upload/v1/travelmate/places/CatalogEditor/beach_fixture.jpg";
     private readonly RecordingGemini _gemini = new();
     private readonly BeforeSave _race = new();
 
@@ -94,11 +96,11 @@ public sealed class AdminPlacesApiIntegrationTests : AuthenticatedApiTestBase
     }
 
     [Fact]
-    public async Task HideAndRestore_UpdatesDiscoveryPlannerAndCounts_ButNotSavedStopsOrJournals()
+    public async Task HideEditAndRestore_UpdatesDiscoveryPlannerAndCounts_ButPreservesSavedTripSnapshots()
     {
         await SeedUsersAsync();
         var input = PlaceInput();
-        input["imageUrl"] = "https://example.org/beach.jpg";
+        input["imageUrl"] = AdminPlaceImage;
         input["imageSourceUrl"] = "https://example.org/credits";
         input["imageCredit"] = "Fixture contributor";
         input["imageLicense"] = "CC BY-SA 4.0";
@@ -106,6 +108,10 @@ public sealed class AdminPlacesApiIntegrationTests : AuthenticatedApiTestBase
         Assert.Equal("dest_1", place.Id);
         Assert.False(place.IsHidden);
         Assert.EndsWith("Z", place.Version);
+        Assert.Equal(AdminPlaceImage, place.ImageUrl);
+        Assert.Equal("https://example.org/credits", place.ImageSourceUrl);
+        Assert.Equal("Fixture contributor", place.ImageCredit);
+        Assert.Equal("CC BY-SA 4.0", place.ImageLicense);
 
         // A second candidate keeps the planner callable while dest_1 is hidden.
         // A separate, single-place region checks that an entirely hidden region disappears.
@@ -118,8 +124,9 @@ public sealed class AdminPlacesApiIntegrationTests : AuthenticatedApiTestBase
         bayInput["regionName"] = "Nha Trang";
         var bay = await CreatePlace(bayInput);
 
-        async Task AssertDiscovery(bool visible)
+        async Task AssertDiscovery(bool visible, AdminPlaceResponse? current = null)
         {
+            current ??= place;
             var search = await Client.GetFromJsonAsync<PlacePageResponse>("/api/places?q=my%20khe&regionId=da_nang");
             Assert.Equal(visible, search!.Items.Any(p => p.Id == place.Id));
             using var detail = await Client.GetAsync($"/api/places/{place.Id}");
@@ -128,7 +135,7 @@ public sealed class AdminPlacesApiIntegrationTests : AuthenticatedApiTestBase
             Assert.Contains(regions!, r => r.Id == "da_nang");
             Assert.Equal(visible, regions!.Any(r => r.Id == bay.RegionId));
             var nearby = await Read<PlacePageResponse>(HttpMethod.Post, "/api/places/nearby",
-                new { place.Latitude, place.Longitude, radiusKm = 1 }, uid: null);
+                new { current.Latitude, current.Longitude, radiusKm = 1 }, uid: null);
             Assert.Equal(visible, nearby.Items.Any(p => p.Id == place.Id));
             var plan = await Read<PlannerResponse>(HttpMethod.Post, "/api/planner/generate", new
             {
@@ -157,23 +164,64 @@ public sealed class AdminPlacesApiIntegrationTests : AuthenticatedApiTestBase
             }, Owner, HttpStatusCode.Created));
         }
 
+        async Task AssertSavedTripSnapshots()
+        {
+            foreach (var saved in trips)
+            {
+                var loaded = await Read<TripResponse>(HttpMethod.Get, $"/api/trips/{saved.Id}", uid: Owner);
+                Assert.Equal(saved.OwnerUid, loaded.OwnerUid);
+                Assert.Equal(saved.Name, loaded.Name);
+                Assert.Equal(saved.DestinationId, loaded.DestinationId);
+                Assert.Equal(saved.DestinationName, loaded.DestinationName);
+                Assert.Equal(saved.Budget, loaded.Budget);
+                Assert.Equal(saved.People, loaded.People);
+                Assert.Equal(saved.TravelType, loaded.TravelType);
+                Assert.Equal(saved.Interests, loaded.Interests);
+                Assert.Equal(saved.Pace, loaded.Pace);
+                Assert.Equal(saved.CoverImageUrl, loaded.CoverImageUrl);
+                Assert.Equal(saved.StartDate, loaded.StartDate);
+                Assert.Equal(saved.EndDate, loaded.EndDate);
+                Assert.Equal(saved.EndedOn, loaded.EndedOn);
+                Assert.Equal(saved.UpdatedAt.Ticks, loaded.UpdatedAt.Ticks);
+                var snapshot = Assert.Single(loaded.Stops);
+                Assert.Equal(Assert.Single(saved.Stops), snapshot);
+                Assert.Equal(place.Id, snapshot.PlaceId);
+                Assert.Equal(place.Name, snapshot.Title);
+                Assert.Equal(place.Description, snapshot.Description);
+                Assert.Equal(place.ImageUrl, snapshot.ImageUrl);
+                Assert.Equal(place.Latitude, snapshot.Latitude);
+                Assert.Equal(place.Longitude, snapshot.Longitude);
+                Assert.Equal(saved.Expenses, loaded.Expenses);
+            }
+        }
+
         var hidden = await Visibility(place, true);
         var hiddenBay = await Visibility(bay, true);
         Assert.True(hidden.IsHidden);
         Assert.NotEqual(place.Version, hidden.Version);
         Assert.Equal(hidden, await Read<AdminPlaceResponse>(HttpMethod.Get, $"{Endpoint}/{place.Id}"));
         await AssertDiscovery(false);
+        await AssertSavedTripSnapshots();
 
         // Neither a body-supplied ID nor a visibility flag can be applied by a content edit.
         input["id"] = "replacement_id";
         input["isHidden"] = false;
         input["version"] = hidden.Version;
         input["name"] = "Bãi biển Mỹ Khê mới";
+        input["description"] = "Nội dung danh mục đã thay đổi, không phải bản chụp chuyến đi.";
+        input["latitude"] = 16.0692;
+        input["longitude"] = 108.2584;
         input["imageUrl"] = input["imageSourceUrl"] = input["imageCredit"] = input["imageLicense"] = null;
         var edited = await Read<AdminPlaceResponse>(HttpMethod.Put, $"{Endpoint}/{place.Id}", input);
         Assert.Equal(place.Id, edited.Id);
         Assert.True(edited.IsHidden);
+        Assert.NotEqual(place.Latitude, edited.Latitude);
+        Assert.NotEqual(place.Longitude, edited.Longitude);
+        Assert.Null(edited.ImageUrl);
+        Assert.Null(edited.ImageSourceUrl);
         Assert.Null(edited.ImageCredit);
+        Assert.Null(edited.ImageLicense);
+        await AssertDiscovery(false, edited);
         var hiddenPage = await Read<AdminPlacePageResponse>(HttpMethod.Get,
             Endpoint + "?q=khe%20moi&regionId=da_nang&category=beach&visibility=hidden");
         Assert.Equal(edited, Assert.Single(hiddenPage.Items));
@@ -182,18 +230,126 @@ public sealed class AdminPlacesApiIntegrationTests : AuthenticatedApiTestBase
         var allPage = await Read<AdminPlacePageResponse>(HttpMethod.Get, Endpoint + "?visibility=all&page=1&pageSize=2");
         Assert.Equal((1, 2, true, 2), (allPage.Page, allPage.PageSize, allPage.HasMore, allPage.Items.Count));
 
-        foreach (var saved in trips)
-        {
-            var loaded = await Read<TripResponse>(HttpMethod.Get, $"/api/trips/{saved.Id}", uid: Owner);
-            Assert.Equal(saved.EndedOn, loaded.EndedOn);
-            Assert.Equal(saved.UpdatedAt.Ticks, loaded.UpdatedAt.Ticks);
-            Assert.Equal(Assert.Single(saved.Stops), Assert.Single(loaded.Stops));
-        }
+        await AssertSavedTripSnapshots();
+        // The old catalog photo is still referenced by both saved trips, so editing the
+        // catalog must not remove the underlying image even though the place cleared it.
+        Assert.Empty(FakeCloudinary.DeletedPublicIds);
 
         var restored = await Visibility(edited, false);
         await Visibility(hiddenBay, false);
         Assert.Equal("Bãi biển Mỹ Khê mới", restored.Name);
-        await AssertDiscovery(true);
+        Assert.Equal(edited.Latitude, restored.Latitude);
+        Assert.Equal(edited.Longitude, restored.Longitude);
+        await AssertDiscovery(true, restored);
+        await AssertSavedTripSnapshots();
+    }
+
+    [Theory]
+    [InlineData("https://example.org/beach.jpg")]
+    [InlineData("https://res.cloudinary.com/demo/image/upload/v1/travelmate/places/TripOwner/beach_fixture.jpg")]
+    [InlineData("https://res.cloudinary.com/demo/image/upload/v1/travelmate/trips/CatalogEditor/beach_fixture.jpg")]
+    [InlineData("https://res.cloudinary.com/other-cloud/image/upload/v1/travelmate/places/CatalogEditor/beach_fixture.jpg")]
+    [InlineData("https://res.cloudinary.com/demo/image/upload/v1/other-root/places/CatalogEditor/beach_fixture.jpg")]
+    [InlineData("https://res.cloudinary.com/demo/image/upload/c_fill,w_300/v1/travelmate/places/CatalogEditor/beach_fixture.jpg")]
+    public async Task NewImages_RejectExternalOrNonOwnedCanonicalUrls_OnCreateAndReplacement(string imageUrl)
+    {
+        await SeedUsersAsync();
+        var input = PlaceInput();
+        input["imageUrl"] = imageUrl;
+        // Complete, valid attribution ensures these requests fail on ownership, not missing metadata.
+        input["imageSourceUrl"] = "https://example.org/credits";
+        input["imageCredit"] = "Fixture contributor";
+        input["imageLicense"] = "CC BY-SA 4.0";
+        using (var rejectedCreate = await Request(HttpMethod.Post, Endpoint, input))
+            Assert.Equal(HttpStatusCode.BadRequest, rejectedCreate.StatusCode);
+        Assert.Empty((await Read<AdminPlacePageResponse>(HttpMethod.Get, Endpoint)).Items);
+
+        var originalInput = PlaceInput();
+        originalInput["imageUrl"] = AdminPlaceImage;
+        originalInput["imageSourceUrl"] = "https://example.org/original-credits";
+        originalInput["imageCredit"] = "Original fixture contributor";
+        originalInput["imageLicense"] = "CC BY-SA 4.0";
+        var original = await CreatePlace(originalInput);
+        Assert.Equal(AdminPlaceImage, original.ImageUrl);
+        input["version"] = original.Version;
+        input["name"] = "Must not persist with rejected image";
+        using (var rejectedUpdate = await Request(HttpMethod.Put, $"{Endpoint}/{original.Id}", input))
+            Assert.Equal(HttpStatusCode.BadRequest, rejectedUpdate.StatusCode);
+        Assert.Equal(original, await Read<AdminPlaceResponse>(HttpMethod.Get, $"{Endpoint}/{original.Id}"));
+        Assert.Empty(FakeCloudinary.DeletedPublicIds);
+    }
+
+    [Fact]
+    public async Task OwnCanonicalPlaceImages_AreAcceptedWithAttribution_OnCreateAndReplacement()
+    {
+        await SeedUsersAsync();
+        var input = PlaceInput();
+        input["imageUrl"] = AdminPlaceImage;
+        input["imageSourceUrl"] = "https://example.org/credits";
+        input["imageCredit"] = "Fixture contributor";
+        input["imageLicense"] = "CC BY-SA 4.0";
+        var created = await CreatePlace(input);
+        Assert.Equal(AdminPlaceImage, created.ImageUrl);
+        Assert.Equal("https://example.org/credits", created.ImageSourceUrl);
+        Assert.Equal("Fixture contributor", created.ImageCredit);
+        Assert.Equal("CC BY-SA 4.0", created.ImageLicense);
+        Assert.Equal(created, await Read<AdminPlaceResponse>(HttpMethod.Get, $"{Endpoint}/{created.Id}"));
+
+        var replacement = AdminPlaceImage.Replace("beach_fixture.jpg", "replacement_fixture.webp", StringComparison.Ordinal);
+        input["version"] = created.Version;
+        input["imageUrl"] = replacement;
+        input["imageSourceUrl"] = "https://example.org/replacement-credits";
+        input["imageCredit"] = "Replacement contributor";
+        input["imageLicense"] = "CC BY 4.0";
+        var updated = await Read<AdminPlaceResponse>(HttpMethod.Put, $"{Endpoint}/{created.Id}", input);
+        Assert.Equal(replacement, updated.ImageUrl);
+        Assert.Equal("https://example.org/replacement-credits", updated.ImageSourceUrl);
+        Assert.Equal("Replacement contributor", updated.ImageCredit);
+        Assert.Equal("CC BY 4.0", updated.ImageLicense);
+        Assert.Equal(updated, await Read<AdminPlaceResponse>(HttpMethod.Get, $"{Endpoint}/{created.Id}"));
+    }
+
+    [Fact]
+    public async Task UnchangedLegacyExternalImage_PreservesAttributionDuringContentEdit_AndCannotLoseCredits()
+    {
+        await SeedUsersAsync();
+        // Legacy/imported URLs are seeded in SQLite: the create API must not accept new external images.
+        using (var scope = CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TravelMateDbContext>();
+            db.Places.Add(new Place
+            {
+                Id = "legacy_beach", Name = "Bãi biển Mỹ Khê", Description = "Mô tả từ danh mục cũ.",
+                Category = "beach", RegionId = "da_nang", RegionName = "Đà Nẵng", CountryCode = "VN",
+                Latitude = 16.0592, Longitude = 108.2484, VerifiedOn = new DateOnly(2024, 1, 31),
+                SourceUrl = "https://en.wikipedia.org/wiki/My_Khe_Beach",
+                ImageUrl = "https://example.org/legacy-beach.jpg", ImageSourceUrl = "https://example.org/legacy-credits",
+                ImageCredit = "Legacy contributor", ImageLicense = "CC BY-SA 4.0"
+            });
+            await db.SaveChangesAsync();
+        }
+        var legacy = await Read<AdminPlaceResponse>(HttpMethod.Get, Endpoint + "/legacy_beach");
+        var input = PlaceInput(legacy.Id);
+        input["version"] = legacy.Version;
+        input["name"] = "Tên mới, ảnh cũ";
+        input["imageUrl"] = legacy.ImageUrl;
+        input["imageSourceUrl"] = legacy.ImageSourceUrl;
+        input["imageCredit"] = legacy.ImageCredit;
+        input["imageLicense"] = legacy.ImageLicense;
+        var edited = await Read<AdminPlaceResponse>(HttpMethod.Put, $"{Endpoint}/{legacy.Id}", input);
+        Assert.Equal("Tên mới, ảnh cũ", edited.Name);
+        Assert.Equal(legacy.ImageUrl, edited.ImageUrl);
+        Assert.Equal(legacy.ImageSourceUrl, edited.ImageSourceUrl);
+        Assert.Equal(legacy.ImageCredit, edited.ImageCredit);
+        Assert.Equal(legacy.ImageLicense, edited.ImageLicense);
+        Assert.Equal(edited, await Read<AdminPlaceResponse>(HttpMethod.Get, $"{Endpoint}/{legacy.Id}"));
+
+        input["version"] = edited.Version;
+        input["imageSourceUrl"] = input["imageCredit"] = input["imageLicense"] = null;
+        using (var rejected = await Request(HttpMethod.Put, $"{Endpoint}/{legacy.Id}", input))
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Equal(edited, await Read<AdminPlaceResponse>(HttpMethod.Get, $"{Endpoint}/{legacy.Id}"));
+        Assert.Empty(FakeCloudinary.DeletedPublicIds);
     }
 
     [Fact]
@@ -248,7 +404,7 @@ public sealed class AdminPlacesApiIntegrationTests : AuthenticatedApiTestBase
             ("sourceUrl", "https://localhost/place"), ("sourceUrl", "https://user:password@example.org/place"),
             ("name", "bad\u0000name"), ("description", "bad\u0007description"),
             ("sourceUrl", "http://example.org/place"), ("sourceUrl", "/relative"), ("sourceUrl", "https://example.org/" + new string('x', 500)),
-            ("verifiedOn", DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd")), ("verifiedOn", "1999-12-31"), ("verifiedOn", "2024-1-1"),
+            ("verifiedOn", "9999-12-31"), ("verifiedOn", "1999-12-31"), ("verifiedOn", "2024-1-1"),
             ("imageUrl", "https://example.org/pic.jpg"), ("imageLicense", "CC BY"), ("category", "Temple"), ("category", " beach"),
             ("id", "x"), ("id", "Bad_ID"), ("regionId", "da nang"), ("countryCode", "VΝ"), ("countryCode", "vn"),
             ("name", " "), ("name", new string('x', 201)), ("description", new string('x', 2001)), ("regionName", new string('x', 151))

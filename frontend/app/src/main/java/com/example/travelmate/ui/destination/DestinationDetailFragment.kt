@@ -18,6 +18,8 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -74,8 +76,15 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     private var catalogLoadingGroup: View? = null
     private var catalogErrorGroup: View? = null
     private var catalogErrorMessage: TextView? = null
-    private var catalogAttributionCard: LinearLayout? = null
+    private var catalogAttributionDialog: androidx.appcompat.app.AlertDialog? = null
     private var toolbarUpdater: (() -> Unit)? = null
+    private val relatedPlacePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val selected = result.data
+        if (result.resultCode == Activity.RESULT_OK && selected != null && model.isScopeCurrent()) {
+            requireActivity().setResult(Activity.RESULT_OK, selected)
+            requireActivity().finish()
+        }
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -92,6 +101,8 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             setupCatalogMode()
             configureInsets()
             model.catalogState.observe(viewLifecycleOwner, ::renderCatalogState)
+            model.relatedPlaces.observe(viewLifecycleOwner, ::renderRelatedPlaces)
+            model.community.observe(viewLifecycleOwner, ::renderCommunity)
             model.loadCatalogPlace(catalogPlaceId.orEmpty())
             return
         }
@@ -132,7 +143,9 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             model.refresh()
             model.catalogPlace?.let {
                 updateFavoriteUi(it.name)
+                updateVisitedUi()
                 updateReviewUi()
+                model.refreshCommunity()
                 updateAddUi()
             }
             if (model.isFirebaseSession && !editorMode) {
@@ -174,9 +187,11 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         catalogLoadingGroup = null
         catalogErrorGroup = null
         catalogErrorMessage = null
-        catalogAttributionCard = null
+        catalogAttributionDialog?.dismiss()
+        catalogAttributionDialog = null
         toolbarUpdater = null
         (parentFragmentManager.findFragmentByTag("write_review") as? WriteReviewSheet)?.onSaved = null
+        (parentFragmentManager.findFragmentByTag(PUBLIC_REVIEW_TAG) as? WriteReviewSheet)?.onSaved = null
         super.onDestroyView()
     }
 
@@ -286,11 +301,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
             updateFavoriteUi()
             showMessage(getString(if (favorite) R.string.detail_saved_destination else R.string.detail_removed_destination, spec.name))
         }
-        findViewById<View>(R.id.detail_visited).setOnClickListener {
-            val visited = model.toggleVisited()
-            updateVisitedUi()
-            showMessage(getString(if (visited) R.string.detail_visited_marked else R.string.detail_visited_unmarked))
-        }
+        configureVisited()
         binding.detailAdd.setOnClickListener { showAddToTripDialog() }
         configureReviewInteractions(spec.id)
         val point = if (spec.hasExplicitCoordinates) StopCoordinates.from(spec.latitude, spec.longitude) else null
@@ -310,6 +321,19 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         binding.detailFavorite.isSelected = model.isFavorite
         binding.detailFavorite.contentDescription = getString(
             if (model.isFavorite) R.string.detail_unfavorite_destination else R.string.detail_favorite_destination, placeName)
+    }
+
+    private fun configureVisited() {
+        findViewById<View>(R.id.detail_visited).apply {
+            visibility = View.VISIBLE
+            setOnClickListener {
+                if (!model.isScopeCurrent()) return@setOnClickListener
+                val visited = model.toggleVisited()
+                updateVisitedUi()
+                showMessage(getString(if (visited) R.string.detail_visited_marked else R.string.detail_visited_unmarked))
+            }
+        }
+        updateVisitedUi()
     }
 
     private fun updateVisitedUi() {
@@ -569,10 +593,12 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
 
     private fun configureReviewInteractions(id: String) {
         findViewById<View>(R.id.detail_all_reviews).setOnClickListener {
+            if (!model.isScopeCurrent()) return@setOnClickListener
             model.rememberPrivatePlace()
             startActivity(ReviewsActivity.intent(requireContext(), id))
         }
         findViewById<View>(R.id.detail_write_review).setOnClickListener {
+            if (!model.isScopeCurrent() || parentFragmentManager.isStateSaved) return@setOnClickListener
             if (parentFragmentManager.findFragmentByTag("write_review") == null) {
                 model.rememberPrivatePlace()
                 WriteReviewSheet.newInstance(id).apply {
@@ -586,8 +612,11 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
 
     private fun updateReviewUi() {
         val own = model.ownReview()
-        findViewById<TextView>(R.id.detail_write_review).setText(
-            if (own != null) R.string.review_edit_title else R.string.wr_title)
+        findViewById<TextView>(R.id.detail_write_review).setText(when {
+            own != null -> R.string.review_edit_title
+            catalogMode -> R.string.community_local_write
+            else -> R.string.wr_title
+        })
         val ownContainer = findViewById<LinearLayout>(R.id.detail_own_review)
         ownContainer.removeAllViews()
         ownContainer.visibility = if (own == null) View.GONE else View.VISIBLE
@@ -597,8 +626,9 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     private fun addReviewPreview(container: LinearLayout, review: DestinationReview) {
         val card = layoutInflater.inflate(R.layout.detail_review_preview, container, false)
         card.findViewById<TextView>(R.id.detail_preview_avatar).text = review.initials
-        card.findViewById<TextView>(R.id.detail_preview_author).text =
+        card.findViewById<TextView>(R.id.detail_preview_author).text = if (review.own) {
             "${review.author} · ${getString(R.string.reviews_own_badge)}"
+        } else review.author
         card.findViewById<TextView>(R.id.detail_preview_date).text = review.dateLabel
         card.findViewById<TextView>(R.id.detail_preview_body).text = review.text
         card.findViewById<TextView>(R.id.detail_preview_stars).apply {
@@ -804,8 +834,32 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     }
 
     private fun bindCatalogPlace(place: CatalogPlace) {
-        findViewById<View>(R.id.detail_stop_info).visibility = View.GONE
-        findViewById<View>(R.id.detail_visited).visibility = View.GONE
+        findViewById<View>(R.id.detail_stop_info).visibility = View.VISIBLE
+        findViewById<View>(R.id.detail_duration_card).visibility = View.VISIBLE
+        val missing = getString(R.string.detail_fact_missing)
+        setText(R.id.detail_time, place.suggestedVisitTime ?: missing)
+        setText(R.id.detail_duration, place.suggestedDuration ?: missing)
+        bindCatalogBudget(place)
+        configureVisited()
+        findViewById<View>(R.id.detail_community_section).visibility = View.VISIBLE
+        findViewById<View>(R.id.detail_community_open).setOnClickListener {
+            if (model.isScopeCurrent()) startActivity(ReviewsActivity.communityIntent(requireContext(), place.id, place.name))
+        }
+        findViewById<View>(R.id.detail_community_write).apply {
+            visibility = if (model.isFirebaseSession) View.VISIBLE else View.GONE
+            setOnClickListener {
+                if (!model.isScopeCurrent() || parentFragmentManager.isStateSaved ||
+                    parentFragmentManager.findFragmentByTag(PUBLIC_REVIEW_TAG) != null) return@setOnClickListener
+                WriteReviewSheet.communityInstance(place.id, place.name).apply {
+                    onSaved = { if (isBindingAvailable) model.refreshCommunity() }
+                }.show(parentFragmentManager, PUBLIC_REVIEW_TAG)
+            }
+        }
+        (parentFragmentManager.findFragmentByTag(PUBLIC_REVIEW_TAG) as? WriteReviewSheet)?.onSaved = {
+            if (isBindingAvailable) model.refreshCommunity()
+        }
+        setText(R.id.detail_private_heading, getString(R.string.community_local_title))
+        ViewCompat.setAccessibilityHeading(findViewById<View>(R.id.detail_community_heading), true)
         requireActivity().title = place.name
         binding.detailHeroImage.setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.step_bg))
         val hasValidImageUrl = TripRemoteGateway.isValidPublicHttpsUrl(place.imageUrl)
@@ -869,6 +923,92 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         bindCatalogAttribution(place)
     }
 
+    private fun bindCatalogBudget(place: CatalogPlace) {
+        val budget = place.referenceBudget
+        val amount = budget?.let { getString(R.string.detail_budget_amount, CatalogDetailFormatter.budgetRange(it)) }
+            ?: getString(R.string.detail_fact_missing)
+        val spoken = when {
+            budget == null -> amount
+            budget.minVndPerPerson == budget.maxVndPerPerson -> getString(R.string.detail_budget_spoken_fixed, budget.minVndPerPerson)
+            else -> getString(R.string.detail_budget_spoken_range, budget.minVndPerPerson, budget.maxVndPerPerson)
+        }
+        val cost = findViewById<TextView>(R.id.detail_cost)
+        cost.text = amount
+        binding.detailBudget.text = amount
+        binding.detailBudgetColumn.visibility = View.VISIBLE
+        for ((group, label) in listOf((cost.parent as ViewGroup) to R.string.dc_cost_label, binding.detailBudgetColumn to R.string.detail_budget_label)) {
+            group.contentDescription = getString(R.string.detail_budget_spoken, getString(label), spoken)
+            ViewCompat.setScreenReaderFocusable(group, true)
+            for (i in 0 until group.childCount) group.getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        findViewById<TextView>(R.id.detail_budget_scope).apply {
+            text = budget?.let { getString(R.string.detail_budget_scope_format, it.includes.trimEnd('.')) }
+            visibility = if (budget == null) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun renderCommunity(state: DestinationDetailViewModel.ReviewState) {
+        val rows = findViewById<LinearLayout>(R.id.detail_community_previews)
+        rows.removeAllViews()
+        val summary = when (state) {
+            DestinationDetailViewModel.ReviewState.Loading -> getString(R.string.community_loading)
+            DestinationDetailViewModel.ReviewState.Unavailable -> getString(R.string.community_failure)
+            is DestinationDetailViewModel.ReviewState.Loaded -> {
+                state.page.items.forEach { addReviewPreview(rows, it) }
+                state.page.average?.let { getString(R.string.community_summary, it, state.page.count) }
+                    ?: getString(R.string.community_empty)
+            }
+        }
+        setText(R.id.detail_community_summary, summary)
+        binding.detailHeroRating.apply {
+            visibility = if (state is DestinationDetailViewModel.ReviewState.Loaded) View.VISIBLE else View.GONE
+            text = summary
+        }
+    }
+
+    private fun renderRelatedPlaces(places: List<CatalogPlace>) {
+        val section = findViewById<View>(R.id.detail_related_section)
+        val rows = findViewById<LinearLayout>(R.id.detail_related_places)
+        rows.removeAllViews()
+        section.visibility = if (places.isEmpty()) View.GONE else View.VISIBLE
+        ViewCompat.setAccessibilityHeading(findViewById<View>(R.id.detail_related_heading), true)
+        setText(R.id.detail_related_count, getString(R.string.detail_related_count_format, places.size))
+        places.forEachIndexed { index, place ->
+            val row = layoutInflater.inflate(R.layout.detail_related_place, rows, false)
+            row.updateLayoutParams<LinearLayout.LayoutParams> { marginStart = if (index == 0) 0 else dp(10) }
+            val image = row.findViewById<ImageView>(R.id.detail_related_image)
+            if (TripRemoteGateway.isValidPublicHttpsUrl(place.imageUrl)) {
+                TripImages.load(image, place.imageUrl, R.drawable.bg_place_placeholder, size = 320)
+            } else {
+                image.visibility = View.GONE
+                row.findViewById<View>(R.id.detail_related_no_photo).visibility = View.VISIBLE
+            }
+            row.findViewById<TextView>(R.id.detail_related_name).text = place.name
+            row.findViewById<TextView>(R.id.detail_related_category).apply {
+                text = (place.categoryName ?: formatCatalogCategory(place.category))
+                visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+            }
+            ViewCompat.setScreenReaderFocusable(row, true)
+            row.setOnClickListener { openRelatedPlace(place.id) }
+            rows.addView(row)
+        }
+    }
+
+    private fun openRelatedPlace(id: String) {
+        if (!model.isScopeCurrent()) return
+        val intent = DestinationDetailActivity.catalogIntent(requireContext(), id)
+        hostIntent.getStringExtra(DestinationDetailActivity.EXTRA_CONTEXT_TRIP)?.let {
+            intent.putExtra(DestinationDetailActivity.EXTRA_CONTEXT_TRIP, it)
+        }
+        if (editorMode) {
+            // Keep the original editor's result contract, but don't carry this place's selected flag.
+            intent.putExtra(DestinationDetailActivity.EXTRA_EDITOR, true)
+            relatedPlacePicker.launch(intent)
+        } else {
+            startActivity(intent)
+        }
+    }
+
     private fun configureCatalogMapClick(enabled: Boolean, place: CatalogPlace?) {
         val mapView = findViewById<View>(R.id.detail_map)
         val locationView = findViewById<View>(R.id.detail_location)
@@ -913,143 +1053,53 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         }
     }
 
-
     private fun bindCatalogAttribution(place: CatalogPlace) {
-        val container = binding.detailContent.root as ViewGroup
-        catalogAttributionCard?.let { container.removeView(it) }
-        catalogAttributionCard = null
-
-        val verified = place.verifiedOn.trim().takeIf { it.isNotEmpty() }
-        val credit = place.imageCredit?.trim()?.takeIf { it.isNotEmpty() }
-        val license = place.imageLicense?.trim()?.takeIf { it.isNotEmpty() }
-        val placeSourceUrl = place.sourceUrl.trim().takeIf { TripRemoteGateway.isValidPublicHttpsUrl(it) }
-        val rawSourceText = if (placeSourceUrl == null) place.sourceUrl.trim().takeIf { it.isNotEmpty() } else null
+        val source = place.sourceUrl.trim()
+        val sourceUrl = source.takeIf { TripRemoteGateway.isValidPublicHttpsUrl(it) }
         val imageSourceUrl = place.imageSourceUrl?.trim()
-            ?.takeIf { TripRemoteGateway.isValidPublicHttpsUrl(it) && it != placeSourceUrl }
+            ?.takeIf { it != sourceUrl && TripRemoteGateway.isValidPublicHttpsUrl(it) }
+        val info = listOfNotNull(
+            place.verifiedOn.trim().takeIf { it.isNotEmpty() }
+                ?.let { getString(R.string.detail_catalog_verified_on, it) },
+            place.imageCredit?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { getString(R.string.detail_catalog_image_credit, it) },
+            place.imageLicense?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { getString(R.string.detail_catalog_image_license, it) },
+            source.takeIf { sourceUrl == null && it.isNotEmpty() }
+                ?.let { getString(R.string.detail_catalog_source_raw, it) }
+        ).joinToString("\n")
 
-        if (verified == null && credit == null && license == null &&
-            placeSourceUrl == null && rawSourceText == null && imageSourceUrl == null
-        ) {
+        val footer = findViewById<MaterialButton>(R.id.detail_attribution_footer)
+        if (info.isEmpty() && sourceUrl == null && imageSourceUrl == null) {
+            footer.visibility = View.GONE
+            footer.setOnClickListener(null)
             return
         }
-
-        val context = requireContext()
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_rounded_card_border)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-        }
-
-        card.addView(
-            TextView(context).apply {
-                text = getString(R.string.detail_catalog_attribution_title)
-                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-                textSize = 15f
-                typeface = ResourcesCompat.getFont(context, R.font.inter_bold)
-                ViewCompat.setAccessibilityHeading(this, true)
+        footer.visibility = View.VISIBLE
+        footer.setOnClickListener {
+            val content = layoutInflater.inflate(R.layout.detail_catalog_attribution_dialog, null)
+            content.findViewById<TextView>(R.id.detail_attribution_info).apply {
+                text = info
+                visibility = if (info.isEmpty()) View.GONE else View.VISIBLE
             }
-        )
-
-        if (verified != null) {
-            card.addView(
-                TextView(context).apply {
-                    text = getString(R.string.detail_catalog_verified_on, verified)
-                    setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-                    textSize = 12f
-                    typeface = ResourcesCompat.getFont(context, R.font.inter_regular)
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(6)
+            fun bindLink(id: Int, url: String?, description: Int) {
+                content.findViewById<MaterialButton>(id).apply {
+                    visibility = if (url == null) View.GONE else View.VISIBLE
+                    if (url != null) {
+                        contentDescription = getString(description, place.name)
+                        setOnClickListener { openExternalUrl(url) }
+                    }
                 }
-            )
-        }
-
-        if (credit != null || license != null) {
-            val imageInfo = listOfNotNull(
-                credit?.let { getString(R.string.detail_catalog_image_credit, it) },
-                license?.let { getString(R.string.detail_catalog_image_license, it) }
-            ).joinToString(" · ")
-            card.addView(
-                TextView(context).apply {
-                    text = imageInfo
-                    setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-                    textSize = 12f
-                    typeface = ResourcesCompat.getFont(context, R.font.inter_regular)
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(4)
-                }
-            )
-        }
-
-        if (rawSourceText != null) {
-            card.addView(
-                TextView(context).apply {
-                    text = getString(R.string.detail_catalog_source_raw, rawSourceText)
-                    setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-                    textSize = 12f
-                    typeface = ResourcesCompat.getFont(context, R.font.inter_regular)
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(4)
-                }
-            )
-        }
-
-        if (placeSourceUrl != null) {
-            card.addView(
-                createAttributionLinkButton(
-                    label = getString(R.string.detail_catalog_source_link),
-                    accessibilityLabel = getString(R.string.detail_catalog_source_link_cd, place.name),
-                    url = placeSourceUrl
-                ),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(10)
-                }
-            )
-        }
-
-        if (imageSourceUrl != null) {
-            card.addView(
-                createAttributionLinkButton(
-                    label = getString(R.string.detail_catalog_image_source_link),
-                    accessibilityLabel = getString(R.string.detail_catalog_image_source_link_cd, place.name),
-                    url = imageSourceUrl
-                ),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(8)
-                }
-            )
-        }
-
-        container.addView(
-            card,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(16)
             }
-        )
-        catalogAttributionCard = card
-    }
-
-    private fun createAttributionLinkButton(label: String, accessibilityLabel: String, url: String): TextView {
-        val context = requireContext()
-        return TextView(context).apply {
-            text = "$label ↗"
-            contentDescription = accessibilityLabel
-            setTextColor(ContextCompat.getColor(context, R.color.primary))
-            textSize = 13f
-            typeface = ResourcesCompat.getFont(context, R.font.inter_semibold)
-            gravity = Gravity.CENTER_VERTICAL
-            minHeight = dp(48)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            setBackgroundResource(R.drawable.bg_outlined_button)
-            isClickable = true
-            isFocusable = true
-            val outValue = android.util.TypedValue()
-            if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
-                foreground = ContextCompat.getDrawable(context, outValue.resourceId)
-            }
-            setOnClickListener { openExternalUrl(url) }
+            bindLink(R.id.detail_attribution_place_source, sourceUrl, R.string.detail_catalog_source_link_cd)
+            bindLink(R.id.detail_attribution_image_source, imageSourceUrl, R.string.detail_catalog_image_source_link_cd)
+            catalogAttributionDialog?.dismiss()
+            catalogAttributionDialog = MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.detail_catalog_attribution_title)
+                .setView(content)
+                .setPositiveButton(R.string.detail_dialog_close, null)
+                .setOnDismissListener { if (catalogAttributionDialog === it) catalogAttributionDialog = null }
+                .show()
         }
     }
 
@@ -1058,14 +1108,14 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri))
         } catch (_: ActivityNotFoundException) {
-            showMessage(getString(R.string.detail_catalog_browser_unavailable))
+            Toast.makeText(requireContext(), R.string.detail_catalog_browser_unavailable, Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {
-            showMessage(getString(R.string.detail_catalog_link_error))
+            Toast.makeText(requireContext(), R.string.detail_catalog_link_error, Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun formatCatalogHighlights(place: CatalogPlace): String {
-        val categoryLabel = formatCatalogCategory(place.category)
+        val categoryLabel = (place.categoryName ?: formatCatalogCategory(place.category))
         val distanceLabel = formatDistanceKm(place.distanceKm)?.let {
             getString(R.string.detail_catalog_distance_prefix, it)
         }
@@ -1124,6 +1174,7 @@ class DestinationDetailFragment : BaseFragment<ActivityDestinationDetailBinding>
     }
 
     private companion object {
+        const val PUBLIC_REVIEW_TAG = "public_write_review"
         const val KEY_CHOICE_STEP = "key_choice_step"
         const val KEY_PENDING_TRIP_ID = "key_pending_trip_id"
         const val STEP_CHOOSE_TRIP = "choose_trip"

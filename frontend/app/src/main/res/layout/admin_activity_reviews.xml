@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto" style="@style/AdminScreenRoot">
+    <LinearLayout style="@style/AdminScreenHeader">
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/btn_admin_reviews_back" style="@style/AdminScreenHeaderBack" />
+        <LinearLayout style="@style/AdminScreenHeaderLabels">
+            <TextView style="@style/AdminScreenHeaderTitle" android:text="@string/admin_review_title" />
+            <TextView style="@style/AdminScreenHeaderSubtitle" android:text="@string/admin_review_subtitle" />
+        </LinearLayout>
+        <androidx.appcompat.widget.AppCompatImageView style="@style/AdminScreenHeaderIcon"
+            app:srcCompat="@drawable/ic_star" />
+    </LinearLayout>
+    <View style="@style/AdminScreenHeaderDivider" />
+    <ScrollView android:id="@+id/admin_reviews_scroll" style="@style/AdminScreenScroll">
+        <LinearLayout android:id="@+id/admin_reviews_content" style="@style/AdminScreenBody" />
+    </ScrollView>
+</LinearLayout>

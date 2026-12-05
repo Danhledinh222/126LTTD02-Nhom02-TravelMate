@@ -1,53 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/experience_root"
     android:layout_width="0dp"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:layout_weight="1"
-    android:minHeight="132dp"
     android:background="@drawable/discovery_experience_tile"
-    android:orientation="vertical"
-    android:gravity="center_horizontal"
-    android:padding="8dp"
-    android:elevation="0dp"
-    android:stateListAnimator="@null"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?attr/selectableItemBackground">
+    android:foreground="?attr/selectableItemBackground"
+    android:gravity="center_horizontal"
+    android:minHeight="132dp"
+    android:orientation="vertical"
+    android:padding="8dp">
 
     <ImageView
-        android:id="@+id/experience_icon"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
-        android:layout_marginTop="6dp"
-        android:padding="8dp"
+        android:id="@+id/discovery_experience_image"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="4dp"
         android:background="@drawable/discovery_experience_icon"
-        app:tint="#FFFFFF"
-        android:importantForAccessibility="no" />
+        android:clipToOutline="true"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
 
     <TextView
-        android:id="@+id/experience_title"
+        android:id="@+id/discovery_experience_title"
+        style="@style/discovery_bold"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:gravity="center"
-        android:textColor="#FFFFFF"
-        android:textSize="13sp"
-        android:fontFamily="@font/inter_semibold"
-        app:fontFamily="@font/inter_semibold"
-        android:includeFontPadding="false" />
+        android:textColor="@color/white"
+        android:textSize="13sp" />
 
     <TextView
-        android:id="@+id/experience_subtitle"
+        android:id="@+id/discovery_experience_place"
+        style="@style/discovery_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:gravity="center"
-        android:textColor="#D9FFFFFF"
-        android:textSize="11sp"
-        android:fontFamily="@font/inter_regular"
-        app:fontFamily="@font/inter_regular"
-        android:includeFontPadding="false" />
-
+        android:textColor="#E6FFFFFF"
+        android:textSize="11sp" />
 </LinearLayout>

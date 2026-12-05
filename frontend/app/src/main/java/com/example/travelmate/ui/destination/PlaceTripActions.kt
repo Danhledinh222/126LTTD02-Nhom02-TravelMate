@@ -6,7 +6,7 @@ import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.domain.model.ManualTrip
 
-/** Thao tác cập nhật dùng chung cho CTA ở trang chi tiết, hỗ trợ cả phiên khách và phiên Firebase bất đồng bộ. */
+/** Thao tác cập nhật dùng chung cho CTA ở trang chi tiết, hỗ trợ phiên demo debug và phiên Firebase bất đồng bộ. */
 class PlaceTripActions(context: Context) {
     private val tripRepository = TripRepository.from(context.applicationContext)
 

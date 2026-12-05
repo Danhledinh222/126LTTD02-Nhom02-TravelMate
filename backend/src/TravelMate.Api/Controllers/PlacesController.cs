@@ -15,7 +15,7 @@ public sealed class PlacesController(IPlaceService placeService) : ControllerBas
     [ProducesResponseType(typeof(PlacePageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PlacePageResponse>> GetPlaces(
-        [FromQuery] PlaceListRequest request,
+        [FromQuery] DiscoveryPlaceListRequest request,
         CancellationToken cancellationToken)
     {
         var result = await placeService.GetPlacesAsync(request, cancellationToken);
@@ -31,6 +31,10 @@ public sealed class PlacesController(IPlaceService placeService) : ControllerBas
         var regions = await placeService.GetRegionsAsync(cancellationToken);
         return Ok(regions);
     }
+
+    [HttpGet("{id}/related")]
+    public async Task<ActionResult<PlacePageResponse>> GetRelated(string id, CancellationToken ct) =>
+        Ok(await placeService.GetRelatedAsync(id, ct));
 
     /// <summary>Lấy chi tiết một địa điểm công khai theo mã.</summary>
     [HttpGet("{id}")]

@@ -2,6 +2,9 @@ package com.example.travelmate.ui.profile
 
 import com.example.travelmate.R
 import com.example.travelmate.data.repository.ProfileRepository
+import com.example.travelmate.ui.MainActivity
+import com.example.travelmate.ui.trip.TripCreationSheet
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -11,18 +14,18 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 
-/** Các tùy chọn chỉ lưu cục bộ; phần trợ giúp mô tả bản demo thực tế thay vì các dịch vụ từ xa. */
-class ProfilePreferencesActivity : AppCompatActivity() {
+/** Các tùy chọn hồ sơ và hướng dẫn sử dụng có lối tắt đến màn hình thực tế. */
+class ProfilePreferencesActivity : SignedInActivity() {
     private lateinit var store: ProfileRepository
     private lateinit var page: String
     private val selected = linkedSetOf<String>()
+    private var activeDialog: Dialog? = null
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         store = ProfileRepository.from(this)
         if (!store.isScopeCurrent() || (savedInstanceState != null &&
                 savedInstanceState.getString(KEY_SCOPE) != store.storageScopeKey)) {
@@ -125,28 +128,81 @@ class ProfilePreferencesActivity : AppCompatActivity() {
         content.addView(row, SettingsUi.lp(bottom = 14, context = this))
     }
 
+    private data class HelpTopic(
+        val title: Int,
+        val body: Int,
+        val icon: Int,
+        val actionLabel: Int,
+        val onAction: () -> Unit
+    )
+
     private fun help(content: LinearLayout) {
         content.addView(SettingsUi.card(this).apply {
             addView(SettingsUi.text(context, getString(R.string.settings_quick_guide), 18, true))
             addView(SettingsUi.text(context, getString(R.string.settings_quick_guide_body), 14, secondary = true), SettingsUi.lp(top = 12, context = context))
         }, SettingsUi.lp(bottom = 24, context = this))
         listOf(
-            Triple(R.string.settings_help_trips, R.string.settings_guide_trips, R.drawable.ic_calendar),
-            Triple(R.string.settings_help_map, R.string.settings_guide_map, R.drawable.ic_map_pin),
-            Triple(R.string.settings_help_manage, R.string.settings_guide_manage, R.drawable.ic_trip),
-            Triple(R.string.settings_help_security, R.string.settings_guide_security, R.drawable.settings_ic_help)
-        ).forEach { (title, body, icon) ->
-            content.addView(SettingsUi.row(this, getString(title), null, icon).apply {
+            HelpTopic(
+                R.string.settings_help_trips,
+                R.string.settings_guide_trips,
+                R.drawable.ic_calendar,
+                R.string.settings_guide_action_create_trip
+            ) { TripCreationSheet.show(this) },
+            HelpTopic(
+                R.string.settings_help_map,
+                R.string.settings_guide_map,
+                R.drawable.ic_map_pin,
+                R.string.settings_guide_action_open_explore
+            ) {
+                startActivity(MainActivity.exploreIntent(this))
+                finish()
+            },
+            HelpTopic(
+                R.string.settings_help_manage,
+                R.string.settings_guide_manage,
+                R.drawable.ic_trip,
+                R.string.settings_guide_action_open_trips
+            ) {
+                startActivity(MainActivity.tripsIntent(this))
+                finish()
+            },
+            HelpTopic(
+                R.string.settings_help_security,
+                R.string.settings_guide_security,
+                R.drawable.settings_ic_help,
+                R.string.settings_guide_action_open_account
+            ) {
+                startActivity(Intent(this, ProfileEditActivity::class.java))
+            }
+        ).forEach { topic ->
+            content.addView(SettingsUi.row(this, getString(topic.title), null, topic.icon).apply {
                 background = SettingsUi.shape(context, R.color.white, 18, R.color.border)
-                setOnClickListener { SettingsUi.message(this@ProfilePreferencesActivity, getString(title), getString(body)) }
+                setOnClickListener {
+                    activeDialog?.dismiss()
+                    activeDialog = SettingsUi.message(
+                        this@ProfilePreferencesActivity,
+                        getString(topic.title),
+                        getString(topic.body),
+                        actionLabel = getString(topic.actionLabel),
+                        onAction = topic.onAction
+                    ).apply {
+                        setOnDismissListener { if (activeDialog === this) activeDialog = null }
+                    }
+                }
             }, SettingsUi.lp(bottom = 14, context = this))
         }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onDestroy() {
+        activeDialog?.setOnDismissListener(null)
+        activeDialog?.dismiss()
+        activeDialog = null
+        super.onDestroy()
+    }
+
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_SCOPE, store.storageScopeKey)
         outState.putStringArrayList(KEY_SELECTED, ArrayList(selected))
-        super.onSaveInstanceState(outState)
     }
 
     companion object {

@@ -18,7 +18,6 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
@@ -30,6 +29,8 @@ import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.R
+import com.example.travelmate.data.repository.CatalogRepository
+import com.example.travelmate.ui.common.AppChoiceSheet
 import com.example.travelmate.ui.common.TabNav
 import com.example.travelmate.ui.profile.ProfileCollectionActivity
 import com.example.travelmate.ui.profile.ProfileUi
@@ -248,15 +249,22 @@ class TripsFragment : Fragment() {
     }
 
     private fun showTripList(title: String, trips: List<ManualTrip>) {
-        val dialog = AlertDialog.Builder(requireContext()).setTitle(title)
-        if (trips.isEmpty()) {
-            dialog.setMessage("Chưa có chuyến đi nào trong danh sách này.")
-        } else {
-            dialog.setItems(trips.map { trip ->
-                "${trip.name}\n${TripDates.label(trip.startDate)} – ${TripDates.label(trip.endDate)}"
-            }.toTypedArray()) { _, which -> openDetail(trips[which]) }
-        }
-        dialog.setNegativeButton("Đóng", null).show()
+        val activity = requireActivity() as? AppCompatActivity ?: return
+        AppChoiceSheet.show(
+            activity = activity,
+            title = title,
+            subtitle = if (trips.isEmpty()) "" else "${trips.size} chuyến đi · Chọn để mở chi tiết",
+            items = trips.map { trip ->
+                val days = TripDates.days(trip.startDate, trip.endDate)
+                AppChoiceSheet.Choice(
+                    title = trip.name,
+                    subtitle = "${TripDates.label(trip.startDate)} – ${TripDates.label(trip.endDate)} · $days ngày",
+                    icon = R.drawable.ic_trip,
+                    onClick = { openDetail(trip) }
+                )
+            },
+            emptyMessage = "Chưa có chuyến đi nào trong danh sách này."
+        )
     }
 
     // ─── MỤC 1: SẮP TỚI ─────────────────────────────────────────────────
@@ -454,8 +462,17 @@ class TripsFragment : Fragment() {
 
     // ─── MỤC 4: YÊU THÍCH ────────────────────────────────────────────────
 
+    private data class FavoritePreview(val title: String, val imageUrl: String?, val fallbackRes: Int)
+
     private fun buildFavoritesSection(body: LinearLayout) {
-        val saved = viewModel.dashboard.saved
+        val dashboard = viewModel.dashboard
+        val catalog = CatalogRepository.from(requireContext())
+        val preview = dashboard.savedCatalogIds.asSequence()
+            .mapNotNull { id -> catalog.cachedPlace(id)?.takeIf { it.id == id } }
+            .firstOrNull()
+            ?.let { FavoritePreview(it.name, it.imageUrl, R.drawable.bg_place_placeholder) }
+            ?: dashboard.saved.firstOrNull()?.let { FavoritePreview(it.title, it.imageUrl, it.image) }
+        val totalSaved = dashboard.totalSavedCount
 
         val fRow = ui.row().apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
@@ -481,9 +498,9 @@ class TripsFragment : Fragment() {
             setOnClickListener { startActivity(ProfileCollectionActivity.intent(requireContext(), "saved")) }
         }
 
-        if (saved.isNotEmpty()) {
+        if (preview != null) {
             card.addView(ImageView(requireContext()).apply {
-                setImageResource(saved.first().image)
+                TripImages.load(this, preview.imageUrl, preview.fallbackRes, 240)
                 scaleType = ImageView.ScaleType.CENTER_CROP
             }, LinearLayout.LayoutParams(ui.dp(84), ui.dp(84)))
         } else {
@@ -504,13 +521,18 @@ class TripsFragment : Fragment() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         })
         ui.addGap(info, 2)
-        info.addView(ui.text(if (saved.isNotEmpty()) saved.first().title else "Những nơi muốn đến", 14f, true, ProfileUi.INK).apply {
+        val previewTitle = preview?.title ?: "Những nơi muốn đến"
+        info.addView(ui.text(previewTitle, 14f, true, ProfileUi.INK).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         })
         ui.addGap(info, 4)
-        info.addView(ui.text(if (saved.isEmpty()) "Lưu các địa điểm bạn muốn ghé thăm" else "${saved.size} địa điểm đã lưu", 11f, false, ProfileUi.MUTED).apply {
+        val subtitle = when {
+            totalSaved == 0 -> "Lưu các địa điểm bạn muốn ghé thăm"
+            else -> "$totalSaved địa điểm đã lưu"
+        }
+        info.addView(ui.text(subtitle, 11f, false, ProfileUi.MUTED).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         })
         card.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
@@ -762,11 +784,8 @@ class TripsFragment : Fragment() {
             setPadding(ui.dp(20), ui.dp(24), ui.dp(20), ui.dp(24))
             gravity = Gravity.CENTER_HORIZONTAL
 
-            addView(ui.text("☼", 36f, true, ProfileUi.TEAL).apply {
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-2, -2)
-            }, LinearLayout.LayoutParams(-2, -2))
-            ui.addGap(this, 8)
+            addView(ui.iconBadge(R.drawable.ic_compass, 56, 26), LinearLayout.LayoutParams(ui.dp(56), ui.dp(56)))
+            ui.addGap(this, 12)
             addView(ui.text(title, 16f, true, ProfileUi.INK).apply {
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(-2, -2)
@@ -872,31 +891,16 @@ class TripsFragment : Fragment() {
             }
         }
 
-        fun navTo(target: Class<*>) {
+        root.findViewById<View>(R.id.tab_home).setOnClickListener {
             if (requireActivity() is MainActivity) {
-                val destination = when (target) {
-                    MainActivity::class.java -> R.id.homeFragment
-                    else -> null
-                }
-                if (destination != null) {
-                    if (destination == R.id.homeFragment && !findNavController().popBackStack(R.id.homeFragment, false)) {
-                        findNavController().navigate(destination)
-                    } else if (destination != R.id.homeFragment && findNavController().currentDestination?.id != destination) {
-                        findNavController().navigate(destination)
-                    }
-                    return
-                }
+                TabNav.navigateMainTab(findNavController(), R.id.homeFragment)
+            } else {
+                TabNav.openTab(requireActivity(), MainActivity::class.java, finishCurrent = true)
             }
-            TabNav.openTab(requireActivity(), target, finishCurrent = requireActivity() !is MainActivity)
         }
-
-        root.findViewById<View>(R.id.tab_home).setOnClickListener { navTo(MainActivity::class.java) }
         root.findViewById<View>(R.id.tab_explore).setOnClickListener {
             if (requireActivity() is MainActivity) {
-                val nav = findNavController()
-                if (nav.currentDestination?.id != R.id.exploreFragment) {
-                    nav.navigate(R.id.exploreFragment)
-                }
+                TabNav.navigateMainTab(findNavController(), R.id.exploreFragment)
             } else {
                 startActivity(MainActivity.exploreIntent(requireContext()))
                 requireActivity().finish()
@@ -904,10 +908,7 @@ class TripsFragment : Fragment() {
         }
         root.findViewById<View>(R.id.tab_profile).setOnClickListener {
             if (requireActivity() is MainActivity) {
-                val nav = findNavController()
-                if (nav.currentDestination?.id != R.id.profileFragment) {
-                    nav.navigate(R.id.profileFragment)
-                }
+                TabNav.navigateMainTab(findNavController(), R.id.profileFragment)
             } else {
                 startActivity(MainActivity.profileIntent(requireContext()))
                 requireActivity().finish()

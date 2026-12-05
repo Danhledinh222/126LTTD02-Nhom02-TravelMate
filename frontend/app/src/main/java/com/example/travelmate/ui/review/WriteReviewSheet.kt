@@ -1,6 +1,11 @@
 package com.example.travelmate.ui.review
 
 import com.example.travelmate.R
+import androidx.lifecycle.lifecycleScope
+import com.example.travelmate.data.remote.CommunityReviews
+import com.example.travelmate.data.remote.FirebaseSession
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import com.example.travelmate.data.repository.ReviewRepository
 import com.example.travelmate.data.repository.TripRepository
 import android.os.Bundle
@@ -27,6 +32,8 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
     private var destinationId: String = ""
     private var boundScopeKey: String? = null
     private var boundTripRepository: TripRepository? = null
+    private val communityName get() = arguments?.getString(ARG_PUBLIC_NAME)
+    private var publicDraftLoaded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,6 +75,7 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_DESTINATION_ID, destinationId)
         outState.putString(KEY_SCOPE_KEY, boundScopeKey)
+        outState.putBoolean(KEY_PUBLIC_DRAFT_LOADED, publicDraftLoaded)
         outState.putInt("stars", selectedStars)
         outState.putString("draft", view?.findViewById<AppCompatEditText>(R.id.input_review_text)?.text?.toString())
         super.onSaveInstanceState(outState)
@@ -91,12 +99,21 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
             return
         }
         val reviewRepository = ReviewRepository.from(requireContext())
-        val destination = reviewRepository.reviewPlace(destinationId) ?: run {
+        val isPublic = communityName != null
+        val destination = if (isPublic) null else reviewRepository.reviewPlace(destinationId)
+        val name = communityName ?: destination?.name ?: run {
             dismissAllowingStateLoss()
             return
         }
-        val own = reviewRepository.ownReview(destination.id)
-        view.findViewById<TextView>(R.id.review_sheet_destination).text = destination.name
+        val appContext = requireContext().applicationContext
+        val uid = if (isPublic) FirebaseSession.from(appContext).currentUid() else null
+        if (isPublic && uid == null) {
+            dismissAllowingStateLoss()
+            return
+        }
+        val api = if (isPublic) CommunityReviews.from(appContext) else null
+        val own = destination?.let { reviewRepository.ownReview(it.id) }
+        view.findViewById<TextView>(R.id.review_sheet_destination).text = name
 
         val titleView = view.findViewById<TextView>(R.id.review_sheet_title)
         val submitBtn = view.findViewById<TextView>(R.id.btn_submit_review)
@@ -142,9 +159,64 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
         } else {
             updateStars(0)
         }
-        savedInstanceState?.let {
+        publicDraftLoaded = savedInstanceState?.getBoolean(KEY_PUBLIC_DRAFT_LOADED) == true
+        savedInstanceState?.takeIf { !isPublic || publicDraftLoaded }?.let {
             updateStars(it.getInt("stars", selectedStars))
             input.setText(it.getString("draft", input.text?.toString().orEmpty()))
+        }
+
+        fun enableEditor(enabled: Boolean) {
+            (starViews + listOf<View>(input, chip1, chip2, clearBtn, submitBtn)).forEach { it.isEnabled = enabled }
+        }
+        if (api != null && uid != null) {
+            titleView.setText(R.string.community_title)
+            submitBtn.setText(R.string.community_submit)
+            view.findViewById<TextView>(R.id.review_visibility_note).setText(R.string.community_disclosure)
+            // Recheck moderation on recreation before reopening the editor. Preserve an unsaved
+            // draft only when the server still allows this author to publish.
+            val restoredDraft = if (publicDraftLoaded) CommunityReviews.Draft(selectedStars, input.text.toString()) else null
+            view.isSaveFromParentEnabled = false
+            input.isSaveEnabled = false
+            publicDraftLoaded = false
+            input.setText("")
+            updateStars(0)
+            run {
+                val retry = view.findViewById<View>(R.id.btn_retry_review_load)
+                var loadJob: Job? = null
+                fun loadDraft() {
+                    if (!isScopeCurrent()) {
+                        dismissAllowingStateLoss()
+                        return
+                    }
+                    if (publicDraftLoaded || loadJob?.isActive == true) return
+                    enableEditor(false)
+                    retry.visibility = View.GONE
+                    statusTxt.setText(R.string.community_loading)
+                    loadJob = viewLifecycleOwner.lifecycleScope.launch {
+                        val existing = try {
+                            api.mine(destinationId, uid)
+                        } catch (e: CommunityReviews.RequestFailed) {
+                            if (isScopeCurrent()) {
+                                statusTxt.setText(publicError(e, false))
+                                retry.visibility = if (e.status == 409) View.GONE else View.VISIBLE
+                            } else {
+                                dismissAllowingStateLoss()
+                            }
+                            return@launch
+                        }
+                        if (!isScopeCurrent()) {
+                            dismissAllowingStateLoss()
+                            return@launch
+                        }
+                        input.setText(restoredDraft?.text ?: existing?.text.orEmpty())
+                        updateStars(restoredDraft?.stars ?: existing?.stars ?: 0)
+                        publicDraftLoaded = true
+                        enableEditor(true)
+                    }
+                }
+                retry.setOnClickListener { loadDraft() }
+                loadDraft()
+            }
         }
 
         starViews.forEachIndexed { index, img ->
@@ -159,7 +231,7 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
         }
 
         chip1.setOnClickListener {
-            val prefix = getString(R.string.review_positive_prompt, destination.name)
+            val prefix = getString(R.string.review_positive_prompt, name)
             input.setText(prefix)
             input.setSelection(prefix.length)
             input.requestFocus()
@@ -167,7 +239,7 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
         }
 
         chip2.setOnClickListener {
-            val prefix = getString(R.string.review_improve_prompt, destination.name)
+            val prefix = getString(R.string.review_improve_prompt, name)
             input.setText(prefix)
             input.setSelection(prefix.length)
             input.requestFocus()
@@ -194,15 +266,48 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
                 return@setOnClickListener
             }
             if (comment.isEmpty()) {
-                errorTxt.text = getString(R.string.wr_error_comment, destination.name)
+                errorTxt.text = getString(R.string.wr_error_comment, name)
                 errorTxt.visibility = View.VISIBLE
                 return@setOnClickListener
             }
 
-            reviewRepository.save(destination.id, selectedStars, comment)
-            onSaved?.invoke()
-            dismiss()
+            if (api != null && uid != null) {
+                if (!publicDraftLoaded || !submitBtn.isEnabled) return@setOnClickListener
+                val draft = CommunityReviews.Draft(selectedStars, comment)
+                enableEditor(false)
+                isCancelable = false
+                closeBtn.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        api.save(destinationId, uid, draft)
+                    } catch (e: CommunityReviews.RequestFailed) {
+                        if (isScopeCurrent()) {
+                            errorTxt.setText(publicError(e, true))
+                            errorTxt.visibility = View.VISIBLE
+                            enableEditor(e.status != 409)
+                            isCancelable = true
+                            closeBtn.isEnabled = true
+                        }
+                        return@launch
+                    }
+                    if (!isScopeCurrent()) return@launch
+                    onSaved?.invoke()
+                    dismissAllowingStateLoss()
+                }
+            } else {
+                reviewRepository.save(destinationId, selectedStars, comment)
+                onSaved?.invoke()
+                dismiss()
+            }
         }
+    }
+
+    private fun publicError(error: CommunityReviews.RequestFailed, saving: Boolean): Int = when (error.status) {
+        401 -> R.string.community_auth_required
+        403 -> R.string.community_forbidden
+        404 -> R.string.community_missing
+        409 -> R.string.community_review_moderated
+        else -> if (saving) R.string.community_save_failed else R.string.community_failure
     }
 
     private fun isScopeCurrent(): Boolean {
@@ -213,6 +318,13 @@ class WriteReviewSheet : BottomSheetDialogFragment() {
     }
 
     companion object {
+        private const val ARG_PUBLIC_NAME = "public_review_place_name"
+        private const val KEY_PUBLIC_DRAFT_LOADED = "public_review_draft_loaded"
+
+        internal fun communityInstance(id: String, name: String) = newInstance(id).also {
+            it.requireArguments().putString(ARG_PUBLIC_NAME, name)
+        }
+
         private const val ARG_DESTINATION_ID = "review_destination_id"
         private const val KEY_DESTINATION_ID = "review_saved_destination_id"
         private const val KEY_SCOPE_KEY = "review_saved_scope_key"

@@ -11,8 +11,10 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
     public DbSet<TripStop> TripStops => Set<TripStop>();
     public DbSet<TripExpense> TripExpenses => Set<TripExpense>();
     public DbSet<Place> Places => Set<Place>();
+    public DbSet<PlaceCategory> PlaceCategories => Set<PlaceCategory>();
+    public DbSet<PlaceReview> PlaceReviews => Set<PlaceReview>();
+    public DbSet<PlaceReferenceBudget> PlaceReferenceBudgets => Set<PlaceReferenceBudget>();
     internal IQueryable<Place> ActivePlaces => Places.Where(p => !p.IsHidden);
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -116,6 +118,51 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<PlaceReferenceBudget>(entity =>
+        {
+            entity.ToTable("PlaceReferenceBudgets", table => table.HasCheckConstraint("CK_PlaceReferenceBudgets_CompleteRange",
+                "([MinVndPerPerson] IS NULL AND [MaxVndPerPerson] IS NULL AND [Includes] IS NULL) OR " +
+                "([MinVndPerPerson] IS NOT NULL AND [MaxVndPerPerson] IS NOT NULL AND [Includes] IS NOT NULL AND " +
+                $"[MinVndPerPerson] BETWEEN 0 AND [MaxVndPerPerson] AND [MaxVndPerPerson] <= {PlaceReferenceBudget.MaxAmount} AND TRIM([Includes]) <> '')"));
+            entity.HasKey(b => b.PlaceId);
+            entity.Property(b => b.PlaceId).HasMaxLength(120).ValueGeneratedNever();
+            entity.Property(b => b.Includes).HasMaxLength(PlaceReferenceBudget.IncludesMaxLength);
+            entity.HasOne<Place>().WithOne().HasForeignKey<PlaceReferenceBudget>(b => b.PlaceId);
+        });
+
+        modelBuilder.Entity<PlaceReview>(entity =>
+        {
+            entity.ToTable("PlaceReviews", table =>
+            {
+                table.HasCheckConstraint("CK_PlaceReviews_Stars", "[Stars] BETWEEN 1 AND 5");
+                table.HasCheckConstraint("CK_PlaceReviews_Status", "[Status] BETWEEN 0 AND 3");
+            });
+            entity.HasKey(r => new { r.PlaceId, r.OwnerUid });
+            entity.Property(r => r.PlaceId).HasMaxLength(120);
+            entity.Property(r => r.OwnerUid).HasMaxLength(128).UseCollation(ExactUserQueries.BinaryCollation);
+            entity.Property(r => r.Text).HasMaxLength(2000).IsRequired();
+            entity.Property(r => r.UpdatedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+            entity.Property(r => r.Status).HasDefaultValue(ReviewStatus.Valid);
+            entity.HasIndex(r => new { r.PlaceId, r.UpdatedAt });
+            entity.HasIndex(r => new { r.Status, r.UpdatedAt });
+            entity.HasOne(r => r.Place).WithMany().HasForeignKey(r => r.PlaceId);
+            entity.HasOne(r => r.Owner).WithMany().HasForeignKey(r => r.OwnerUid);
+        });
+
+        modelBuilder.Entity<PlaceCategory>(entity =>
+        {
+            entity.ToTable("PlaceCategories");
+            entity.HasKey(c => c.Code);
+            entity.Property(c => c.Code).HasMaxLength(64).ValueGeneratedNever();
+            entity.Property(c => c.Name).HasMaxLength(80);
+            entity.Property(c => c.NormalizedName).HasMaxLength(100);
+            entity.HasIndex(c => c.NormalizedName).IsUnique();
+            entity.Property(c => c.Description).HasMaxLength(500);
+            entity.Property(c => c.Icon).HasMaxLength(16);
+            entity.Property(c => c.Version).IsConcurrencyToken();
+            entity.HasData(PlaceCategory.BuiltInCategories());
+        });
+
         modelBuilder.Entity<Place>(entity =>
         {
             entity.ToTable("Places", table =>
@@ -135,6 +182,8 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(p => p.Longitude).IsRequired();
             entity.Property(p => p.SourceUrl).HasMaxLength(500).IsRequired();
             entity.Property(p => p.VerifiedOn).IsRequired();
+            entity.Property(p => p.SuggestedVisitTime).HasMaxLength(Place.SuggestedVisitTimeMaxLength);
+            entity.Property(p => p.SuggestedDuration).HasMaxLength(Place.SuggestedDurationMaxLength);
             entity.Property(p => p.ImageUrl).HasMaxLength(500);
             entity.Property(p => p.ImageSourceUrl).HasMaxLength(500);
             entity.Property(p => p.ImageCredit).HasMaxLength(300);
@@ -144,6 +193,7 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
             entity.Property(p => p.NormalizedDescription).HasMaxLength(4000).IsRequired();
             entity.Property(p => p.IsAdminManaged).HasDefaultValue(true);
             entity.Property(p => p.IsHidden).HasDefaultValue(false);
+            entity.Property(p => p.IsHomeFeatured).HasDefaultValue(false);
             entity.Property(p => p.UpdatedAt)
                 .IsConcurrencyToken()
                 // SQL stores UTC ticks without DateTime.Kind; restore it for round-trip API versions.
@@ -152,6 +202,8 @@ public class TravelMateDbContext(DbContextOptions<TravelMateDbContext> options) 
 
             entity.HasIndex(p => new { p.RegionId, p.Category, p.Id });
             entity.HasIndex(p => p.Category);
+            entity.HasOne(p => p.CategoryEntry).WithMany().HasForeignKey(p => p.Category)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(p => p.NormalizedName);
             entity.HasIndex(p => p.NormalizedRegionName);
             entity.HasIndex(p => new { p.Latitude, p.Longitude });

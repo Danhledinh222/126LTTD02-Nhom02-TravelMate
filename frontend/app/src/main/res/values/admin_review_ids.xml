@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="chip_admin_review_all" type="id" />
+    <item name="chip_admin_review_reported" type="id" />
+    <item name="chip_admin_review_valid" type="id" />
+    <item name="chip_admin_review_hidden" type="id" />
+    <item name="tv_admin_review_count" type="id" />
+    <item name="btn_admin_review_keep" type="id" />
+    <item name="btn_admin_review_hide" type="id" />
+    <item name="btn_admin_review_remove" type="id" />
+</resources>

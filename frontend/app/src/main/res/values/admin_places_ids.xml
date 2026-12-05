@@ -45,7 +45,11 @@
     <item name="et_admin_place_longitude" type="id" />
     <item name="et_admin_place_source_url" type="id" />
     <item name="et_admin_place_verified_on" type="id" />
-    <item name="et_admin_place_image_url" type="id" />
+    <item name="iv_admin_place_image_preview" type="id" />
+    <item name="tv_admin_place_image_status" type="id" />
+    <item name="layout_admin_place_image_uploading" type="id" />
+    <item name="btn_admin_place_pick_image" type="id" />
+    <item name="btn_admin_place_remove_image" type="id" />
     <item name="et_admin_place_image_source_url" type="id" />
     <item name="et_admin_place_image_credit" type="id" />
     <item name="et_admin_place_image_license" type="id" />

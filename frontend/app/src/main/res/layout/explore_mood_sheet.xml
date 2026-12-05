@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mood_scroll" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/bg_sheet_rounded" android:clipToPadding="false">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+        <View android:layout_width="40dp" android:layout_height="4dp" android:layout_gravity="center_horizontal"
+            android:background="@drawable/bg_pill_gray" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/mood_label" style="@style/ExploreText" android:layout_width="0dp" android:layout_weight="1"
+                android:textColor="@color/primary" android:textSize="14sp" />
+            <TextView android:id="@+id/mood_close" style="@style/ExploreLink" android:text="@string/discovery_close" />
+        </LinearLayout>
+        <TextView android:id="@+id/mood_title" style="@style/ExploreHeading" />
+        <TextView android:id="@+id/mood_description" style="@style/ExploreDescription" android:layout_marginTop="8dp" />
+        <TextView android:id="@+id/mood_status" style="@style/ExploreText" android:layout_marginTop="16dp"
+            android:accessibilityLiveRegion="polite" android:text="@string/explore_mood_loading" />
+        <TextView android:id="@+id/mood_retry" style="@style/ExploreLink" android:text="@string/discovery_retry" android:visibility="gone" />
+        <LinearLayout android:id="@+id/mood_stops" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:layout_marginTop="8dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

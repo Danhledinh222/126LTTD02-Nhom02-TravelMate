@@ -5,7 +5,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <application
         android:name=".TravelMateApplication"
@@ -39,7 +38,7 @@
         <activity
             android:name=".ui.explore.DiscoveryActivity"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
         <activity android:name=".ui.profile.SettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.profile.ProfileEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.profile.ProfilePreferencesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
@@ -50,7 +49,7 @@
         <activity android:name=".ui.trip.TripSummaryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.trip.TripRouteMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.trip.AiTripPlannerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.map.InteractiveMapActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.map.InteractiveMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.review.ReviewsActivity"
             android:exported="false"
@@ -78,6 +77,9 @@
         <activity android:name=".ui.admin.AdminUserDetailActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminCreateUserActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminPlacesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminCategoryEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminCategoriesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.admin.AdminReviewsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.admin.AdminPlaceFormActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <provider

@@ -6,7 +6,6 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.util.AttributeSet
-import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -19,6 +18,7 @@ import androidx.core.view.doOnLayout
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import com.example.travelmate.data.repository.TripHistoryData
 import com.example.travelmate.domain.validation.TripLifecycle
 import com.example.travelmate.domain.model.TripStop
@@ -28,7 +28,6 @@ import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.DestinationSpec
 import com.example.travelmate.domain.model.ManualTrip
 import com.example.travelmate.ui.profile.ProfileUi
-import com.example.travelmate.ui.trip.TripImages
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.GoogleMapOptions
@@ -53,6 +52,12 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
     private var routeLoader: TripRouteLoader? = null
     private var loadRoute: (() -> Unit)? = null
     private var hasMapContent = false
+    private val tiles = MapTileLoad { updateOverlay() }
+    private val fallbackPins = MapFallbackPins()
+    private var dataText: String? = null
+    private var dataCentered = false
+    private var dataLoading = false
+    private var dataRetry: (() -> Unit)? = null
     private var renderGeneration = 0
     private var render: (GoogleMap) -> Unit = { map ->
         map.clear()
@@ -66,6 +71,8 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
         visibility = GONE
     }
     private val message = TextView(context).apply {
+        id = R.id.map_tile_message
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         textSize = 11.5f
         setTextColor(ProfileUi.INK)
         gravity = Gravity.CENTER
@@ -111,79 +118,103 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        createMap()
+        // Route/catalog loading must still work when Play services or the Maps key are missing.
+        owner = findViewTreeLifecycleOwner() ?: lifecycleOwner(context)
+        if (owner == null) tiles.active(true)
+        observer = object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                started = true
+                mapView?.onStart()
+                loadRoute?.invoke()
+            }
+            override fun onResume(owner: LifecycleOwner) {
+                resumed = true
+                mapView?.onResume()
+                tiles.active(true)
+                if (routeLoader?.isCurrent == false) hideStaleRoute()
+            }
+            override fun onPause(owner: LifecycleOwner) {
+                tiles.active(false)
+                mapView?.onPause()
+                resumed = false
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                routeLoader?.cancel()
+                mapView?.onStop()
+                started = false
+            }
+            override fun onDestroy(owner: LifecycleOwner) { release() }
+        }.also { owner?.lifecycle?.addObserver(it) }
+        if (hasMapContent) createMap()
     }
 
     private fun createMap() {
-        if (mapView != null) return
+        if (mapView != null || !isAttachedToWindow || !hasMapContent) return
+        MapTileLoad.preflight(context)?.let { tiles.reset(it); return }
+        tiles.reset(MapTileLoad.State.LOADING)
         try {
-            val mv = MapView(context, GoogleMapOptions().liteMode(!interactive).mapToolbarEnabled(false))
+            // The lite renderer only documents click/long-click map events. Use the full renderer
+            // with gestures disabled on previews so tile-load and async marker updates are supported.
+            val mv = MapView(context, GoogleMapOptions().mapToolbarEnabled(false))
             mv.importantForAccessibility = if (interactive) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             mapView = mv
-            mv.visibility = if (hasMapContent) VISIBLE else INVISIBLE
             addView(mv, 1, LayoutParams(-1, -1))
             mv.onCreate(null)
+            if (started) mv.onStart()
+            if (resumed) mv.onResume()
             mv.getMapAsync { map ->
                 if (mapView !== mv) return@getMapAsync
                 googleMap = map
-                map.uiSettings.apply {
-                    setAllGesturesEnabled(interactive)
-                    isMapToolbarEnabled = false
-                    isCompassEnabled = interactive
-                    isZoomControlsEnabled = interactive
+                try {
+                    map.uiSettings.apply {
+                        setAllGesturesEnabled(interactive)
+                        isMapToolbarEnabled = false
+                        isCompassEnabled = interactive
+                        isZoomControlsEnabled = interactive
+                    }
+                    render(map)
+                } catch (_: RuntimeException) {
+                    tiles.reset(MapTileLoad.State.UNAVAILABLE)
                 }
-                render(map)
             }
-            owner = lifecycleOwner(context)
-            observer = object : DefaultLifecycleObserver {
-                override fun onStart(owner: LifecycleOwner) {
-                    if (!started) { mv.onStart(); started = true }
-                    loadRoute?.invoke()
-                }
-                override fun onResume(owner: LifecycleOwner) {
-                    if (!resumed) { mv.onResume(); resumed = true }
-                    if (routeLoader?.isCurrent == false) hideStaleRoute()
-                }
-                override fun onPause(owner: LifecycleOwner) { if (resumed) { mv.onPause(); resumed = false } }
-                override fun onStop(owner: LifecycleOwner) {
-                    routeLoader?.cancel()
-                    if (started) { mv.onStop(); started = false }
-                }
-                override fun onDestroy(owner: LifecycleOwner) { releaseMap() }
-            }
-            owner?.lifecycle?.addObserver(observer!!)
-        } catch (exception: RuntimeException) {
-            Log.w("InlineGoogleMap", "Cannot initialize map preview", exception)
+        } catch (_: RuntimeException) {
             releaseMap()
-            showMap(false)
-            if (routeLoader == null) {
-                showOverlay(context.getString(R.string.catalog_map_open_hint), centered = true)
-            } else {
-                showOverlay(context.getString(R.string.catalog_map_error), centered = true, onRetry = ::createMap)
-            }
+            tiles.reset(MapTileLoad.State.UNAVAILABLE)
         }
     }
 
     override fun onDetachedFromWindow() {
-        releaseMap()
+        release()
         super.onDetachedFromWindow()
     }
 
-    private fun releaseMap() {
+    private fun release() {
         routeLoader?.cancel()
-        renderGeneration++
         observer?.let { owner?.lifecycle?.removeObserver(it) }
         observer = null
         owner = null
-        val mv = mapView ?: return
-        if (resumed) mv.onPause()
-        if (started) mv.onStop()
-        mv.onDestroy()
-        removeView(mv)
+        tiles.active(false)
+        releaseMap()
         resumed = false
         started = false
+    }
+
+    private fun releaseMap() {
+        renderGeneration++
+        tiles.reset()
+        val mv = mapView ?: return
         mapView = null
         googleMap = null
+        fallbackPins.clear()
+        if (resumed) runCatching { mv.onPause() }
+        if (started) runCatching { mv.onStop() }
+        runCatching { mv.onDestroy() }
+        removeView(mv)
+    }
+
+    private fun retryMap() {
+        releaseMap()
+        createMap()
     }
 
     private fun lifecycleOwner(context: Context): LifecycleOwner? = when (context) {
@@ -193,7 +224,14 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
     }
 
     // Khi không có nút Thử lại, để thẻ native chứa bản đồ xử lý lượt nhấn và vùng cuộn xử lý thao tác kéo.
-    override fun onInterceptTouchEvent(ev: MotionEvent?): Boolean = !interactive && retryButton.visibility != VISIBLE
+    override fun onInterceptTouchEvent(ev: MotionEvent?): Boolean {
+        if (interactive) return false
+        if (retryButton.visibility != VISIBLE || ev == null) return true
+        // Leave only the retry hit area to this view. Tapping the rest of the preview must
+        // still reach its clickable parent even when the embedded renderer failed.
+        return ev.x !in (statusOverlay.left + retryButton.left).toFloat()..(statusOverlay.left + retryButton.right).toFloat() ||
+            ev.y !in (statusOverlay.top + retryButton.top).toFloat()..(statusOverlay.top + retryButton.bottom).toFloat()
+    }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (interactive && hasMapContent) parent?.requestDisallowInterceptTouchEvent(
@@ -202,7 +240,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
         return super.dispatchTouchEvent(ev)
     }
 
-    private fun resetRoute(interactiveMode: Boolean = false, deferMapCreation: Boolean = false) {
+    private fun resetRoute(interactiveMode: Boolean = false) {
         routeLoader?.cancel()
         routeLoader = null
         loadRoute = null
@@ -211,8 +249,19 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
             releaseMap()
             interactive = interactiveMode
             render = { it.clear() }
-            // Route bindings create the map after installing the new loader and its retry handler.
-            if (!deferMapCreation && isAttachedToWindow) createMap()
+        }
+    }
+
+    private fun renderOrCreate() {
+        val map = googleMap
+        if (map == null) {
+            if (!tiles.state.retryable) createMap()
+            return
+        }
+        try {
+            render(map)
+        } catch (_: RuntimeException) {
+            tiles.reset(MapTileLoad.State.UNAVAILABLE)
         }
     }
 
@@ -233,7 +282,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
             showMap(false)
             showOverlay(label, centered = true, loading = true)
         }
-        googleMap?.let(render)
+        renderOrCreate()
     }
 
     fun showCatalogError(message: String? = null, onRetry: (() -> Unit)? = null) {
@@ -247,7 +296,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
             showMap(false)
             showOverlay(label, centered = true, loading = false, onRetry = onRetry)
         }
-        googleMap?.let(render)
+        renderOrCreate()
     }
 
     fun showCatalogPlace(place: CatalogPlace) {
@@ -256,7 +305,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
 
     fun showCatalogPlaces(places: List<CatalogPlace>) {
         resetRoute()
-        val generation = ++renderGeneration
+        renderGeneration++
         val validPlaces = places.mapNotNull { place ->
             coordinates(place.latitude, place.longitude)?.let { pos -> place to pos }
         }
@@ -273,6 +322,8 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
         }
         updateCatalogStatus()
         render = { map ->
+            // The same renderer is reused with a new map after reattachment.
+            val generation = renderGeneration
             map.clear()
             updateCatalogStatus()
             val allPoints = mutableListOf<LatLng>()
@@ -284,31 +335,15 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
                     MarkerOptions()
                         .position(pos)
                         .title(place.name)
-                        .icon(MapPinRenderer.createPhotoPin(context, fallbackRes, ProfileUi.TEAL, sizeDp = pinSizeDp))
-                )
-                val imageUrl = place.imageUrl?.takeIf { it.isNotBlank() }
-                if (marker != null && imageUrl != null) {
-                    TripImages.fetchBitmapAsync(imageUrl, 160) { bitmap ->
-                        if (bitmap != null && generation == renderGeneration && isAttachedToWindow && googleMap === map) {
-                            try {
-                                marker.setIcon(
-                                    MapPinRenderer.createPhotoPin(
-                                        context,
-                                        bitmap,
-                                        fallbackRes,
-                                        ProfileUi.TEAL,
-                                        sizeDp = pinSizeDp
-                                    )
-                                )
-                            } catch (_: IllegalArgumentException) {
-                            }
-                        }
-                    }
+                        .icon(fallbackPins.get(context, fallbackRes, ProfileUi.TEAL, sizeDp = pinSizeDp))
+                ) ?: return@forEach
+                MapPhotoMarker.update(context, marker, place.imageUrl, fallbackRes, ProfileUi.TEAL, sizeDp = pinSizeDp) {
+                    generation == renderGeneration && isAttachedToWindow && googleMap === map
                 }
             }
             fit(map, allPoints)
         }
-        googleMap?.let(render)
+        renderOrCreate()
     }
 
     fun showSinglePlace(spec: DestinationSpec) {
@@ -330,30 +365,25 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
             showAvailability()
             if (pos != null) {
                 val generation = renderGeneration
-                val marker = map.addMarker(
+                map.addMarker(
                     MarkerOptions().position(pos).title(spec.name)
-                        .icon(MapPinRenderer.createPhotoPin(context, fallbackRes, sizeDp = 42f))
-                )
-                val imageUrl = spec.imageUrl?.takeIf { it.isNotBlank() }
-                if (marker != null && imageUrl != null) {
-                    TripImages.fetchBitmapAsync(imageUrl, 160) { bitmap ->
-                        if (bitmap != null && generation == renderGeneration && isAttachedToWindow && googleMap === map) {
-                            try {
-                                marker.setIcon(MapPinRenderer.createPhotoPin(context, bitmap, fallbackRes, sizeDp = 42f))
-                            } catch (_: IllegalArgumentException) {
-                            }
-                        }
+                        .icon(fallbackPins.get(context, fallbackRes, ProfileUi.TEAL, sizeDp = 42f))
+                )?.let { marker ->
+                    MapPhotoMarker.update(context, marker, spec.imageUrl, fallbackRes, ProfileUi.TEAL, sizeDp = 42f) {
+                        generation == renderGeneration && isAttachedToWindow && googleMap === map
                     }
                 }
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(pos, 14f))
+                fit(map, listOf(pos), singleZoom = 14f)
             }
         }
-        googleMap?.let(render)
+        renderOrCreate()
     }
 
-    /** Lite preview; the surrounding card can open InteractiveMapActivity. */
-    fun showTripRoute(trip: ManualTrip, selectedDay: Int = -1, visitedOnly: Boolean = false) =
+    /** Non-interactive preview; the surrounding card can open InteractiveMapActivity. */
+    fun showTripRoute(trip: ManualTrip, selectedDay: Int = -1, visitedOnly: Boolean = false) {
+        if (id == View.NO_ID) id = R.id.trip_route_map_preview
         bindRoute(trip, selectedDay, visitedOnly, false, null, {})
+    }
 
     /** Full SDK map inside a journal/summary. Selection is by trip stop ID, never by place ID. */
     fun showInteractiveTripRoute(
@@ -365,13 +395,13 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
         trip: ManualTrip, day: Int, visitedOnly: Boolean, interactiveMode: Boolean,
         selectedStopId: String?, onSelect: (TripStop) -> Unit
     ) {
-        resetRoute(interactiveMode, deferMapCreation = true)
+        resetRoute(interactiveMode)
         val loader = TripRouteLoader(context)
         routeLoader = loader
         var selectedId = selectedStopId
         val confirmedOnly = visitedOnly || TripLifecycle.isPast(trip, TripHistoryData.today())
         fun display(route: TripMapData.Route?) {
-            val generation = ++renderGeneration
+            renderGeneration++
             val hasPoints = route?.points?.isNotEmpty() == true
             showMap(hasPoints)
             showOverlay(route.statusText(confirmedOnly), centered = !hasPoints,
@@ -381,27 +411,21 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
                 map.clear()
                 if (!loader.isCurrent) { hideStaleRoute(); return@render }
                 if (route == null) return@render
+                val generation = renderGeneration
                 val points = route.points.map { LatLng(it.latitude, it.longitude) }
                 if (points.size >= 2) map.addPolyline(PolylineOptions().addAll(points).width(3 * density).color(ProfileUi.TEAL))
                 route.stops.forEachIndexed { index, entry ->
                     val pt = entry.point ?: return@forEachIndexed
                     val color = if (entry.visited) 0xFF2B7A3E.toInt() else ProfileUi.TEAL
-                    val fallback = entry.stop.image.takeIf { it != 0 } ?: R.drawable.bg_place_placeholder
+                    val fallback = R.drawable.bg_place_placeholder
                     val marker = map.addMarker(MarkerOptions().position(LatLng(pt.latitude, pt.longitude))
                         .title("${index + 1}. ${entry.stop.title}")
                         .snippet("Ngày ${entry.day + 1} · ${entry.stop.time} · ${if (entry.visited) "Đã ghé" else "Kế hoạch"}")
-                        .icon(MapPinRenderer.createPhotoPin(context, fallback, color, index + 1, 40f))) ?: return@forEachIndexed
+                        .icon(fallbackPins.get(context, fallback, color, index + 1, 40f))) ?: return@forEachIndexed
                     marker.tag = entry.stop.id
                     if (interactiveMode && selectedId == entry.stop.id) marker.showInfoWindow()
-                    entry.stop.imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
-                        TripImages.fetchBitmapAsync(url, 160) { bitmap ->
-                            if (bitmap != null && generation == renderGeneration && isAttachedToWindow && googleMap === map && loader.isCurrent) {
-                                try {
-                                    marker.setIcon(MapPinRenderer.createPhotoPin(context, bitmap, fallback, color, index + 1, 40f))
-                                } catch (_: IllegalArgumentException) {
-                                }
-                            }
-                        }
+                    MapPhotoMarker.update(context, marker, entry.stop.imageUrl, fallback, color, index + 1, 40f) {
+                        generation == renderGeneration && isAttachedToWindow && googleMap === map && loader.isCurrent
                     }
                 }
                 if (interactiveMode) map.setOnMarkerClickListener { marker ->
@@ -415,10 +439,10 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
                 }
                 val focus = if (interactiveMode) route.stops.firstOrNull { it.stop.id == selectedId }?.point else null
                 if (focus != null) {
-                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.latitude, focus.longitude), 15f))
+                    fit(map, listOf(LatLng(focus.latitude, focus.longitude)), 15f) { loader.isCurrent }
                 } else fit(map, points, scopeIsCurrent = { loader.isCurrent })
             }
-            googleMap?.let(render)
+            renderOrCreate()
         }
         display(null)
         loadRoute = load@{
@@ -430,30 +454,43 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
         else if (isAttachedToWindow && mapView == null) createMap()
     }
 
-    private fun fit(map: GoogleMap, points: List<LatLng>, scopeIsCurrent: () -> Boolean = { true }) {
+    private fun fit(map: GoogleMap, points: List<LatLng>, singleZoom: Float = 13f, scopeIsCurrent: () -> Boolean = { true }) {
         if (points.isEmpty()) return
-        if (points.distinct().size == 1) {
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 13f))
-        } else {
-            val bounds = LatLngBounds.builder().apply { points.forEach { include(it) } }.build()
-            val generation = renderGeneration
-            mapView?.doOnLayout { viewport ->
-                if (generation != renderGeneration || googleMap !== map || mapView !== viewport) return@doOnLayout
-                if (!scopeIsCurrent()) { hideStaleRoute(); return@doOnLayout }
-                val widthDp = viewport.width.toDouble() / density
-                val heightDp = viewport.height.toDouble() / density
-                if (widthDp <= 0 || heightDp <= 0) return@doOnLayout
-                val paddingDp = minOf(20.0, minOf(widthDp, heightDp) / 4)
-                // Lite mode renders whole zoom levels; give it an explicit fitted camera.
-                val camera = LiteMapCamera.fit(
-                    south = bounds.southwest.latitude,
-                    west = bounds.southwest.longitude,
-                    north = bounds.northeast.latitude,
-                    east = bounds.northeast.longitude,
-                    widthDp = widthDp - 2 * paddingDp,
-                    heightDp = heightDp - 2 * paddingDp
-                )
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(camera.latitude, camera.longitude), camera.zoom.toFloat()))
+        val generation = renderGeneration
+        tiles.reset(MapTileLoad.State.LOADING)
+        mapView?.doOnLayout { viewport ->
+            if (generation != renderGeneration || googleMap !== map || mapView !== viewport) return@doOnLayout
+            if (!scopeIsCurrent()) { hideStaleRoute(); return@doOnLayout }
+            val widthDp = viewport.width / density
+            val heightDp = viewport.height / density
+            if (widthDp <= 0 || heightDp <= 0) return@doOnLayout
+            // The Home/Explore summary overlays the bottom of the SDK view. Reserve that space
+            // for the actual pins, as well as Google's attribution (not just the camera bounds).
+            val container = parent as? FrameLayout
+            val covered = container?.let { frame -> (0 until frame.childCount).map { frame.getChildAt(it) }
+                .filter { it !== this && it.visibility == VISIBLE }
+                .mapNotNull { child -> (child.layoutParams as? LayoutParams)?.takeIf {
+                    (it.gravity and Gravity.VERTICAL_GRAVITY_MASK) == Gravity.BOTTOM
+                }?.let { child.measuredHeight + it.bottomMargin } }.maxOrNull() } ?: 0
+            val bottom = covered.coerceAtMost(viewport.height / 2)
+            // Target a little below center so the circle above the pin tip is not clipped on Detail.
+            val top = (36 * density).toInt().coerceAtMost((viewport.height - bottom) / 3)
+            try {
+                map.setPadding(0, top, 0, bottom)
+                val cameraUpdate = if (points.distinct().size == 1) {
+                    CameraUpdateFactory.newLatLngZoom(points.first(), singleZoom)
+                } else {
+                    val bounds = LatLngBounds.builder().apply { points.forEach { include(it) } }.build()
+                    val camera = LiteMapCamera.fit(bounds.southwest.latitude, bounds.southwest.longitude,
+                        bounds.northeast.latitude, bounds.northeast.longitude,
+                        (widthDp - 42).coerceAtLeast(1f).toDouble(),
+                        (heightDp - (top + bottom) / density - 36).coerceAtLeast(1f).toDouble())
+                    CameraUpdateFactory.newLatLngZoom(LatLng(camera.latitude, camera.longitude), camera.zoom.toFloat())
+                }
+                map.moveCamera(cameraUpdate)
+                tiles.awaitTiles(map)
+            } catch (_: RuntimeException) {
+                tiles.reset(MapTileLoad.State.UNAVAILABLE)
             }
         }
     }
@@ -463,6 +500,7 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
 
     private fun showMap(visible: Boolean) {
         hasMapContent = visible
+        if (!visible) tiles.reset()
         mapView?.visibility = if (visible) VISIBLE else INVISIBLE
     }
 
@@ -472,6 +510,23 @@ class InlineGoogleMapView @JvmOverloads constructor(context: Context, attrs: Att
         loading: Boolean = false,
         onRetry: (() -> Unit)? = null
     ) {
+        dataText = text
+        dataCentered = centered
+        dataLoading = loading
+        dataRetry = onRetry
+        updateOverlay()
+    }
+
+    private fun updateOverlay() {
+        val state = tiles.state
+        val showTiles = hasMapContent && state != MapTileLoad.State.LOADED
+        val text = if (showTiles) context.getString(state.message.takeIf { it != 0 } ?: R.string.map_tiles_loading) else dataText
+        val loading = if (showTiles) !state.retryable else dataLoading
+        val onRetry = if (showTiles) (if (state.retryable) ::retryMap else null) else dataRetry
+        val centered = if (showTiles) false else dataCentered
+        message.id = if (showTiles) R.id.map_tile_message else View.NO_ID
+        retryButton.id = if (showTiles) R.id.map_tile_retry else View.NO_ID
+        retryButton.setText(if (showTiles) R.string.map_tiles_retry else R.string.home_catalog_retry)
         if (text == null && !loading && onRetry == null) {
             statusOverlay.visibility = GONE
             statusProgress.visibility = GONE

@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="admin_overview_title">Tổng quan quản trị</string>
+    <string name="admin_overview_header_subtitle">Hệ thống, số liệu &amp; điều phối</string>
     <string name="admin_overview_back">Quay lại</string>
     <string name="admin_overview_subtitle">Số liệu TravelMate từ máy chủ</string>
+    <string name="admin_overview_hero_desc">Theo dõi trạng thái tài khoản, danh mục địa điểm và truy cập nhanh các công cụ quản trị.</string>
     <string name="admin_overview_users">Tài khoản</string>
     <string name="admin_overview_locked_users">Tài khoản đã khóa</string>
     <string name="admin_overview_places">Địa điểm</string>
     <string name="admin_overview_categories">Địa điểm theo danh mục</string>
+    <string name="admin_overview_categories_desc">Phân bổ địa điểm đã xác minh theo 4 nhóm chủ đề.</string>
+    <string name="admin_overview_actions_section">Khu vực quản trị</string>
     <string name="admin_overview_reviews_unavailable">Quản lý đánh giá chưa khả dụng.</string>
     <string name="admin_overview_loading">Đang tải tổng quan quản trị…</string>
     <string name="admin_overview_load_error">Không thể tải tổng quan quản trị từ máy chủ.</string>

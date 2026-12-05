@@ -42,8 +42,8 @@ class TripJournalActivity : JournalRouteActivity() {
     private var deleteDialog: AlertDialog? = null
     private val tripRefresher = TripScreenRefresh()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
+        super.onSignedInCreate(savedInstanceState)
         components = JournalUi(this)
         ui = components.ui
         journalRepository = JournalRepository.from(this)
@@ -53,7 +53,7 @@ class TripJournalActivity : JournalRouteActivity() {
         focusPending = savedInstanceState?.getBoolean(KEY_FOCUS_PENDING) ?: (focusedEntryId != null)
         expandedEntryIds.addAll(savedInstanceState?.getStringArrayList(KEY_EXPANDED).orEmpty())
         scrollY = savedInstanceState?.getInt(KEY_SCROLL) ?: 0
-        mountReader(ui, components.topBar("Nhật ký hành trình") { finish() }, savedInstanceState,
+        mountReader(ui, components.topBar("Nhật ký hành trình") { finish() }, savedInstanceState, tripId,
             rootId = R.id.journal_browse_trip_root) { id ->
             focusedEntryId = id
             focusPending = true
@@ -61,8 +61,7 @@ class TripJournalActivity : JournalRouteActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         if (checkReaderScope()) refreshTrip()
     }
 
@@ -73,13 +72,13 @@ class TripJournalActivity : JournalRouteActivity() {
         super.onPause()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_TRIP, tripId)
         outState.putString(KEY_FOCUSED, focusedEntryId)
         outState.putBoolean(KEY_FOCUS_PENDING, focusPending)
         outState.putStringArrayList(KEY_EXPANDED, ArrayList(expandedEntryIds))
         outState.putInt(KEY_SCROLL, scroll.scrollY)
-        super.onSaveInstanceState(outState)
+        super.onSignedInSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
@@ -420,7 +419,7 @@ class TripJournalActivity : JournalRouteActivity() {
     }
 
     private fun edit(entryId: String? = null) {
-        if (checkReaderScope()) startActivity(JournalEditActivity.intent(this, tripId, entryId))
+        if (checkReaderScope()) startActivity(JournalEditActivity.intent(this, tripId, entryId, scopeKey = readerScope))
     }
 
     companion object {
@@ -432,8 +431,9 @@ class TripJournalActivity : JournalRouteActivity() {
         private const val KEY_EXPANDED = "journal_reader_expanded"
         private const val KEY_SCROLL = "journal_reader_scroll"
 
-        fun intent(context: Context, tripId: String, entryId: String? = null): Intent =
-            Intent(context, TripJournalActivity::class.java).bindReaderScope(context).apply {
+        fun intent(context: Context, tripId: String, entryId: String? = null,
+                   scopeKey: String? = TripRepository.from(context).storageScopeKey): Intent =
+            Intent(context, TripJournalActivity::class.java).bindReaderScope(context, scopeKey).apply {
                 putExtra(EXTRA_TRIP_ID, tripId)
                 if (entryId != null) putExtra(EXTRA_ENTRY_ID, entryId)
             }

@@ -2,13 +2,10 @@ package com.example.travelmate.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import android.util.Patterns
+import androidx.annotation.VisibleForTesting
+import com.example.travelmate.BuildConfig
 import com.example.travelmate.TravelMateApplication
-import com.example.travelmate.data.local.database.TravelMateDatabase
-import com.example.travelmate.data.local.entity.AuthAccountEntity
-import com.example.travelmate.data.local.entity.AuthSessionEntity
-import com.example.travelmate.data.local.preferences.LegacyPreferencesImporter
 import com.example.travelmate.data.remote.AndroidFirebaseAuthGateway
 import com.example.travelmate.data.remote.AuthGateway
 import com.example.travelmate.data.remote.FirebaseSession
@@ -17,13 +14,10 @@ import com.example.travelmate.data.remote.GatewayResult
 import com.example.travelmate.data.remote.TravelMateApiClient
 import com.example.travelmate.domain.validation.AuthValidation
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
 
 /** Kết quả chi tiết cho các thao tác xác thực phục vụ hiển thị thông báo tiếng Việt trên UI. */
 sealed interface AuthActionResult {
@@ -32,73 +26,36 @@ sealed interface AuthActionResult {
 }
 
 /**
- * Nguồn dữ liệu xác thực thống nhất cho Firebase Auth, đăng nhập Google (Credential Manager),
- * đồng bộ backend POST /api/auth/login, tài khoản demo ngoại tuyến và chế độ khách tách biệt.
+ * Nguồn dữ liệu xác thực thống nhất cho Firebase Auth, đăng nhập Google (Credential Manager)
+ * và đồng bộ backend POST /api/auth/login.
  */
 class AuthRepository internal constructor(
     context: Context,
-    private val database: TravelMateDatabase,
-    private val legacyImporter: LegacyPreferencesImporter,
     private val ioExecutor: ExecutorService,
-    private val gateway: AuthGateway,
     private val apiClient: TravelMateApiClient,
-    private val clock: () -> Long,
-    private val onScopeChanged: () -> Unit,
+    private val gateway: AuthGateway = AndroidFirebaseAuthGateway(context.applicationContext),
+    private val onScopeChanged: () -> Unit = {},
     private val onProfileSynced: (TravelMateApiClient.BackendUser) -> Unit = {}
 ) {
-    constructor(
-        context: Context,
-        database: TravelMateDatabase,
-        legacyImporter: LegacyPreferencesImporter,
-        ioExecutor: ExecutorService,
-        apiClient: TravelMateApiClient,
-        onScopeChanged: () -> Unit = {},
-        onProfileSynced: (TravelMateApiClient.BackendUser) -> Unit = {}
-    ) : this(
-        context = context,
-        database = database,
-        legacyImporter = legacyImporter,
-        ioExecutor = ioExecutor,
-        gateway = AndroidFirebaseAuthGateway(context.applicationContext),
-        apiClient = apiClient,
-        clock = System::currentTimeMillis,
-        onScopeChanged = onScopeChanged,
-        onProfileSynced = onProfileSynced
-    )
-
     constructor(context: Context) : this(
         context = context.applicationContext,
-        database = resolveAuthDatabase(context.applicationContext),
-        legacyImporter = resolveAuthImporter(context.applicationContext),
         ioExecutor = fallbackAuthExecutor,
-        gateway = AndroidFirebaseAuthGateway(context.applicationContext),
-        apiClient = TravelMateApiClient.from(context.applicationContext),
-        clock = System::currentTimeMillis,
-        onScopeChanged = {}
+        apiClient = TravelMateApiClient.from(context.applicationContext)
     )
 
     private val appContext = context.applicationContext
-    private val accountDao = database.authAccountDao()
-    private val sessionDao = database.authSessionDao()
     private val firebasePrefs: SharedPreferences by lazy {
         appContext.getSharedPreferences(PREFS_FIREBASE_SESSION, Context.MODE_PRIVATE)
     }
 
     val firebaseSession: FirebaseSession = FirebaseSession(gateway)
 
-    /** Trạng thái phiên trong tiến trình hiện tại (khi chưa ghi nhớ đăng nhập hoặc ở chế độ khách). */
-    private data class EphemeralSessionState(
-        val demoEmail: String? = null,
-        val guest: Boolean = false,
-        val firebaseUser: FirebaseSession.Identity.Online? = null
-    )
-
-    @Volatile
-    private var ephemeralSession = EphemeralSessionState()
-
     @Volatile
     private var initialized = false
     private val initLock = Any()
+
+    @Volatile
+    private var debugSessionAccount: DebugTestAccount? = null
 
     fun login(email: String, password: String, remember: Boolean): Boolean =
         loginWithResult(email, password, remember) is AuthActionResult.Success
@@ -110,8 +67,9 @@ class AuthRepository internal constructor(
         }
         return runOnIo {
             ensureInitialized()
-            if (key == DEMO_EMAIL) {
-                loginDemoInternal(password, remember)
+            val debugAccount = activeDebugTestAccount()
+            if (debugAccount != null && key == normalize(debugAccount.email)) {
+                loginDebugTestAccountInternal(debugAccount, password)
             } else {
                 loginFirebaseEmailInternal(key, password, remember)
             }
@@ -150,9 +108,6 @@ class AuthRepository internal constructor(
         }
         if (!validPassword(password)) {
             return AuthActionResult.Failure("Mật khẩu phải có ít nhất 8 ký tự, gồm cả chữ và số.")
-        }
-        if (key == DEMO_EMAIL) {
-            return AuthActionResult.Failure("Email này đã được sử dụng cho tài khoản demo.")
         }
         return runOnIo {
             ensureInitialized()
@@ -201,115 +156,14 @@ class AuthRepository internal constructor(
         }
         return runOnIo {
             ensureInitialized()
-            if (key == DEMO_EMAIL) {
-                val exists = database.runInTransaction(Callable {
-                    val hasDemo = accountDao.find(DEMO_EMAIL) != null
-                    val current = sessionDao.find()
-                    sessionDao.upsert(
-                        AuthSessionEntity(
-                            id = AuthSessionEntity.SINGLETON_ID,
-                            rememberedEmail = current?.rememberedEmail,
-                            pendingResetEmail = if (hasDemo) DEMO_EMAIL else null,
-                            resetExpiresAt = if (hasDemo) clock() + RESET_EXPIRY_MS else 0L
-                        )
-                    )
-                    hasDemo
-                })
-                if (exists) AuthActionResult.Success()
-                else AuthActionResult.Failure("Không tìm thấy tài khoản demo trên thiết bị.")
-            } else {
-                database.runInTransaction {
-                    val current = sessionDao.find()
-                    if (current?.pendingResetEmail != null) {
-                        sessionDao.upsert(
-                            current.copy(
-                                pendingResetEmail = null,
-                                resetExpiresAt = 0L
-                            )
-                        )
-                    }
-                }
-                when (val result = gateway.sendPasswordResetEmail(key)) {
-                    is GatewayResult.Success -> AuthActionResult.Success()
-                    is GatewayResult.Failure -> AuthActionResult.Failure(result.message)
-                }
+            when (val result = gateway.sendPasswordResetEmail(key)) {
+                is GatewayResult.Success -> AuthActionResult.Success()
+                is GatewayResult.Failure -> AuthActionResult.Failure(result.message)
             }
         }
     }
 
-    /** Chỉ áp dụng đặt lại mật khẩu cục bộ cho tài khoản demo ngoại tuyến. */
-    fun resetPassword(newPassword: String): Boolean {
-        if (!validPassword(newPassword)) return false
-        return runOnIo {
-            ensureInitialized()
-            val pendingKey = pendingResetEmailInternal() ?: return@runOnIo false
-            if (pendingKey != DEMO_EMAIL || accountDao.find(pendingKey) == null) return@runOnIo false
-            val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
-            val hash = derive(newPassword, salt)
-            val encodedSalt = encode(salt)
-            val encodedHash = encode(hash)
-            val updated = database.runInTransaction(Callable {
-                val session = sessionDao.find() ?: return@Callable false
-                val key = session.pendingResetEmail?.takeIf {
-                    it == DEMO_EMAIL && clock() < session.resetExpiresAt
-                } ?: return@Callable false
-                val user = accountDao.find(key) ?: return@Callable false
-                accountDao.upsert(
-                    user.copy(
-                        salt = encodedSalt,
-                        passwordHash = encodedHash,
-                        updatedAt = clock()
-                    )
-                )
-                sessionDao.upsert(
-                    AuthSessionEntity(
-                        id = AuthSessionEntity.SINGLETON_ID,
-                        rememberedEmail = null,
-                        pendingResetEmail = null,
-                        resetExpiresAt = 0L
-                    )
-                )
-                true
-            })
-            if (updated) {
-                ephemeralSession = EphemeralSessionState()
-                firebaseSession.switchTo(FirebaseSession.Identity.SignedOut)
-                onScopeChanged()
-            }
-            updated
-        }
-    }
-
-    fun hasPendingReset(): Boolean = pendingResetEmail() != null
-
-    fun pendingResetEmail(): String? = runOnIo {
-        ensureInitialized()
-        pendingResetEmailInternal()
-    }
-
-    fun enterGuest() {
-        runOnIo {
-            ensureInitialized()
-            gateway.signOut()
-            clearPersistedFirebaseSession()
-            database.runInTransaction {
-                val current = sessionDao.find()
-                sessionDao.upsert(
-                    AuthSessionEntity(
-                        id = AuthSessionEntity.SINGLETON_ID,
-                        rememberedEmail = null,
-                        pendingResetEmail = current?.pendingResetEmail,
-                        resetExpiresAt = current?.resetExpiresAt ?: 0L
-                    )
-                )
-            }
-            ephemeralSession = EphemeralSessionState(guest = true)
-            firebaseSession.switchTo(FirebaseSession.Identity.Guest)
-            onScopeChanged()
-        }
-    }
-
-    /** Trả về UID Firebase đã được backend xác nhận, hoặc null cho khách/demo/chưa đăng nhập. */
+    /** Trả về UID Firebase đã được backend xác nhận, hoặc null khi chưa đăng nhập Firebase. */
     fun currentFirebaseUid(): String? = runOnIo {
         ensureInitialized()
         firebaseSession.currentUid()
@@ -325,7 +179,7 @@ class AuthRepository internal constructor(
         ensureInitialized()
         when (val identity = currentIdentityInternal()) {
             is FirebaseSession.Identity.Online -> identity.email
-            is FirebaseSession.Identity.Demo -> DEMO_EMAIL
+            is FirebaseSession.Identity.Demo -> debugSessionAccount?.email?.let(::normalize)
             else -> null
         }
     }
@@ -334,7 +188,7 @@ class AuthRepository internal constructor(
         ensureInitialized()
         when (val identity = currentIdentityInternal()) {
             is FirebaseSession.Identity.Online -> identity.name
-            is FirebaseSession.Identity.Demo -> accountDao.find(DEMO_EMAIL)?.name ?: identity.name
+            is FirebaseSession.Identity.Demo -> identity.name
             else -> null
         }
     }
@@ -368,32 +222,18 @@ class AuthRepository internal constructor(
             identity.role == ADMIN_ROLE
     }
 
-    fun isSignedIn(): Boolean = runOnIo {
-        ensureInitialized()
-        val identity = currentIdentityInternal()
-        identity is FirebaseSession.Identity.Online || identity is FirebaseSession.Identity.Demo
+    fun isSignedIn(): Boolean = when (readyIdentity()) {
+        is FirebaseSession.Identity.Online, is FirebaseSession.Identity.Demo -> true
+        FirebaseSession.Identity.SignedOut -> false
     }
 
-    fun isGuest(): Boolean = runOnIo {
-        ensureInitialized()
-        val identity = currentIdentityInternal()
-        identity is FirebaseSession.Identity.Guest ||
-            (ephemeralSession.guest && identity is FirebaseSession.Identity.SignedOut)
-    }
+    internal fun activeStorageScopeKey(): String = TripScope.key(readyIdentity())
 
-    internal fun isDemoSession(): Boolean = runOnIo {
-        ensureInitialized()
-        currentIdentityInternal() is FirebaseSession.Identity.Demo
-    }
-
-    internal fun activeStorageScopeKey(): String = runOnIo {
-        ensureInitialized()
-        when (val identity = currentIdentityInternal()) {
-            is FirebaseSession.Identity.Online -> "uid_${sha256Hex(identity.uid).take(32)}"
-            is FirebaseSession.Identity.Demo -> "demo"
-            else -> "guest"
+    private fun readyIdentity(): FirebaseSession.Identity =
+        if (initialized) currentIdentityInternal() else runOnIo {
+            ensureInitialized()
+            currentIdentityInternal()
         }
-    }
 
     /** Cập nhật tên hiển thị cục bộ và đồng bộ tốt nhất có thể lên hồ sơ Firebase (không chặn giao dịch offline). */
     fun updateCurrentName(name: String): Boolean {
@@ -404,7 +244,6 @@ class AuthRepository internal constructor(
             when (val identity = currentIdentityInternal()) {
                 is FirebaseSession.Identity.Online -> {
                     val updated = identity.copy(name = trimmed)
-                    ephemeralSession = ephemeralSession.copy(firebaseUser = updated)
                     if (firebasePrefs.getBoolean(KEY_FB_REMEMBERED, false) &&
                         firebasePrefs.getString(KEY_FB_UID, null) == updated.uid
                     ) {
@@ -415,13 +254,8 @@ class AuthRepository internal constructor(
                     true
                 }
                 is FirebaseSession.Identity.Demo -> {
-                    val updated = database.runInTransaction(Callable {
-                        accountDao.updateName(DEMO_EMAIL, trimmed, clock()) > 0
-                    })
-                    if (updated) {
-                        firebaseSession.switchTo(FirebaseSession.Identity.Demo(trimmed))
-                    }
-                    updated
+                    firebaseSession.switchTo(FirebaseSession.Identity.Demo(trimmed))
+                    true
                 }
                 else -> false
             }
@@ -453,7 +287,6 @@ class AuthRepository internal constructor(
                 avatarUrl = normalizedAvatar,
                 location = normalizedLocation
             )
-            ephemeralSession = ephemeralSession.copy(firebaseUser = updated)
             if (firebasePrefs.getBoolean(KEY_FB_REMEMBERED, false) &&
                 firebasePrefs.getString(KEY_FB_UID, null) == updated.uid
             ) {
@@ -477,48 +310,25 @@ class AuthRepository internal constructor(
             ensureInitialized()
             gateway.signOut()
             clearPersistedFirebaseSession()
-            database.runInTransaction {
-                sessionDao.upsert(
-                    AuthSessionEntity(
-                        id = AuthSessionEntity.SINGLETON_ID,
-                        rememberedEmail = null,
-                        pendingResetEmail = null,
-                        resetExpiresAt = 0L
-                    )
-                )
-            }
-            ephemeralSession = EphemeralSessionState()
+            debugSessionAccount = null
             firebaseSession.switchTo(FirebaseSession.Identity.SignedOut)
             onScopeChanged()
         }
     }
 
-    private fun loginDemoInternal(password: String, remember: Boolean): AuthActionResult {
-        val user = accountDao.find(DEMO_EMAIL)
-            ?: return AuthActionResult.Failure("Tài khoản demo chưa sẵn sàng trên thiết bị.")
-        val matches = runCatching {
-            val actual = derive(password, decode(user.salt))
-            MessageDigest.isEqual(actual, decode(user.passwordHash))
-        }.getOrDefault(false)
+    private fun loginDebugTestAccountInternal(account: DebugTestAccount, password: String): AuthActionResult {
+        val matches = MessageDigest.isEqual(
+            password.toByteArray(Charsets.UTF_8),
+            account.password.toByteArray(Charsets.UTF_8)
+        )
         if (!matches) {
             return AuthActionResult.Failure("Email hoặc mật khẩu không chính xác.")
         }
-        // Tách biệt hoàn toàn phiên demo ngoại tuyến khỏi mọi phiên Firebase trước đó.
+        // The instrumentation session stays in memory even when Remember me is checked.
         gateway.signOut()
         clearPersistedFirebaseSession()
-        database.runInTransaction {
-            val current = sessionDao.find()
-            sessionDao.upsert(
-                AuthSessionEntity(
-                    id = AuthSessionEntity.SINGLETON_ID,
-                    rememberedEmail = if (remember) DEMO_EMAIL else null,
-                    pendingResetEmail = current?.pendingResetEmail,
-                    resetExpiresAt = current?.resetExpiresAt ?: 0L
-                )
-            )
-        }
-        ephemeralSession = EphemeralSessionState(demoEmail = DEMO_EMAIL)
-        firebaseSession.switchTo(FirebaseSession.Identity.Demo(user.name))
+        debugSessionAccount = account
+        firebaseSession.switchTo(FirebaseSession.Identity.Demo(account.name.trim()))
         onScopeChanged()
         return AuthActionResult.Success()
     }
@@ -585,17 +395,7 @@ class AuthRepository internal constructor(
                     .ifBlank { resolvedEmail.substringBefore('@') }
                     .ifBlank { "Bạn đồng hành" }
 
-                database.runInTransaction {
-                    val current = sessionDao.find()
-                    sessionDao.upsert(
-                        AuthSessionEntity(
-                            id = AuthSessionEntity.SINGLETON_ID,
-                            rememberedEmail = null,
-                            pendingResetEmail = current?.pendingResetEmail,
-                            resetExpiresAt = current?.resetExpiresAt ?: 0L
-                        )
-                    )
-                }
+                debugSessionAccount = null
                 val resolvedLocation = user.location?.trim()?.takeIf { it.isNotEmpty() }
                 val resolvedAvatar = user.avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
                 val resolvedRole = normalizeRole(user.role)
@@ -619,7 +419,6 @@ class AuthRepository internal constructor(
                     avatarUrl = resolvedAvatar,
                     location = resolvedLocation
                 )
-                ephemeralSession = EphemeralSessionState(firebaseUser = identity)
                 firebaseSession.switchTo(identity)
                 onScopeChanged()
                 onProfileSynced(user)
@@ -630,62 +429,37 @@ class AuthRepository internal constructor(
 
     private fun abortUnconfirmedFirebaseSession() {
         val hadPersisted = firebasePrefs.getBoolean(KEY_FB_REMEMBERED, false)
-        val hadEphemeral = ephemeralSession.firebaseUser != null
         gateway.signOut()
         clearPersistedFirebaseSession()
-        if (hadEphemeral) {
-            ephemeralSession = EphemeralSessionState()
-        }
         val clearedOnline = firebaseSession.clearOnlineIdentity()
-        if (clearedOnline || hadEphemeral || hadPersisted) {
+        if (clearedOnline || hadPersisted) {
             onScopeChanged()
         }
     }
 
     private fun currentIdentityInternal(): FirebaseSession.Identity {
-        val current = firebaseSession.activeIdentity()
-        if (current is FirebaseSession.Identity.Online) return current
-        ephemeralSession.firebaseUser?.let { online ->
-            if (gateway.currentUser()?.uid == online.uid) return online
+        val identity = firebaseSession.activeIdentity()
+        return if (identity is FirebaseSession.Identity.Demo && !hasDebugSession()) {
+            FirebaseSession.Identity.SignedOut
+        } else {
+            identity
         }
-        val persistedRemembered = firebasePrefs.getBoolean(KEY_FB_REMEMBERED, false)
-        val persistedUid = firebasePrefs.getString(KEY_FB_UID, null)?.takeIf { it.isNotBlank() }
-        if (persistedRemembered && persistedUid != null && gateway.currentUser()?.uid == persistedUid) {
-            val restored = FirebaseSession.Identity.Online(
-                uid = persistedUid,
-                email = firebasePrefs.getString(KEY_FB_EMAIL, "").orEmpty(),
-                name = firebasePrefs.getString(KEY_FB_NAME, "").orEmpty(),
-                role = normalizeRole(firebasePrefs.getString(KEY_FB_ROLE, DEFAULT_ROLE)),
-                avatarUrl = firebasePrefs.getString(KEY_FB_AVATAR, null)?.trim()?.takeIf { it.isNotEmpty() },
-                location = firebasePrefs.getString(KEY_FB_LOCATION, null)?.trim()?.takeIf { it.isNotEmpty() }
-            )
-            firebaseSession.switchTo(restored)
-            return restored
-        }
-        if (ephemeralSession.demoEmail == DEMO_EMAIL) {
-            val demoName = accountDao.find(DEMO_EMAIL)?.name ?: DEMO_NAME
-            return FirebaseSession.Identity.Demo(demoName)
-        }
-        if (sessionDao.find()?.rememberedEmail == DEMO_EMAIL) {
-            val demo = accountDao.find(DEMO_EMAIL)
-            if (demo != null) return FirebaseSession.Identity.Demo(demo.name)
-        }
-        if (ephemeralSession.guest) return FirebaseSession.Identity.Guest
-        return FirebaseSession.Identity.SignedOut
     }
 
-    private fun pendingResetEmailInternal(): String? {
-        val session = sessionDao.find() ?: return null
-        val pending = session.pendingResetEmail ?: return null
-        if (pending != DEMO_EMAIL || clock() >= session.resetExpiresAt) return null
-        return pending.takeIf { accountDao.find(it) != null }
+    private fun hasDebugSession(): Boolean {
+        val account = activeDebugTestAccount() ?: return false
+        return debugSessionAccount === account
     }
+
+    private fun activeDebugTestAccount(): DebugTestAccount? =
+        if (BuildConfig.DEBUG) debugTestAccount?.takeIf {
+            it.email.isNotBlank() && it.password.isNotEmpty() && it.name.isNotBlank()
+        } else null
 
     private fun ensureInitialized() {
         if (initialized) return
         synchronized(initLock) {
             if (initialized) return
-            legacyImporter.importIfNeeded(LegacyPreferencesImporter.Source.AUTH)
             reconcileStartupSession()
             initialized = true
         }
@@ -695,7 +469,7 @@ class AuthRepository internal constructor(
         val rememberedFirebase = firebasePrefs.getBoolean(KEY_FB_REMEMBERED, false)
         val persistedUid = firebasePrefs.getString(KEY_FB_UID, null)?.takeIf { it.isNotBlank() }
         val sdkUser = gateway.currentUser()
-        if (rememberedFirebase && persistedUid != null && sdkUser?.uid == persistedUid) {
+        if (rememberedFirebase && persistedUid != null && sdkUser?.uid == persistedUid && !sdkUser.isAnonymous) {
             val restored = FirebaseSession.Identity.Online(
                 uid = persistedUid,
                 email = firebasePrefs.getString(KEY_FB_EMAIL, sdkUser.email).orEmpty(),
@@ -712,22 +486,7 @@ class AuthRepository internal constructor(
         if (sdkUser != null) {
             gateway.signOut()
         }
-        val session = sessionDao.find()
-        val rememberedEmail = session?.rememberedEmail
-        if (rememberedEmail != null && rememberedEmail != DEMO_EMAIL) {
-            database.runInTransaction {
-                sessionDao.upsert(session.copy(rememberedEmail = null))
-            }
-            firebaseSession.switchTo(FirebaseSession.Identity.SignedOut)
-            return
-        }
-        if (rememberedEmail == DEMO_EMAIL) {
-            val demoAccount = accountDao.find(DEMO_EMAIL)
-            if (demoAccount != null) {
-                firebaseSession.switchTo(FirebaseSession.Identity.Demo(demoAccount.name))
-                return
-            }
-        }
+        // Only confirmed Firebase sessions can be restored. Ignore legacy local session rows.
         firebaseSession.switchTo(FirebaseSession.Identity.SignedOut)
     }
 
@@ -777,38 +536,18 @@ class AuthRepository internal constructor(
         return if (pattern != null) pattern.matcher(email).matches() else FALLBACK_EMAIL_REGEX.matches(email)
     }
 
-    private fun derive(password: String, salt: ByteArray): ByteArray {
-        val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERATIONS, PBKDF2_KEY_BITS)
-        return try {
-            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded
-        } finally {
-            spec.clearPassword()
-        }
-    }
-
-    private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
-
-    private fun decode(value: String): ByteArray = Base64.decode(value, Base64.NO_WRAP)
-
-    private fun sha256Hex(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
+    @VisibleForTesting
+    internal class DebugTestAccount(
+        val email: String,
+        val password: String,
+        val name: String
+    )
 
     companion object {
-        const val DEMO_NAME = "Minh"
-        const val DEMO_EMAIL = "minh@travelmate.demo"
-        const val DEMO_PASSWORD = "TravelMate123"
-        const val RESET_EXPIRY_MS = 600_000L
+        @VisibleForTesting
+        @Volatile
+        internal var debugTestAccount: DebugTestAccount? = null
 
-        // PBKDF2WithHmacSHA1(DEMO_PASSWORD, salt 16 byte này, 120_000 vòng lặp, 256 bit).
-        // Cặp giá trị cố định này CHỈ dành cho tài khoản demo ngoại tuyến minh@travelmate.demo.
-        internal const val DEMO_SALT = "//Qs8O5BlzTji6ekz1zztA=="
-        internal const val DEMO_HASH = "lHQQ9KPgkfzX0WgT/vUplnRxOjGxulu33sfr1QmtwB4="
-
-        private const val SALT_BYTES = 16
-        private const val PBKDF2_ITERATIONS = 120_000
-        private const val PBKDF2_KEY_BITS = 256
         private const val PREFS_FIREBASE_SESSION = "travelmate_firebase_session"
         private const val KEY_FB_UID = "uid"
         private const val KEY_FB_EMAIL = "email"
@@ -840,13 +579,5 @@ class AuthRepository internal constructor(
                 fallbackInstance ?: AuthRepository(appContext).also { fallbackInstance = it }
             }
         }
-
-        private fun resolveAuthDatabase(appContext: Context): TravelMateDatabase =
-            (appContext as? TravelMateApplication)?.container?.authDatabase
-                ?: TravelMateDatabase.getInstance(appContext)
-
-        private fun resolveAuthImporter(appContext: Context): LegacyPreferencesImporter =
-            (appContext as? TravelMateApplication)?.container?.authLegacyImporter
-                ?: LegacyPreferencesImporter(appContext, TravelMateDatabase.getInstance(appContext))
     }
 }

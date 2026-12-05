@@ -80,8 +80,8 @@
                         android:contentDescription="@string/cd_filter" />
                 </LinearLayout>
 
-                <include layout="@layout/home_location_bar" />
                 <include layout="@layout/home_interests" />
+                <include layout="@layout/home_location_bar" />
                 <include layout="@layout/home_featured" />
                 <include layout="@layout/home_planning" />
                 <include layout="@layout/home_map" />

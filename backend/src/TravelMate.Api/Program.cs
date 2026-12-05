@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using TravelMate.Api.Authorization;
@@ -12,8 +13,15 @@ using TravelMate.Api.Services;
 using TravelMate.Api.Services.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
+// These retired settings must not silently start a host with real Firebase and Cloudinary writes.
+if (builder.Configuration["TravelMateDemo:Enabled"] is string flag && (!bool.TryParse(flag, out var enabled) || enabled))
+    throw new InvalidOperationException("TravelMateDemo:Enabled is no longer supported. Remove the setting to start the API.");
 var connectionString = builder.Configuration.GetConnectionString("TravelMate")
     ?? throw new InvalidOperationException("Hãy đặt ConnectionStrings__TravelMate để kết nối SQL Server.");
+var catalog = new SqlConnectionStringBuilder(connectionString).InitialCatalog.Trim();
+if (catalog.Equals("TravelMateDemoDb", StringComparison.OrdinalIgnoreCase) ||
+    (catalog.StartsWith("TMDemo_", StringComparison.OrdinalIgnoreCase) && Guid.TryParseExact(catalog.AsSpan(7), "N", out _)))
+    throw new InvalidOperationException("The API cannot run against a retired demo database. Configure ConnectionStrings:TravelMate.");
 
 builder.Services.AddDbContext<TravelMateDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddFirebaseAuthentication(builder.Configuration, builder.Environment);
@@ -22,6 +30,7 @@ builder.Services.AddAuthorizationBuilder().AddPolicy(AdminRequirement.PolicyName
 builder.Services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
 builder.Services.AddScoped<IAdminOverviewService, AdminOverviewService>();
 builder.Services.AddScoped<AdminPlaceService>();
+builder.Services.AddScoped<AdminCategoryService>();
 builder.Services.AddScoped<AdminUserService>();
 builder.Services.AddScoped<AdminUserManagementService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -91,7 +100,11 @@ builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddControllers();
 builder.Services.AddSwaggerGen(options =>
 {
-    options.SwaggerDoc("v1", new OpenApiInfo { Title = "TravelMate API", Version = "v1" });
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "TravelMate API",
+        Version = "v1"
+    });
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Type = SecuritySchemeType.Http,
@@ -135,6 +148,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMiddleware<LockedUserMiddleware>();
 app.MapControllers();
-app.Run();
+
+await app.RunAsync();
 
 public partial class Program;

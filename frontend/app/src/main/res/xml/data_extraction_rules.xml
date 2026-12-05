@@ -10,6 +10,7 @@
         <exclude domain="sharedpref" path="travelmate_local_places.xml" />
         <exclude domain="sharedpref" path="travelmate_destinations.xml" />
         <exclude domain="sharedpref" path="discovery_preferences.xml" />
+        <exclude domain="sharedpref" path="travelmate_catalog_browse.xml" />
         <exclude domain="sharedpref" path="open_weather_v1.xml" />
         <exclude domain="database" path="travelmate.db" />
         <exclude domain="database" path="travelmate.db-wal" />
@@ -27,6 +28,7 @@
         <exclude domain="sharedpref" path="travelmate_local_places.xml" />
         <exclude domain="sharedpref" path="travelmate_destinations.xml" />
         <exclude domain="sharedpref" path="discovery_preferences.xml" />
+        <exclude domain="sharedpref" path="travelmate_catalog_browse.xml" />
         <exclude domain="sharedpref" path="open_weather_v1.xml" />
         <exclude domain="database" path="travelmate.db" />
         <exclude domain="database" path="travelmate.db-wal" />

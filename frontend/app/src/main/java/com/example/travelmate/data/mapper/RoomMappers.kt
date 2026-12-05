@@ -41,26 +41,26 @@ object RoomMappers {
         )
     }
 
-    fun toDomain(context: Context, stop: TripStopEntity): TripStop {
+    fun toDomain(@Suppress("UNUSED_PARAMETER") context: Context, stop: TripStopEntity): TripStop {
         val point = StopCoordinates.from(stop.latitude, stop.longitude)
         return TripStop(
             id = stop.id,
             title = stop.title,
             category = stop.category,
-            image = resolveDrawableId(context, stop.imageRes, stop.imageName),
+            image = 0,
             cost = stop.cost,
             day = stop.day,
             time = stop.time,
             description = stop.description,
             placeId = stop.placeId?.takeIf { it.isNotBlank() && it != "null" },
-            imageName = stop.imageName?.takeIf { it.isNotBlank() && it != "null" },
+            imageName = null,
             latitude = point?.latitude,
             longitude = point?.longitude
         )
     }
 
     fun toEntity(
-        context: Context,
+        @Suppress("UNUSED_PARAMETER") context: Context,
         trip: ManualTrip,
         sortOrder: Long,
         updatedAt: Long = System.currentTimeMillis()
@@ -89,8 +89,8 @@ object RoomMappers {
                 position = index,
                 title = stop.title,
                 category = stop.category,
-                imageRes = stop.image,
-                imageName = stop.imageName?.takeIf { it.isNotBlank() } ?: drawableEntryName(context, stop.image),
+                imageRes = 0,
+                imageName = null,
                 cost = stop.cost,
                 day = stop.day,
                 time = stop.time,
@@ -151,13 +151,13 @@ object RoomMappers {
         stopId = entry.stopId
     )
 
-    fun toDomain(context: Context, entity: LocalPlaceEntity): DestinationSpec {
+    fun toDomain(@Suppress("UNUSED_PARAMETER") context: Context, entity: LocalPlaceEntity): DestinationSpec {
         val hasCoordinates = validCoordinates(entity.latitude, entity.longitude)
         return DestinationSpec(
             id = entity.id,
             name = entity.name,
             regionBadge = entity.regionBadge,
-            image = resolveDrawableId(context, entity.imageRes, entity.imageName),
+            image = 0,
             highlights = entity.category,
 
 
@@ -182,13 +182,13 @@ object RoomMappers {
         )
     }
 
-    fun toEntity(context: Context, spec: DestinationSpec): LocalPlaceEntity {
+    fun toEntity(@Suppress("UNUSED_PARAMETER") context: Context, spec: DestinationSpec): LocalPlaceEntity {
         val hasCoordinates = spec.hasExplicitCoordinates && validCoordinates(spec.latitude, spec.longitude)
         return LocalPlaceEntity(
             id = spec.id,
             name = spec.name,
-            imageRes = spec.image,
-            imageName = drawableEntryName(context, spec.image),
+            imageRes = 0,
+            imageName = null,
             imageUrl = spec.imageUrl?.trim()?.takeIf { it.isNotEmpty() },
             description = spec.description,
             category = spec.category,

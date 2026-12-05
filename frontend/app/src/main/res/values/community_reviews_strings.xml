@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_title">Đánh giá cộng đồng</string>
+    <string name="community_summary">★ %1$.1f/5 · %2$d đánh giá</string>
+    <string name="community_empty">Chưa có đánh giá cộng đồng.</string>
+    <string name="community_filtered_empty">Chưa có đánh giá phù hợp với bộ lọc này.</string>
+    <string name="community_loading">Đang tải đánh giá…</string>
+    <string name="community_failure">Không tải được đánh giá. Vui lòng thử lại.</string>
+    <string name="community_saved">Đã đăng đánh giá công khai.</string>
+    <string name="community_save_failed">Chưa xác nhận được việc đăng đánh giá. Vui lòng thử lại.</string>
+    <string name="community_auth_required">Cần tài khoản trực tuyến đang hoạt động để đăng đánh giá.</string>
+    <string name="community_forbidden">Tài khoản này không thể đăng đánh giá.</string>
+    <string name="community_missing">Địa điểm không còn trong danh mục công khai.</string>
+    <string name="community_write">Viết hoặc sửa đánh giá công khai</string>
+    <string name="community_submit">Đăng công khai</string>
+    <string name="community_disclosure">Tên hiển thị, số sao và nhận xét sẽ hiển thị công khai. Đánh giá riêng trên thiết bị không được gửi.</string>
+    <string name="community_more">Trang sau</string>
+    <string name="community_previous">Trang trước</string>
+    <string name="community_retry">Thử lại</string>
+    <string name="community_all_stars">Tất cả số sao</string>
+    <string name="community_n_stars">%1$d sao</string>
+    <string name="community_local_title">Đánh giá riêng trên thiết bị</string>
+    <string name="community_local_write">Viết đánh giá riêng</string>
+    <string name="detail_related_count_format">%1$d gợi ý</string>
+    <string name="detail_duration_label">Thời lượng</string>
+    <string name="detail_fact_missing">Chưa có thông tin</string>
+    <string name="detail_no_photo">Chưa có ảnh</string>
+    <string name="detail_budget_label">Ngân sách tham khảo</string>
+    <item name="community_report_action" type="id" />
+    <string name="community_report_action">Báo cáo</string>
+    <string name="community_report_for_author">Báo cáo đánh giá của %1$s</string>
+    <string name="community_report_title">Báo cáo đánh giá này</string>
+    <string name="community_report_send">Gửi báo cáo</string>
+    <string name="community_report_irrelevant">Không liên quan đến địa điểm</string>
+    <string name="community_report_spam">Nội dung rác hoặc quảng cáo</string>
+    <string name="community_report_abuse">Nội dung xúc phạm hoặc không phù hợp</string>
+    <string name="community_report_privacy">Tiết lộ thông tin cá nhân</string>
+    <string name="community_report_sent">Đã gửi báo cáo để quản trị viên kiểm tra.</string>
+    <string name="community_report_forbidden">Bạn không thể báo cáo đánh giá này.</string>
+    <string name="community_report_stale">Đánh giá đã thay đổi, đã được báo cáo hoặc không còn khả dụng.</string>
+    <string name="community_report_failed">Không thể xác nhận đã gửi báo cáo. Vui lòng thử lại.</string>
+</resources>

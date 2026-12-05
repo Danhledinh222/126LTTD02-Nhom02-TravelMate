@@ -44,7 +44,7 @@ public static class TripMapper
     );
 
     public static StopResponse ToStopResponse(TripStop s) => new(
-        s.Id, s.Position, s.Title, s.Category, s.ImageName, s.ImageUrl, s.Cost, s.Day, s.Time, s.Description, s.PlaceId,
+        s.Id, s.Position, s.Title, s.Category, s.ImageUrl, s.Cost, s.Day, s.Time, s.Description, s.PlaceId,
         s.Latitude, s.Longitude);
 
     public static ExpenseResponse ToExpenseResponse(TripExpense e) => new(

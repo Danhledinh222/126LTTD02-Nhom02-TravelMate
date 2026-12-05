@@ -6,6 +6,8 @@ data class DestinationReview(
     val stars: Int,
     val text: String,
     val dateLabel: String,
-    val own: Boolean = false
+    val own: Boolean = false,
+    // Opaque, short-lived, report-only handle on public rows; never saved in Room or view state.
+    val reportRef: String? = null
 )
 

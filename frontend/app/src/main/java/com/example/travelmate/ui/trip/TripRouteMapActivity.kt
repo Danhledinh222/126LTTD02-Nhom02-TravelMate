@@ -22,14 +22,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
+import com.example.travelmate.ui.common.SignedInActivity
 import com.example.travelmate.ui.destination.DestinationDetailActivity
 import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.ui.profile.ProfileUi
 import com.example.travelmate.R
 
 /** Tóm tắt lộ trình các điểm đã ghé thăm. Có thể viết nhật ký ở đây mà không thay đổi bản ghi ghé thăm hay chi phí. */
-class TripRouteMapActivity : AppCompatActivity() {
+class TripRouteMapActivity : SignedInActivity() {
     private lateinit var components: TripHistoryUi
     private lateinit var ui: ProfileUi
     private var tripId = ""
@@ -48,8 +48,7 @@ class TripRouteMapActivity : AppCompatActivity() {
         return false
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onSignedInCreate(savedInstanceState: Bundle?) {
         components = TripHistoryUi(this)
         ui = components.ui
         tripId = savedInstanceState?.getString("trip_id") ?: intent.getStringExtra(EXTRA_TRIP_ID).orEmpty()
@@ -66,8 +65,7 @@ class TripRouteMapActivity : AppCompatActivity() {
         })
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onSignedInResume() {
         if (isFinishing || !scopeOk()) return
         scrollY = scroll?.scrollY ?: scrollY
         refresher.refresh(this, tripId) {
@@ -77,7 +75,7 @@ class TripRouteMapActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) scopeOk()
+        if (hasFocus && hasVerifiedSession) scopeOk()
     }
 
     override fun onPause() {
@@ -90,13 +88,12 @@ class TripRouteMapActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
+    override fun onSignedInSaveInstanceState(outState: Bundle) {
         outState.putString("trip_id", tripId)
         outState.putInt("selected_day", selectedDay)
         outState.putString(EXTRA_SCOPE, trips.storageScopeKey)
         outState.putString("selected_stop_id", selectedStopId)
         outState.putInt("scroll_y", scroll?.scrollY ?: scrollY)
-        super.onSaveInstanceState(outState)
     }
 
     private fun navigateBack() {

@@ -153,7 +153,7 @@ class TripEditMergeTest {
     }
 
     @Test
-    fun tripScopeIsolatesFirebaseUidsFromEachOtherAndFromGuestDemo() {
+    fun tripScopeIsolatesFirebaseUidsFromEachOtherAndFromNonFirebaseScopes() {
         val uid1 = FirebaseSession.Identity.Online("firebase-uid-1", "a@example.com", "A")
         val uid2 = FirebaseSession.Identity.Online("firebase-uid-2", "b@example.com", "B")
         val key1 = TripScope.key(uid1)
@@ -162,16 +162,38 @@ class TripEditMergeTest {
         assertTrue(key1.startsWith("uid_"))
         assertTrue(key2.startsWith("uid_"))
         assertNotEquals(key1, key2)
-        assertEquals("guest", TripScope.key(FirebaseSession.Identity.Guest))
-        assertEquals("guest", TripScope.key(FirebaseSession.Identity.SignedOut))
-        assertEquals("demo", TripScope.key(FirebaseSession.Identity.Demo("Minh")))
+        assertFalse(key1.contains(uid1.uid))
+        assertEquals(key1, TripScope.key(uid1.copy(email = "renamed@example.com", name = "Renamed")))
 
         assertTrue(TripScope.matches(key1, uid1))
+        assertTrue(TripScope.matches(key2, uid2))
         assertFalse(TripScope.matches(key2, uid1))
-        assertFalse(TripScope.matches("guest", uid1))
+        assertFalse(TripScope.matches(key1, uid2))
+        assertFalse(TripScope.matches("signed_out", uid1))
+        assertFalse(TripScope.matches("demo", uid1))
         assertFalse(TripScope.matches(null, uid1))
-        assertTrue(TripScope.matches(null, FirebaseSession.Identity.Guest))
-        assertTrue(TripScope.matches("guest", FirebaseSession.Identity.Guest))
-        assertFalse(TripScope.matches(key1, FirebaseSession.Identity.Guest))
+    }
+
+    @Test
+    fun signedOutScopeNeverMatchesPersistedTripsIncludingNullScope() {
+        val signedOut = FirebaseSession.Identity.SignedOut
+        val onlineKey = TripScope.key(FirebaseSession.Identity.Online("firebase-uid-1", "a@example.com", "A"))
+
+        assertEquals("signed_out", TripScope.key(signedOut))
+        for (scope in listOf(null, "", "signed_out", "demo", onlineKey)) {
+            assertFalse("Signed-out identity must not read scope $scope", TripScope.matches(scope, signedOut))
+        }
+    }
+
+    @Test
+    fun debugDemoScopeMatchesOnlyDemoAndLegacyNullScope() {
+        val demo = FirebaseSession.Identity.Demo("Minh")
+        val onlineKey = TripScope.key(FirebaseSession.Identity.Online("firebase-uid-1", "a@example.com", "A"))
+
+        assertEquals("demo", TripScope.key(demo))
+        assertTrue(TripScope.matches("demo", demo))
+        assertTrue(TripScope.matches(null, demo))
+        assertFalse(TripScope.matches("signed_out", demo))
+        assertFalse(TripScope.matches(onlineKey, demo))
     }
 }

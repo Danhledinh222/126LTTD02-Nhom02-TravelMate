@@ -18,7 +18,7 @@ public sealed class CloudinaryService(
         new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
 
     public static readonly IReadOnlySet<string> AllowedFolders =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "trips", "stops", "journals", "avatars" };
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "trips", "stops", "journals", "avatars", CloudinaryAssetHelper.PlacesFolder };
 
     public async Task<MediaUploadResponse> UploadImageAsync(
         IFormFile file,

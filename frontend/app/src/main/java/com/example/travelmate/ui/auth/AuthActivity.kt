@@ -4,32 +4,23 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.os.Parcelable
-import android.util.SparseArray
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.TextView
-import android.text.method.PasswordTransformationMethod
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AlertDialog
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.os.BundleCompat
 import androidx.core.text.HtmlCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
-import com.example.travelmate.ui.MainActivity
 import com.example.travelmate.R
 import com.example.travelmate.data.repository.AuthRepository
-import com.example.travelmate.domain.validation.AuthValidation
+import com.example.travelmate.ui.MainActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /** Chứa bốn biểu mẫu xác thực và giữ lại các view khi chuyển giữa các chế độ. */
@@ -42,8 +33,6 @@ class AuthActivity : AppCompatActivity() {
     internal var resetEmail = ""
     private var notice = ""
     private var topInset = 0
-    private var resetDialog: AlertDialog? = null
-    private var resetView: View? = null
     private var loadingView: View? = null
     private var openingHome = false
     private val loginModel by lazy { ViewModelProvider(this)[LoginViewModel::class.java] }
@@ -59,7 +48,7 @@ class AuthActivity : AppCompatActivity() {
         setContentView(R.layout.auth_activity)
         authRepository = AuthRepository.from(this)
         scroll = findViewById(R.id.auth_scroll)
-        if (savedInstanceState == null && authRepository.isSignedIn()) { openHome(); return }
+        if (authRepository.isSignedIn()) { openHome(); return }
         mode = savedInstanceState?.getString("auth_mode")?.let { value -> Mode.entries.firstOrNull { it.name == value } } ?: Mode.LOGIN
         resetEmail = savedInstanceState?.getString("auth_reset_email").orEmpty()
         notice = savedInstanceState?.getString("auth_notice").orEmpty()
@@ -77,21 +66,8 @@ class AuthActivity : AppCompatActivity() {
         configureInsets()
         loginModel.state.observe(this) { state ->
             if (!openingHome) {
-                if (state.busy) showLoading(false) else hideLoading()
-            }
-            state.demoResetSuccess?.let { ok ->
-                loginModel.consumeDemoResetResult()
-                if (ok) {
-                    resetDialog?.dismiss()
-                    loginFragment.setEmailAndClearPassword(resetEmail)
-                    navigate(Mode.LOGIN, getString(R.string.auth_success_password_reset))
-                } else {
-                    resetView?.findViewById<TextView>(R.id.auth_reset_error)?.apply {
-                        val message = getString(R.string.auth_err_reset_no_pending)
-                        if (text.toString() != message) text = message
-                        visibility = View.VISIBLE
-                    }
-                }
+                val operation = state.operation
+                if (operation != null) showLoading(operation.title, operation.body) else hideLoading()
             }
         }
         findViewById<View>(R.id.auth_back).setOnClickListener { onBackPressedDispatcher.onBackPressed() }
@@ -106,9 +82,6 @@ class AuthActivity : AppCompatActivity() {
             }
         })
         render()
-        if (savedInstanceState?.getBoolean("auth_reset_open") == true && mode == Mode.CHECK) {
-            showResetDialog(BundleCompat.getSparseParcelableArray(savedInstanceState, "auth_reset_views", Parcelable::class.java))
-        }
     }
 
     private fun configureInsets() {
@@ -177,74 +150,18 @@ class AuthActivity : AppCompatActivity() {
     internal fun setNotice(value: String) { notice = value }
     internal fun clearNotice() { notice = "" }
 
-    internal fun showResetDialog(restoredViews: SparseArray<Parcelable>? = null) {
-        if (resetDialog?.isShowing == true) return
-        val content = layoutInflater.inflate(R.layout.auth_reset_dialog, null)
-        content.findViewById<TextView>(R.id.auth_reset_error).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        resetView = content
-        configurePasswordToggle(R.id.auth_reset_password, R.id.auth_reset_toggle, content)
-        configurePasswordToggle(R.id.auth_reset_confirm, R.id.auth_reset_confirm_toggle, content)
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.auth_reset_dialog_title)
-            .setView(content)
-            .setNegativeButton(R.string.auth_button_cancel, null)
-            .setPositiveButton(R.string.auth_button_update_password, null)
-            .create()
-        resetDialog = dialog
-        dialog.setOnDismissListener { resetDialog = null; resetView = null }
-        dialog.setOnShowListener {
-            restoredViews?.let { content.restoreHierarchyState(it) }
-            val submit = {
-                if (loginModel.state.value?.busy != true) {
-                    val password = content.findViewById<EditText>(R.id.auth_reset_password).text.toString()
-                    val confirmation = content.findViewById<EditText>(R.id.auth_reset_confirm).text.toString()
-                    val error = when {
-                        !AuthValidation.validPassword(password) -> getString(R.string.auth_err_password_rule)
-                        password != confirmation -> getString(R.string.auth_err_password_mismatch)
-                        else -> ""
-                    }
-                    content.findViewById<TextView>(R.id.auth_reset_error).apply {
-                        if (text.toString() != error) text = error
-                        visibility = if (error.isEmpty()) View.GONE else View.VISIBLE
-                    }
-                    if (error.isEmpty()) {
-                        loginModel.resetDemoPassword(password)
-                    }
-                }
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }
-            content.findViewById<EditText>(R.id.auth_reset_confirm).setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_DONE) { submit(); true } else false
-            }
-        }
-        dialog.show()
-    }
-
-    private fun configurePasswordToggle(fieldId: Int, toggleId: Int, root: View) {
-        val field = root.findViewById<EditText>(fieldId)
-        val toggle = root.findViewById<ImageButton>(toggleId)
-        toggle.setOnClickListener {
-            val show = field.transformationMethod is PasswordTransformationMethod
-            val selection = field.selectionStart.coerceAtLeast(0)
-            field.transformationMethod = if (show) null else PasswordTransformationMethod.getInstance()
-            field.setSelection(selection.coerceAtMost(field.length()))
-            toggle.setImageResource(if (show) R.drawable.auth_ic_eye_off else R.drawable.auth_ic_eye)
-            toggle.contentDescription = getString(if (show) R.string.auth_hide_password else R.string.auth_show_password)
-        }
-    }
-
     internal fun infoDialog(title: Int, body: Int) {
         MaterialAlertDialogBuilder(this).setTitle(title).setMessage(body).setPositiveButton(R.string.auth_dialog_close, null).show()
     }
 
-    internal fun showLoading(home: Boolean) {
+    private fun showLoading(@StringRes title: Int, @StringRes body: Int) {
         val parent = findViewById<ViewGroup>(android.R.id.content)
         val overlay = loadingView ?: layoutInflater.inflate(R.layout.view_auth_loading, parent, false).also {
             parent.addView(it)
             loadingView = it
         }
-        overlay.findViewById<TextView>(R.id.auth_loading_title).setText(if (home) R.string.loading_home_title else R.string.loading_login_title)
-        overlay.findViewById<TextView>(R.id.auth_loading_body).setText(if (home) R.string.loading_home_body else R.string.loading_login_body)
+        overlay.findViewById<TextView>(R.id.auth_loading_title).setText(title)
+        overlay.findViewById<TextView>(R.id.auth_loading_body).setText(body)
         scroll.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         ViewCompat.setOnApplyWindowInsetsListener(overlay) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -264,7 +181,7 @@ class AuthActivity : AppCompatActivity() {
         if (openingHome) return
         openingHome = true
         hideKeyboard()
-        showLoading(true)
+        showLoading(R.string.loading_home_title, R.string.loading_home_body)
         loadingView?.postOnAnimation {
             if (!isFinishing && !isDestroyed) {
                 val homeIntent = Intent(this, MainActivity::class.java)
@@ -287,14 +204,10 @@ class AuthActivity : AppCompatActivity() {
         outState.putString("auth_mode", mode.name)
         outState.putString("auth_reset_email", resetEmail)
         outState.putString("auth_notice", notice)
-        if (resetDialog?.isShowing == true) {
-            outState.putBoolean("auth_reset_open", true)
-            val state = SparseArray<Parcelable>()
-            resetView?.saveHierarchyState(state)
-            outState.putSparseParcelableArray("auth_reset_views", state)
-        }
     }
     companion object {
         fun intent(context: Context): Intent = Intent(context, AuthActivity::class.java)
+        fun taskIntent(context: Context): Intent =
+            intent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 }

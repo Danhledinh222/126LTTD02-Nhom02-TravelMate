@@ -3,6 +3,7 @@ package com.example.travelmate.data.remote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FirebaseSessionTest {
@@ -12,6 +13,7 @@ class FirebaseSessionTest {
         var tokenToReturn: String? = "token-123"
         var onGetToken: (() -> Unit)? = null
         var lastForceRefresh: Boolean? = null
+        val tokenRequests = mutableListOf<Pair<String, Boolean>>()
 
         override fun isConfigured(): Boolean = configured
         override fun currentUser(): FirebaseUserInfo? = user
@@ -27,6 +29,7 @@ class FirebaseSessionTest {
             GatewayResult.Success(Unit)
 
         override fun getIdTokenBlocking(expectedUid: String, forceRefresh: Boolean): String? {
+            tokenRequests += expectedUid to forceRefresh
             lastForceRefresh = forceRefresh
             onGetToken?.invoke()
             return if (user?.uid == expectedUid) tokenToReturn else null
@@ -38,23 +41,20 @@ class FirebaseSessionTest {
     }
 
     @Test
-    fun guestAndDemoSessionsNeverExposeFirebaseUidOrToken() {
+    fun signedOutAndDemoSessionsNeverExposeFirebaseUidOrRequestToken() {
         val gateway = FakeAuthGateway().apply {
             user = FirebaseUserInfo("uid-1", "a@example.com", "User", null)
         }
         val session = FirebaseSession(gateway, isMainThread = { false })
 
-        session.switchTo(FirebaseSession.Identity.SignedOut)
-        assertNull(session.currentUid())
-        assertNull(session.getIdTokenBlocking("uid-1"))
-
-        session.switchTo(FirebaseSession.Identity.Guest)
-        assertNull(session.currentUid())
-        assertNull(session.getIdTokenBlocking("uid-1"))
-
-        session.switchTo(FirebaseSession.Identity.Demo("Minh"))
-        assertNull(session.currentUid())
-        assertNull(session.getIdTokenBlocking("uid-1"))
+        for (identity in listOf(FirebaseSession.Identity.SignedOut, FirebaseSession.Identity.Demo("Minh"))) {
+            session.switchTo(identity)
+            assertEquals(identity, session.activeIdentity())
+            assertNull(session.currentUid())
+            assertNull(session.getIdTokenBlocking("uid-1"))
+            assertNull(session.getIdTokenBlocking("uid-1", forceRefresh = true))
+        }
+        assertTrue(gateway.tokenRequests.isEmpty())
     }
 
     @Test
@@ -70,6 +70,7 @@ class FirebaseSessionTest {
         assertEquals("jwt-abc", session.getIdTokenBlocking("uid-1", forceRefresh = true))
         assertEquals(true, gateway.lastForceRefresh)
         assertNull(session.getIdTokenBlocking("uid-2"))
+        assertEquals(listOf("uid-1" to true), gateway.tokenRequests)
     }
 
     @Test
@@ -82,6 +83,38 @@ class FirebaseSessionTest {
 
         assertNull(session.currentUid())
         assertNull(session.getIdTokenBlocking("uid-1"))
+        assertTrue(gateway.tokenRequests.isEmpty())
+    }
+
+    @Test
+    fun blankAndMissingTokensAreRejectedWithoutChangingConfirmedUid() {
+        val gateway = FakeAuthGateway().apply {
+            user = FirebaseUserInfo("uid-1", "a@example.com", "User", null)
+        }
+        val session = FirebaseSession(gateway, isMainThread = { false })
+        session.switchTo(FirebaseSession.Identity.Online("uid-1", "a@example.com", "User"))
+
+        for (token in listOf(null, "", " \t")) {
+            gateway.tokenToReturn = token
+            assertNull(session.getIdTokenBlocking("uid-1"))
+            assertEquals("uid-1", session.currentUid())
+        }
+        assertEquals(List(3) { "uid-1" to false }, gateway.tokenRequests)
+    }
+
+    @Test
+    fun replacementOnlineSessionForSameUidDuringTokenFetchDiscardsReturnedToken() {
+        val gateway = FakeAuthGateway().apply {
+            user = FirebaseUserInfo("uid-1", "a@example.com", "User", null)
+        }
+        val session = FirebaseSession(gateway, isMainThread = { false })
+        val original = FirebaseSession.Identity.Online("uid-1", "a@example.com", "User")
+        session.switchTo(original)
+        gateway.onGetToken = { session.switchTo(original.copy()) }
+
+        assertNull(session.getIdTokenBlocking("uid-1"))
+        assertEquals("uid-1", session.currentUid())
+        assertEquals(listOf("uid-1" to false), gateway.tokenRequests)
     }
 
     @Test
@@ -108,6 +141,7 @@ class FirebaseSessionTest {
 
         assertNull(session.currentUid())
         assertNull(session.getIdTokenBlocking("uid-1"))
+        assertTrue(gateway.tokenRequests.isEmpty())
     }
 
     @Test

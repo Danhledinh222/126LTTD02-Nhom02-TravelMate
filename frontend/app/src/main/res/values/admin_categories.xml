@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_categories_title">Quản lý danh mục</string>
+    <string name="admin_categories_subtitle">Danh mục địa điểm</string>
+    <string name="admin_categories_add">Thêm danh mục</string>
+    <item name="btn_admin_category_add" type="id" />
+    <string name="admin_categories_active">Hoạt động</string>
+    <string name="admin_categories_edit">Sửa danh mục</string>
+    <string name="admin_categories_edit_action">Sửa</string>
+    <string name="admin_categories_edit_a11y">Sửa danh mục %1$s</string>
+    <string name="admin_categories_delete_action">Xóa</string>
+    <string name="admin_categories_delete_a11y">Xóa danh mục %1$s</string>
+    <string name="admin_categories_deleted">Đã xóa danh mục.</string>
+    <string name="admin_categories_summary">%1$d danh mục hoạt động · %2$d đã ẩn</string>
+    <string name="admin_categories_rules">Chỉ có thể xóa danh mục không còn địa điểm liên kết.</string>
+    <string name="admin_categories_links">%1$d địa điểm liên kết</string>
+    <string name="admin_categories_hidden">Đã ẩn</string>
+    <string name="admin_categories_planner">Dùng cho trình lập lịch</string>
+    <string name="admin_categories_code">Mã danh mục</string>
+    <string name="admin_categories_code_help">Mã cố định sau khi tạo. Dùng chữ thường, số, dấu gạch ngang hoặc gạch dưới.</string>
+    <string name="admin_categories_name">Tên danh mục</string>
+    <string name="admin_categories_description">Mô tả</string>
+    <string name="admin_categories_icon">Biểu tượng</string>
+    <string name="admin_categories_preview">Xem trước</string>
+    <string-array name="admin_category_icon_choices">
+        <item>Biển</item><item>Thiên nhiên</item><item>Ẩm thực</item><item>Văn hóa</item><item>Thành phố</item><item>Ngôi sao</item>
+    </string-array>
+    <string name="admin_categories_save">Lưu danh mục</string>
+    <string name="admin_categories_hide">Ẩn danh mục</string>
+    <string name="admin_categories_restore">Khôi phục danh mục</string>
+    <string name="admin_categories_delete">Xóa danh mục</string>
+    <string name="admin_categories_hide_note">Ẩn “%1$s” khỏi danh sách chọn khi thêm địa điểm? Các địa điểm hiện tại sẽ giữ nguyên danh mục.</string>
+    <string name="admin_categories_restore_note">Cho phép chọn lại “%1$s” khi thêm địa điểm?</string>
+    <string name="admin_categories_delete_note">Xóa vĩnh viễn “%1$s”? Không thể hoàn tác.</string>
+    <string name="admin_categories_linked">Chuyển tất cả địa điểm liên kết sang danh mục khác trước khi xóa (kể cả địa điểm ẩn).</string>
+    <string name="admin_categories_saved">Đã lưu thay đổi.</string>
+    <string name="admin_categories_invalid">Kiểm tra mã danh mục, tên (tối đa 80 ký tự) và mô tả (tối đa 500 ký tự).</string>
+    <string name="admin_categories_stale_refreshed">Danh mục đã thay đổi nên chưa được xóa. Danh sách bên dưới đã được cập nhật.</string>
+    <string name="admin_categories_stale">Danh mục đã thay đổi. Tải lại trước khi tiếp tục.</string>
+    <string name="admin_categories_duplicate">Mã hoặc tên danh mục đã tồn tại.</string>
+    <string name="admin_categories_missing">Danh mục không còn tồn tại.</string>
+    <string name="admin_categories_protected">Không thể ẩn hoặc xóa danh mục dùng cho trình lập lịch.</string>
+    <string name="admin_categories_uncertain">Chưa xác nhận được thay đổi. Kiểm tra lại danh sách trước khi thử lại.</string>
+</resources>

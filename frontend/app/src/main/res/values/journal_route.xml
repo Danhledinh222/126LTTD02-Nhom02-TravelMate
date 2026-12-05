@@ -5,4 +5,13 @@
     <item type="id" name="journal_route_status" />
     <item type="id" name="journal_route_details" />
     <item type="id" name="journal_route_memory_photo" />
+    <item type="id" name="journal_route_expand" />
+    <item type="id" name="journal_route_collapse" />
+    <item type="id" name="journal_route_write_stop" />
+    <string name="journal_route_expand">Mở bản đồ toàn màn hình</string>
+    <string name="journal_route_collapse">Thu nhỏ bản đồ</string>
+    <string name="journal_route_full_screen_title">Bản đồ nhật ký</string>
+    <string name="journal_route_write_stop">Viết ký ức cho điểm dừng này</string>
+    <string name="journal_route_no_memories">Chưa có ký ức đã viết gắn với điểm dừng này.</string>
+    <string name="journal_route_stop_unavailable">Điểm dừng không còn được ghi nhận đã tham quan.</string>
 </resources>

@@ -3,6 +3,7 @@ namespace TravelMate.Api.Helpers;
 /// <summary>Nhận diện các ảnh gốc được TravelMate tải lên và các URL tham chiếu cùng ảnh.</summary>
 public static class CloudinaryAssetHelper
 {
+    internal const string PlacesFolder = "places";
     private const string DeliveryPrefix = "https://res.cloudinary.com/";
 
     public static string NormalizeFolder(string folder) =>
@@ -79,7 +80,7 @@ public static class CloudinaryAssetHelper
         && IsSafeSegment(parts[^2])
         && IsSafeSegment(parts[^1]);
 
-    private static bool IsUploadFolder(string folder) => folder is "trips" or "stops" or "journals" or "avatars";
+    private static bool IsUploadFolder(string folder) => folder is "trips" or "stops" or "journals" or "avatars" or PlacesFolder;
 
     public static bool IsSafeSegment(string? segment) =>
         !string.IsNullOrEmpty(segment) && segment.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');

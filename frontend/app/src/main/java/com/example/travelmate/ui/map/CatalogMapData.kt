@@ -1,5 +1,6 @@
 package com.example.travelmate.ui.map
 
+import com.example.travelmate.domain.model.CatalogPage
 import com.example.travelmate.domain.model.CatalogPlace
 import com.example.travelmate.domain.model.StopCoordinates
 import kotlinx.coroutines.async
@@ -53,6 +54,21 @@ internal object CatalogMapData {
         Result(places, requested.size - places.size)
     }
 
+    /** A browse intent represents the full applied query. Do not truncate it to the first page,
+     * and do not spin forever if a broken endpoint keeps claiming it has another identical page. */
+    suspend fun browse(fetch: suspend (Int) -> CatalogPage): List<CatalogPlace> {
+        val places = linkedMapOf<String, CatalogPlace>()
+        var next = 1
+        while (true) {
+            val result = fetch(next)
+            val previous = places.size
+            result.items.forEach { places[it.id] = it }
+            if (result.page != next || (result.hasMore && previous == places.size)) throw IOException("Invalid catalog pagination")
+            if (!result.hasMore) return places.values.toList()
+            next++
+        }
+    }
+
     fun categoryLabel(category: String): String = when (category.trim().lowercase(Locale.ROOT)) {
         "beach" -> "Biển"
         "nature" -> "Thiên nhiên"
@@ -75,12 +91,13 @@ internal object CatalogMapData {
             val extra = presentKeys.filterNot { it in STANDARD_CATEGORIES }
             standard + extra
         }
-        return listOf("Tất cả" to "ALL") + orderedKeys.map { key -> categoryLabel(key) to key }
+        val names = places.associate { it.category.trim().lowercase(Locale.ROOT) to it.categoryName }
+        return listOf("Tất cả" to "ALL") + orderedKeys.map { key -> (names[key] ?: categoryLabel(key)) to key }
     }
 
     fun filterPlaces(places: List<CatalogPlace>, filterKey: String): List<CatalogPlace> {
         val normalized = filterKey.trim()
-        if (normalized.isEmpty() || normalized.equals("ALL", ignoreCase = true)) {
+        if (normalized.isEmpty() || normalized == "ALL") {
             return places
         }
         return places.filter { it.category.trim().equals(normalized, ignoreCase = true) }
@@ -94,7 +111,7 @@ internal object CatalogMapData {
     }
 
     fun placeMeta(place: CatalogPlace): String = listOfNotNull(
-        categoryLabel(place.category).takeIf { it.isNotEmpty() },
+        (place.categoryName ?: categoryLabel(place.category)).takeIf { it.isNotEmpty() },
         place.regionName.trim().takeIf { it.isNotEmpty() }
     ).joinToString(" · ")
 
