@@ -9,6 +9,14 @@
 
 ---
 
+## ✅ Trạng Thái Bản Hiện Tại
+
+- **Một frontend, một backend:** ứng dụng Android trong `frontend/`, API trong `backend/`, database SQL Server chính là **`TravelMateDb`**. Không cần chạy backend hoặc database Demo riêng.
+- **Firebase Authentication** vẫn dùng để đăng nhập; **Room** vẫn lưu dữ liệu cục bộ theo tài khoản. Hai thành phần này không thay thế API hoặc tạo thêm một SQL Server backend.
+- **Dữ liệu khởi tạo:** 68 địa điểm thuộc 8 vùng, kèm ảnh có thông tin nguồn, gợi ý tham quan và ngân sách tham khảo. Bộ 157 đánh giá từ 12 tác giả được gắn nhãn **minh họa**; không tạo tài khoản Firebase có thể đăng nhập, chuyến đi hoặc nhật ký mẫu.
+- **Chạy cục bộ:** API dùng profile `http` tại `http://localhost:5118`; Android Emulator gọi qua `http://10.0.2.2:5118`. Room/cache không có nghĩa mọi tính năng đều hoạt động khi mất mạng.
+- **Nhánh:** `main` là bản tích hợp để sử dụng; `develop` là nhánh tích hợp phát triển. Xem [phạm vi và kết quả kiểm thử](#kiểm-thử-tự-động-cục-bộ) trước khi chạy các script live.
+
 ## 📌 Thông Tin Đề Tài & Nhóm Thực Hiện
 
 - **Môn học:** Lập trình trên thiết bị di động
@@ -68,7 +76,7 @@
 - **Ngôn ngữ:** Kotlin
 - **Build System:** Gradle 9.5 (Kotlin DSL `build.gradle.kts` + Version Catalogs `libs.versions.toml`)
 - **SDK Targets:** `minSdk = 24` (Android 7.0 Nougat), `targetSdk = 37`, `compileSdk = 37`
-- **UI Architecture:** Programmatic UI & Material Design Tokens (ViewBinding, Kotlin DSL Layout Builder thuần túy, không phụ thuộc thư viện layout bên ngoài cồng kềnh, tối ưu hiệu năng render mượt mà).
+- **UI Architecture:** Android Views/XML kết hợp giao diện tạo bằng Kotlin, ViewBinding và Material Design; dùng chung màu sắc, kiểu chữ và thành phần giao diện.
 - **Lưu trữ & đồng bộ dữ liệu:**
   - **Local (Android):** Room (`TravelMateDatabase` phân tách theo UID Firebase) và bộ nhớ đệm/tài nguyên cục bộ.
   - **Backend & Database:** ASP.NET Core 10 Web API tổ chức theo lớp (`Controllers`, `Services`, `Data`, `Entities`, `DTOs`, `Middleware`, `Validation`, `Helpers`), Entity Framework Core 10, SQL Server (`TravelMateDb`).
@@ -80,7 +88,15 @@
   - Google Play Services Maps (`com.google.android.gms:play-services-maps:19.0.0`)
   - OpenWeatherMap Current & Forecast 2.5 REST API thông qua proxy backend (`POST /api/weather/current`, `POST /api/weather/forecast`) — không nhúng khóa OpenWeather trong APK.
 - **Testing Frameworks:**
-  - JUnit 4, AndroidX Test Core & Ext JUnit, Espresso Core, Room Testing.
+  - Backend: xUnit, ASP.NET Core test host và SQLite in-memory.
+  - Android: JUnit 4 cho JVM; AndroidX Test, Espresso và Room Testing cho instrumentation (cần emulator/thiết bị thử nghiệm).
+
+### Quyền truy cập & dữ liệu riêng tư
+
+- API kiểm tra quyền từ token Firebase và hồ sơ SQL; ẩn nút Admin trên Android không phải lớp bảo vệ duy nhất. Admin quản lý danh mục, đánh giá cộng đồng và tài khoản theo quyền được cấp, **không có quyền đọc nhật ký hoặc bản nháp riêng tư của người dùng**.
+- Room được phân tách theo UID. Không dùng dữ liệu cache của tài khoản trước làm dữ liệu của tài khoản vừa đăng nhập.
+- Cửa sổ Activity quản trị kế thừa `VerifiedAdminActivity` đặt `FLAG_SECURE`; một số hộp thoại xác nhận cũng đặt cờ riêng. Không tắt cờ để chụp ảnh hoặc vượt qua kiểm thử. Kết quả unit test không xác nhận hành vi chụp màn hình/ghi màn hình trên thiết bị.
+- Không commit `local.properties`, `google-services.json`, khóa API thật, service account, token, mật khẩu, APK, log, backup database hoặc dữ liệu người dùng.
 
 ---
 
@@ -116,16 +132,16 @@ Các lệnh trên chạy từ thư mục gốc. Có thể dùng biến môi trư
 
 Backend chỉ hoàn tác danh tính Firebase vừa tạo nếu xác nhận SQL không lưu được hồ sơ mới và kiểm tra lại thấy UID đó chưa có trong SQL. Nếu người dùng đã kịp đăng nhập lần đầu, backend giữ cả danh tính Firebase lẫn hồ sơ SQL, không tự nâng quyền. Trường hợp này, hoặc khi chưa rõ kết quả tạo/commit/hoàn tác, API trả `503` với `code=provisioning_recovery_required` và `recoveryId`. Người vận hành đối chiếu UID này trong Firebase và SQL **trước khi thử lại**; không xóa tài khoản chỉ vì email trùng.
 
-Kiểm thử Admin live từ thư mục gốc, với dữ liệu SQL cô lập:
+Kiểm thử Admin live từ thư mục gốc, với dữ liệu SQL cô lập. **Cả `-VerifyPlaces` và `-VerifyProvisioning` đều tạo và thử xóa tài khoản Firebase thật**; chỉ chạy khi được phép tạo/xóa tài khoản thử trong `travelmate-5e48c`. Không dùng tài khoản cá nhân hoặc gộp các lệnh này vào bộ test cục bộ:
 
 ```powershell
 # Token Firebase thật: kiểm tra phân quyền, xuất bản / sửa / ẩn / khôi phục và đọc công khai
 powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-admin-wave1-live.ps1 -VerifyPlaces
-# Chỉ chạy khi được phép tạo/xóa tài khoản thử trong travelmate-5e48c. Truyền đường dẫn, không truyền nội dung JSON.
+# Provisioning cần credential riêng. Truyền đường dẫn, không truyền nội dung JSON.
 powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-admin-wave1-live.ps1 -VerifyProvisioning -GoogleApplicationCredentials 'C:\approved\test-service-account.json'
 ```
 
-Hai chế độ độc lập: `-VerifyPlaces` không chứng minh SDK tạo tài khoản; `-VerifyProvisioning` kiểm tra đăng nhập tài khoản mới, `emailVerified`, vai trò SQL, xung đột email và hoàn tác khi SQL lỗi. Thiếu credential được chỉ định, preflight dừng **trước** khi tạo tài khoản. Để triển khai danh mục, xem [quy tắc import và bảo vệ chỉnh sửa của Admin](backend/catalog/README.md).
+Hai chế độ độc lập: `-VerifyPlaces` không chứng minh SDK quản trị tạo tài khoản; `-VerifyProvisioning` kiểm tra đăng nhập tài khoản mới, `emailVerified`, vai trò SQL, xung đột email và hoàn tác khi SQL lỗi. Riêng `-VerifyProvisioning`, thiếu credential được chỉ định thì preflight dừng **trước** khi tạo tài khoản. Nếu cleanup không được xác nhận, đối soát đúng tài khoản/UID của lần chạy trước khi xử lý, không xóa hàng loạt. Để triển khai danh mục, xem [quy tắc import và bảo vệ chỉnh sửa của Admin](backend/catalog/README.md).
 
 - Hai API thời tiết cho phép khách truy cập. Gửi `{"placeId":"<mã địa điểm danh mục>"}` hoặc `{"latitude":16.0544,"longitude":108.2022}` cho điểm dừng/điểm nhập tay, không gửi cả hai. Android không gửi token, thông tin tài khoản hay GPS thiết bị trong yêu cầu thời tiết. Khi backend không kết nối được với OpenWeather, ứng dụng chỉ hiển thị cache thật còn hạn (có đánh dấu nếu đã cũ) hoặc báo lỗi; không dùng dữ liệu giả.
 - Nếu đã phát hành APK có nhúng khóa OpenWeather trước đây, hãy thu hồi và thay khóa đó. Khi công khai backend, nên đặt giới hạn lưu lượng cho hai API này ở cổng vào để bảo vệ hạn mức OpenWeather.
@@ -143,26 +159,48 @@ Phản hồi `200` có dạng `{source:"gemini"|"catalog",stops:[{day,time,place
 
 Lỗi `502/503/504` vẫn được phân loại bên trong `GeminiClient`, nhưng API Planner dùng bản nháp danh mục khi còn ứng viên hợp lệ thay vì trả nguyên các lỗi provider đó. Timeout của provider vẫn phải hủy yêu cầu gửi đi. Mỗi tiến trình API cho phép tối đa 10 yêu cầu liên tiếp, bổ sung 1 lượt mỗi 6 giây, không xếp hàng. Khi triển khai nhiều bản sao, đặt thêm hạn mức dùng chung ở cổng API.
 
-Kiểm thử tự động cục bộ không cần API đang chạy hay database SQL Server thật:
+#### Kiểm thử tự động cục bộ
+
+Không cần API đang chạy, SQL Server thật, tài khoản Firebase hay khóa cloud để chạy bộ test dưới đây. Backend dùng SQLite in-memory và transport/provider giả lập; Android JVM dùng dữ liệu giả lập và HTTP loopback cục bộ, không kết nối thiết bị.
+
+Từ thư mục gốc repository:
 
 ```powershell
-# Từ thư mục gốc; bộ integration test dùng SQLite in-memory và transport/provider giả lập.
 dotnet test backend/TravelMate.sln --no-restore
+dotnet test backend/TravelMate.sln -c Release --no-restore
+```
 
-# Từ thư mục frontend; unit test JVM dùng dữ liệu giả lập và HTTP loopback cục bộ, không kết nối thiết bị.
+Mở terminal tại `frontend/`:
+
+```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline
 ```
 
-Cần khôi phục dependency từ trước để dùng `--no-restore`/`--offline`; nếu máy mới thiếu gói, restore dependency riêng trước. Các lệnh này không chứng minh đăng nhập Firebase thật hoặc giao diện Android end-to-end; không chạy `connectedAndroidTest` hay script live trong lượt kiểm thử cục bộ. Không cung cấp service-account/ADC hay mật khẩu tài khoản thật cho test. Test Planner kiểm tra cả đề xuất Gemini và bản nháp danh mục, lỗi/hủy yêu cầu, dữ liệu riêng tư và việc không lưu chuyến đi.
+Cần khôi phục dependency từ trước để dùng `--no-restore`/`--offline`; nếu máy mới thiếu gói, restore dependency riêng trước. Test Planner kiểm tra cả đề xuất Gemini và bản nháp danh mục, lỗi/hủy yêu cầu, dữ liệu riêng tư và việc không lưu chuyến đi.
+
+**Kết quả kiểm chứng ngày 05/12/2026**, trên mã ứng dụng tại commit [`7a7b8dc`](https://github.com/Danhledinh222/126LTTD02-Nhom02-TravelMate/commit/7a7b8dc291f03a2bcb21c30666f182ec49dd0c5e):
+
+| Hạng mục | Kết quả |
+|---|---|
+| Backend Debug | 211/211 test đạt; không lỗi, không bỏ qua |
+| Backend Release | 211/211 test đạt; không lỗi, không bỏ qua |
+| Android JVM Debug | 189/189 test đạt trong 24 suites; không lỗi, không bỏ qua |
+| Android APK Debug | Build thành công ở chế độ offline |
+
+Đây là kết quả unit/integration và build, **không phải chứng nhận Android end-to-end hoặc cloud live**. Các lượt trên không chạy Firebase thật, Gemini thật, Room instrumentation, Google Maps UI hoặc kiểm tra `FLAG_SECURE` trên thiết bị; không chạy `connectedAndroidTest` hay script live. Không cung cấp service-account/ADC hoặc mật khẩu tài khoản thật cho bộ test cục bộ.
 
 Để kiểm tra **Gemini thật** sau khi đặt khóa mới và khởi động API cục bộ, có thể chạy `powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/smoke-planner.ps1` từ thư mục gốc sau khi được phép. Script gọi Planner một lần (có thể dùng hạn mức), đối chiếu từng điểm với API danh mục và không lưu chuyến đi. Phản hồi `200` chỉ chứng minh Gemini hoạt động nếu `source="gemini"`; `source="catalog"` chứng minh cơ chế bản nháp danh mục, không phải Gemini live.
 
 #### 3. Khởi tạo Database & Chạy API với Swagger
+
+Từ thư mục gốc, chuyển vào `backend/`. Chỉ nhập dữ liệu sau khi đã xác nhận đúng **SQL Server cục bộ `localhost` / `TravelMateDb`**, có quyền thao tác và đã sao lưu dữ liệu đang có. Không chạy các lệnh nhập vào database của dự án khác.
+
 ```powershell
 cd backend
 
-# Thiết lập lần đầu: xác nhận localhost / TravelMateDb và sao lưu trước khi nạp.
-# Nếu máy mới chưa có TravelMateDb, tạo một database rỗng tên đó trên SQL Server cục bộ.
+# Thiết lập lần đầu. Nếu máy mới chưa có TravelMateDb,
+# tạo một database rỗng tên đó trên SQL Server cục bộ trước.
+dotnet restore TravelMate.sln
 dotnet tool restore
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-places.ps1 -InitializeOfficial -DryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-places.ps1 -InitializeOfficial
@@ -175,15 +213,15 @@ dotnet run --project src/TravelMate.Api --launch-profile http
 - Sau khi thiết lập, chỉ cần chạy profile **http** trong Visual Studio rồi **app (Debug)** trong Android Studio; không nhập lại dữ liệu khi khởi động. Lệnh nhập đánh giá mẫu chỉ áp dụng một lần để không khôi phục bài đã gỡ.
 - Mở **Swagger UI** tại `http://localhost:5118/swagger/index.html`. Profile **https** cũng có sẵn nếu cần.
 - OpenAPI spec JSON: `/swagger/v1/swagger.json`.
-- Để test cục bộ không có Firebase ID token thật (chỉ dùng trong Development trên loopback), có thể chạy tạm với `Firebase__ProjectId=""` và `Firebase__AllowDevAuth=true` rồi truyền header `X-Dev-Uid`.
+- Giữ xác thực Firebase cho API dùng `TravelMateDb` chính. Chế độ DevAuth nhận UID do phía gọi truyền, không tự giới hạn mạng loopback; **không bật trên database chính hoặc API có thể truy cập từ mạng ngoài**. Khi cần thử không có token Firebase thật, dùng script kiểm thử LocalDB cô lập ở phần emulator, với database dùng một lần và API chỉ bind loopback.
 
 ---
 
 ### Phần 2: Android (`frontend/`)
 
 #### 1. Yêu cầu môi trường
-- **Android Studio:** Phiên bản Android Studio Ladybug / 2024.x trở lên
-- **JDK:** Java 17 trở lên (Android Studio JBR)
+- **Android Studio:** Bản tương thích với Android Gradle Plugin **9.3.3**, Gradle **9.5.0** và SDK 37; không dùng mốc Ladybug/2024.x làm bảo đảm tương thích.
+- **JDK chạy Gradle:** **JDK 25**, theo `frontend/gradle/gradle-daemon-jvm.properties` (`toolchainVersion=25`) và môi trường đã kiểm chứng. Chuẩn bị JDK này trước khi build offline; chỉ đổi `JAVA_HOME` không thay thế tiêu chí chọn JVM của Gradle daemon. `frontend/app/build.gradle.kts` khai báo Java source/target **11**; đây là cấu hình biên dịch mã ứng dụng, không phải phiên bản JDK chạy Gradle.
 - **Thiết bị:** Máy ảo Android Emulator (API 24–37) hoặc thiết bị thật chạy Android 7.0+.
 
 #### 2. Cấu hình API Keys & Firebase Client
@@ -204,7 +242,10 @@ GOOGLE_WEB_CLIENT_ID=YOUR_GOOGLE_WEB_CLIENT_ID
 ```
 Khi có `frontend/app/google-services.json`, plugin `com.google.gms.google-services` được tự động áp dụng. Không cần lặp lại các khóa Firebase trong `local.properties` nếu tệp JSON đã có đủ cấu hình. Trên Firebase Console, bật **Email/Password** và **Google**, rồi đăng ký SHA-1 của bản debug (`.\gradlew.bat :app:signingReport`). Tải lại `google-services.json` sau khi thay đổi cấu hình Google Sign-In.
 
-#### 3. Lệnh Build & Chạy qua Terminal / PowerShell (trong `frontend/`)
+#### 3. Lệnh Build & Kiểm Tra qua Terminal / PowerShell
+
+Từ thư mục gốc repository, chuyển vào `frontend/` một lần:
+
 ```powershell
 cd frontend
 
@@ -215,21 +256,26 @@ cd frontend
 .\gradlew.bat testDebugUnitTest
 
 # 3. Kiểm tra Lint và ranh giới Android/backend trong APK vừa build
+# Đây là các kiểm tra bổ sung, không nằm trong bảng kết quả unit/build ở trên.
 .\gradlew.bat lintDebug
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-weather-apk.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-planner-apk.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-admin-apk.ps1
-
-# 4. Chạy trọn bộ Android trên một emulator thử nghiệm đang kết nối
-# Script tự tạo SQL LocalDB riêng, nạp danh mục, mở API trên cổng 5118 rồi dọn dẹp.
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-emulator-isolated.ps1
 ```
 File APK sau khi build hoàn tất nằm tại:
 `frontend/app/build/outputs/apk/debug/app-debug.apk`
 
-#### 4. Kiểm thử tích hợp trên emulator
+#### 4. Kiểm thử tích hợp trên emulator (chạy riêng, có tác động)
 
-**Mặc định không tạo tài khoản Firebase.** Chỉ thêm `-LiveFirebaseUi` khi được phép tạo **và xóa** tài khoản thử trong dự án `travelmate-5e48c`. Chuẩn bị đúng một emulator dùng riêng cho kiểm thử, cấu hình Firebase Android như trên và bật Email/Password. Không cần tài khoản có sẵn, quyền Admin, ADC hay tệp service account.
+Các lệnh trong phần này **không thuộc bộ JVM unit test**. Cần Windows, SQL Server Express LocalDB (`SqlLocalDB.exe`) và đúng một emulator dùng riêng cho kiểm thử; không dùng thiết bị cá nhân hoặc emulator có dữ liệu cần giữ. Để trống cổng 5118, không chạy API chính cùng lúc. Script tạo LocalDB riêng, nạp danh mục, cài/chạy app kiểm thử, mở API tạm rồi dọn dẹp; không trỏ vào `TravelMateDb` chính.
+
+Từ `frontend/`, chạy instrumentation mặc định (không bật Firebase/Gemini live):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-emulator-isolated.ps1
+```
+
+**Mặc định không tạo tài khoản Firebase.** Chỉ thêm `-LiveFirebaseUi` khi được phép tạo **và xóa** tài khoản thử trong dự án `travelmate-5e48c`. Cấu hình Firebase Android như trên và bật Email/Password. Không cần tài khoản có sẵn, quyền Admin, ADC hay tệp service account.
 
 Từ `frontend/`, để trống cổng 5118 (không chạy API thủ công), rồi chạy:
 
